@@ -36,8 +36,8 @@ const railItem = "relative flex h-10 w-full items-center gap-3 rounded-xl px-3 t
 
 function Rail({ nav, view, onSelect, layoutId }: { nav: DashboardConfig["nav"]; view: string; onSelect: (id: string) => void; layoutId: string }) {
   return (
-    <div className="flex h-full flex-col justify-between gap-6 p-3">
-      <nav aria-label="Dashboard" className="space-y-1">
+    <div className="flex h-full min-h-0 flex-col gap-3 p-3">
+      <nav aria-label="Dashboard" className="-mx-1 min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-1 [scrollbar-width:thin]">
         {nav.map((n, i) => {
           const Icon = ICONS[n.icon];
           const on = view === n.id;
@@ -54,7 +54,7 @@ function Rail({ nav, view, onSelect, layoutId }: { nav: DashboardConfig["nav"]; 
           );
         })}
       </nav>
-      <div className="space-y-1 border-t pt-3">
+      <div className="shrink-0 space-y-1 border-t pt-3">
         <Link href="/help" className={cn(railItem, "text-muted-foreground hover:bg-muted hover:text-foreground")}><LifeBuoy aria-hidden className="size-[18px]" />Support</Link>
         <Link href="/" className={cn(railItem, "text-muted-foreground hover:bg-muted hover:text-foreground")}><ArrowLeft aria-hidden className="size-[18px]" />Back to site</Link>
         <form action={logout}>
@@ -99,8 +99,8 @@ export function DashboardFrame({ user, nav, view, onSelect, children }: {
           </div>
         </motion.header>
 
-        <div className="flex min-h-0 flex-1">
-          <aside className="hidden w-52 shrink-0 border-r lg:block"><Rail nav={nav} view={view} onSelect={select} layoutId="rail-active" /></aside>
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          <aside className="hidden h-full w-52 shrink-0 overflow-hidden border-r lg:block"><Rail nav={nav} view={view} onSelect={select} layoutId="rail-active" /></aside>
           <main ref={main} className="flex min-w-0 flex-1 flex-col bg-muted/50">{children}</main>
         </div>
         <BottomNav user={user} nav={nav} view={view} onSelect={select} />
