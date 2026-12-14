@@ -7,12 +7,13 @@ import type {
 import type { Role, SessionUser } from "@/lib/auth/roles";
 import { DOCUMENTS, type DocumentType } from "@/lib/onboarding/files";
 import { BOOKING_STATUS, day, money, shortPlace, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
+import { paymentTotals } from "@/lib/payments";
 import { viewerTimeZone } from "@/lib/time-zone";
 import type { VehicleCategoryId } from "@/types";
 import { PAPERS_WARN_DAYS, papersDue } from "./papers";
 import { TRUST_FACTS } from "@/lib/mock/content";
 import { toVehicleCategory } from "@/lib/catalog";
-import type { DashboardConfig, DashboardRow, PanelData, PapersVehicle, PayoutRole, RowAction, StripeConnectState, WorkItem, PaymentSettings } from "./types";
+import type { DashboardConfig, DashboardRow, PanelData, PapersVehicle, PayoutRole, RowAction, StripeConnectState, WorkDetails, WorkItem, PaymentSettings } from "./types";
 
 // ── Shared helpers ──
 
@@ -499,6 +500,66 @@ function payoutsPanel(p: Payouts | null, role: PayoutRole): PanelData {
 
 // ── Admin ──
 
+/** "45 min", "2 h 5 min", "43 h". */
+const minutes = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`);
+
+/** Rows with an empty value are left out. */
+const rows = (pairs: [string, string | null | undefined | false][]): [string, string][] =>
+  pairs.filter((p): p is [string, string] => !!p[1]);
+
+/** A booking in full, for the admin's details panel. */
+function bookingDetails(b: Booking, tz: string): WorkDetails {
+  const pay = paymentTotals(b);
+  const round = b.tripType === "ROUND_TRIP";
+  const paidHow = b.paymentMode === "FULL" ? "Paid in full online" : b.paymentMode === "DEPOSIT" ? `${b.depositPercent ?? 0}% deposit online, rest after the ride` : "Paid to the driver";
+  return {
+    title: b.reference,
+    subtitle: `Booked ${when(b.createdAt, tz)}`,
+    status: BOOKING_STATUS[b.status],
+    groups: [
+      {
+        heading: "Trip",
+        rows: rows([
+          ["Pickup", b.pickupAddress],
+          ["Drop-off", b.dropoffAddress],
+          [b.timing === "IMMEDIATE" ? "Requested for" : "Scheduled for", when(b.scheduledAt, tz)],
+          ["Trip", round ? "Round trip" : "One way"],
+          ["Distance", `${b.distanceMiles.toFixed(1)} mi · about ${minutes(b.durationMinutes)}${round ? " each way" : ""}`],
+          ["Vehicle class", b.category.name],
+          ["Passengers", String(b.passengers)],
+          ["Notes", b.notes],
+          ["Completed", b.completedAt && when(b.completedAt, tz)],
+          ["Cancelled", b.cancelledAt && when(b.cancelledAt, tz)],
+          ["Cancel reason", b.cancelReason],
+        ]),
+      },
+      { heading: "Rider", rows: rows([["Name", b.customer?.name], ["Email", b.customer?.email]]), empty: "No rider details." },
+      {
+        heading: "Driver & vehicle",
+        rows: rows([
+          ["Driver", b.driver?.user.name],
+          ["Fleet", b.provider?.displayName],
+          ["Vehicle", b.vehicle && `${b.vehicle.year} ${b.vehicle.make} ${b.vehicle.model} · ${b.vehicle.color}`],
+          ["Plate", b.vehicle?.licensePlate],
+        ]),
+        empty: "No driver yet.",
+      },
+      {
+        heading: "Payment",
+        rows: rows([
+          ["Quoted fare", money(b.quotedFareCents)],
+          ["Final fare", b.finalFareCents !== null && money(b.finalFareCents)],
+          ["How", paidHow],
+          ["Paid", pay.paid > 0 && money(pay.paid)],
+          ["Refunded", pay.refunded > 0 && money(pay.refunded)],
+          ["Still due", b.paymentMode !== null && pay.due > 0 && b.status !== "CANCELLED" && money(pay.due)],
+          ["Tip", pay.tip > 0 && money(pay.tip)],
+        ]),
+      },
+    ],
+  };
+}
+
 async function admin(tz: string): Promise<DashboardConfig> {
   const [bookings, pendingDrivers, pendingProviders, pendingVehicles, drivers, providers, vehicles, audit, categories] = await Promise.all([
     api<Page<Booking>>("/admin/bookings", { query: { limit: 100 } }),
@@ -538,6 +599,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
     meta: b.driver ? `${b.driver.user.name} · ${b.provider?.displayName ?? ""}` : "No driver yet",
     status: BOOKING_STATUS[b.status],
     facets: { Status: BOOKING_STATUS[b.status], Class: b.category.name },
+    details: bookingDetails(b, tz),
   }));
 
   const pendingCount = pendingDrivers.items.length + pendingProviders.items.length + pendingVehicles.items.length;

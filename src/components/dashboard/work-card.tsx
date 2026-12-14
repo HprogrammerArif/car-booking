@@ -19,11 +19,14 @@ type Props = {
   done?: boolean;
   pending?: boolean;
   onAction?: () => void;
+  /** Open the card's details panel (cards with `details` and no `href`). */
+  onOpen?: () => void;
 };
 
-export const WorkCard = forwardRef<HTMLElement, Props>(function WorkCard({ item, index, favourite, onFavourite, done, pending, onAction }, ref) {
+export const WorkCard = forwardRef<HTMLElement, Props>(function WorkCard({ item, index, favourite, onFavourite, done, pending, onAction, onOpen }, ref) {
   const reduce = !!useReducedMotion();
   const whole = item.price >= 500;
+  const opens = !item.href && !!item.details && !!onOpen;
 
   return (
     <motion.article
@@ -34,7 +37,7 @@ export const WorkCard = forwardRef<HTMLElement, Props>(function WorkCard({ item,
       exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.16 } }}
       whileHover={reduce ? undefined : { y: -4, transition: { duration: 0.2, ease: EASE } }}
       transition={{ layout: { duration: 0.34, ease: EASE } }}
-      className="group/card relative flex min-w-0 flex-col rounded-2xl bg-card p-4 shadow-[0_1px_2px_rgb(0_0_0/0.04)] ring-1 ring-foreground/5 transition-shadow duration-300 hover:shadow-[0_18px_40px_-20px_rgb(0_0_0/0.35)]"
+      className={cn("group/card relative flex min-w-0 flex-col rounded-2xl bg-card p-4 shadow-[0_1px_2px_rgb(0_0_0/0.04)] ring-1 ring-foreground/5 transition-shadow duration-300 hover:shadow-[0_18px_40px_-20px_rgb(0_0_0/0.35)]", opens && "cursor-pointer")}
     >
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="flex min-w-0 items-center gap-3">
@@ -70,7 +73,9 @@ export const WorkCard = forwardRef<HTMLElement, Props>(function WorkCard({ item,
           <h3 className="truncate text-[15px] font-semibold tracking-tight">
             {item.href
               ? <Link href={item.href} className="rounded-sm outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-ring/60">{item.title}</Link>
-              : item.title}
+              : opens
+                ? <button type="button" onClick={onOpen} aria-haspopup="dialog" className="rounded-sm text-left outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-ring/60">{item.title}</button>
+                : item.title}
           </h3>
           <p className="truncate text-xs text-muted-foreground">{item.subtitle}</p>
         </div>
@@ -83,6 +88,11 @@ export const WorkCard = forwardRef<HTMLElement, Props>(function WorkCard({ item,
       {item.href && (
         <span aria-hidden className="mt-3 flex h-9 items-center justify-center gap-1.5 rounded-full bg-muted/70 text-[13px] font-medium transition-colors duration-200 group-hover/card:bg-primary group-hover/card:text-primary-foreground">
           {item.cta ?? "Book this class"} <ArrowRight className="size-3.5 transition-transform group-hover/card:translate-x-0.5" />
+        </span>
+      )}
+      {opens && (
+        <span aria-hidden className="mt-3 flex h-9 items-center justify-center gap-1.5 rounded-full bg-muted/70 text-[13px] font-medium transition-colors duration-200 group-hover/card:bg-primary group-hover/card:text-primary-foreground">
+          View details <ArrowRight className="size-3.5 transition-transform group-hover/card:translate-x-0.5" />
         </span>
       )}
       {item.action && (

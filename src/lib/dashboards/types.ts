@@ -113,6 +113,15 @@ export type WorkItem = {
   /** Label of the link strip shown when the card has an `href`. */
   cta?: string;
   action?: { label: string; done: string; op: Op };
+  /** Everything about the item, shown in a side panel when the card is opened (cards without an `href`). */
+  details?: WorkDetails;
+};
+
+export type WorkDetails = {
+  title: string;
+  subtitle?: string;
+  status?: string;
+  groups: { heading: string; rows: [label: string, value: string][]; empty?: string }[];
 };
 
 export type FilterGroup = { key: string; label: string; kind: "checks" | "pills" };

@@ -14,6 +14,7 @@ import type { WorkspaceData } from "@/lib/dashboards/types";
 import { cn } from "@/lib/utils";
 import { FilterPanel, type Filters } from "./filter-panel";
 import { WorkCard } from "./work-card";
+import { WorkDetailsSheet } from "./work-details";
 
 type SortId = "closest" | "low" | "high" | "rating";
 
@@ -33,6 +34,7 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
   const [saved, setSaved] = useState<string[]>([]);
   const [done, setDone] = useState<string[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const router = useRouter();
 
@@ -158,6 +160,7 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
                   done={done.includes(item.id)}
                   pending={busy === item.id}
                   onAction={() => act(item.id)}
+                  onOpen={() => setOpenId(item.id)}
                 />
               ))}
             </AnimatePresence>
@@ -171,6 +174,7 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
           </motion.div>
         )}
       </div>
+      <WorkDetailsSheet item={items.find((i) => i.id === openId)} onClose={() => setOpenId(null)} />
     </div>
   );
 }

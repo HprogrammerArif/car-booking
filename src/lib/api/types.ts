@@ -126,6 +126,8 @@ export type Booking = {
   provider: { id: string; displayName: string } | null;
   driver: { id: string; user: { name: string } } | null;
   vehicle: { id: string; make: string; model: string; color: string; licensePlate: string; year: number } | null;
+  /** Only on the admin list. */
+  customer?: { id: string; name: string; email: string };
 };
 
 export type BookingPayment = {
