@@ -4,6 +4,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import type { WorkItem } from "@/lib/dashboards/types";
 import { StatusPill } from "./panel-view";
 import { VehicleArt } from "./vehicle-art";
+import { VehiclePhoto } from "./vehicle-photo";
 
 /** A card's full details in a side panel (the admin's bookings). */
 export function WorkDetailsSheet({ item, onClose }: { item: WorkItem | undefined; onClose: () => void }) {
@@ -19,7 +20,13 @@ export function WorkDetailsSheet({ item, onClose }: { item: WorkItem | undefined
                 {d.status && <StatusPill label={d.status} />}
               </div>
               {d.subtitle && <SheetDescription className="mt-0.5 text-xs">{d.subtitle}</SheetDescription>}
-              <VehicleArt vehicle={item.vehicle} tint={item.tint} className="mx-auto mt-3 block h-auto w-full max-w-[15rem]" />
+              {item.photo ? (
+                <div className="relative mt-4 aspect-[16/9] overflow-hidden rounded-xl bg-muted">
+                  <VehiclePhoto src={item.photo.src} alt={item.photo.alt} sizes="(min-width: 640px) 26rem, 100vw" />
+                </div>
+              ) : (
+                <VehicleArt vehicle={item.vehicle} tint={item.tint} className="mx-auto mt-3 block h-auto w-full max-w-[15rem]" />
+              )}
             </div>
             <div className="space-y-5 px-5 py-5">
               {d.groups.map((g) => (

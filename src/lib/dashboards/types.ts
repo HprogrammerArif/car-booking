@@ -113,6 +113,8 @@ export type WorkItem = {
   /** Label of the link strip shown when the card has an `href`. */
   cta?: string;
   action?: { label: string; done: string; op: Op };
+  /** A real photo of the vehicle class; without one the card draws the car. */
+  photo?: { src: string; alt: string };
   /** Everything about the item, shown in a side panel when the card is opened (cards without an `href`). */
   details?: WorkDetails;
 };

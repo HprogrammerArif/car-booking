@@ -10,6 +10,7 @@ import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { StatusPill } from "./panel-view";
 import { VehicleArt } from "./vehicle-art";
+import { VehiclePhoto } from "./vehicle-photo";
 
 type Props = {
   item: WorkItem;
@@ -63,10 +64,16 @@ export const WorkCard = forwardRef<HTMLElement, Props>(function WorkCard({ item,
         ) : item.status && <StatusPill label={done ? (item.action?.done ?? item.status) : item.status} />}
       </div>
 
-      <div className="relative my-2 flex flex-1 items-center overflow-hidden">
-        <div aria-hidden className="absolute inset-x-6 bottom-1 top-6 rounded-full bg-[radial-gradient(closest-side,color-mix(in_oklch,var(--foreground)_7%,transparent),transparent)]" />
-        <VehicleArt vehicle={item.vehicle} tint={item.tint} className="relative mx-auto block h-auto w-full max-w-[17rem] transition-transform duration-500 ease-out group-hover/card:-translate-x-1 group-hover/card:scale-[1.03]" />
-      </div>
+      {item.photo ? (
+        <div className="relative my-3 aspect-[16/10] overflow-hidden rounded-xl bg-muted">
+          <VehiclePhoto src={item.photo.src} alt={item.photo.alt} sizes="(min-width: 1120px) 22rem, (min-width: 640px) 45vw, 92vw" className="transition-transform duration-500 ease-out group-hover/card:scale-[1.04]" />
+        </div>
+      ) : (
+        <div className="relative my-2 flex flex-1 items-center overflow-hidden">
+          <div aria-hidden className="absolute inset-x-6 bottom-1 top-6 rounded-full bg-[radial-gradient(closest-side,color-mix(in_oklch,var(--foreground)_7%,transparent),transparent)]" />
+          <VehicleArt vehicle={item.vehicle} tint={item.tint} className="relative mx-auto block h-auto w-full max-w-[17rem] transition-transform duration-500 ease-out group-hover/card:-translate-x-1 group-hover/card:scale-[1.03]" />
+        </div>
+      )}
 
       <div className="mt-auto flex items-end justify-between gap-3">
         <div className="min-w-0">

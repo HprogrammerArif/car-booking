@@ -9,10 +9,10 @@ import { DOCUMENTS, type DocumentType } from "@/lib/onboarding/files";
 import { BOOKING_STATUS, day, money, shortPlace, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
 import { paymentTotals } from "@/lib/payments";
 import { viewerTimeZone } from "@/lib/time-zone";
-import type { VehicleCategoryId } from "@/types";
+import type { VehicleCategory, VehicleCategoryId } from "@/types";
 import { PAPERS_WARN_DAYS, papersDue } from "./papers";
 import { TRUST_FACTS } from "@/lib/mock/content";
-import { toVehicleCategory } from "@/lib/catalog";
+import { getFleet, toVehicleCategory } from "@/lib/catalog";
 import type { DashboardConfig, DashboardRow, PanelData, PapersVehicle, PayoutRole, RowAction, StripeConnectState, WorkDetails, WorkItem, PaymentSettings } from "./types";
 
 // ── Shared helpers ──
@@ -54,6 +54,10 @@ function monthly(rows: { at: string; value: number }[], tz: string) {
   return months.map((m) => ({ label: m, value: Math.round((totals.get(m) ?? 0) * 100) / 100 }));
 }
 
+/** Each class's photo (uploaded by an admin, or the built-in one), by class id. */
+const classPhotos = (classes: VehicleCategory[]) =>
+  new Map(classes.filter((c) => c.image).map((c) => [c.id, { src: c.image, alt: c.imageAlt || `${c.name} vehicle` }]));
+
 // ── Customer ──
 
 async function customer(tz: string): Promise<DashboardConfig> {
@@ -61,8 +65,10 @@ async function customer(tz: string): Promise<DashboardConfig> {
     api<Category[]>("/vehicle-categories", { auth: false }),
     api<Page<Booking>>("/bookings", { query: { limit: 100 } }),
   ]);
+  const photos = classPhotos(categories.map(toVehicleCategory));
   const items: WorkItem[] = categories.map((c, i) => ({
     id: c.id,
+    photo: photos.get(c.id),
     title: c.name,
     subtitle: c.examples || c.description,
     vehicle: art(c.id),
@@ -144,13 +150,15 @@ function driverNotice(profile: DriverProfile) {
 }
 
 async function driver(tz: string): Promise<DashboardConfig> {
-  const [board, active, past, profile, invitations] = await Promise.all([
+  const [board, active, past, profile, invitations, classes] = await Promise.all([
     api<{ canAcceptJobs: boolean; jobs: Job[]; blockers?: string[]; classes?: { id: string; name: string; seats: number }[] }>("/jobs"),
     api<Page<Booking>>("/jobs/mine", { query: { scope: "active", limit: 100 } }),
     api<Page<Booking>>("/jobs/mine", { query: { scope: "past", limit: 100 } }),
     api<DriverProfile>("/drivers/me"),
     api<DriverInvitation[]>("/drivers/me/invitations"),
+    getFleet(),
   ]);
+  const photos = classPhotos(classes);
   const payouts = await api<Payouts>("/drivers/me/payouts").catch(() => null);
   // The API names exactly what stops this driver seeing jobs; fall back to the profile check.
   const blockers = board.blockers ?? [];
@@ -163,6 +171,7 @@ async function driver(tz: string): Promise<DashboardConfig> {
     title: route(j),
     subtitle: j.timing === "IMMEDIATE" ? "Now" : when(j.scheduledAt, tz),
     vehicle: art(j.categoryId),
+    photo: photos.get(j.categoryId),
     tint: CLASS_PAINT[art(j.categoryId)],
     price: (j.estimatedPayCents ?? 0) / 100,
     unit: j.estimatedPayCents === null ? "pay not set" : "est. pay",
@@ -332,6 +341,7 @@ async function provider(tz: string): Promise<DashboardConfig> {
   const earned = new Map<string, number>();
   for (const b of completed) if (b.vehicle) earned.set(b.vehicle.id, (earned.get(b.vehicle.id) ?? 0) + fareOf(b));
   const IN_SERVICE = ["APPROVED", "AVAILABLE", "ASSIGNED"];
+  const photos = classPhotos(categories.map(toVehicleCategory));
 
   const items: WorkItem[] = vehicles.map((v) => {
     const names = (v.assignments ?? []).map((a) => driverName.get(a.driverId)).filter(Boolean);
@@ -344,6 +354,7 @@ async function provider(tz: string): Promise<DashboardConfig> {
       href: `/dashboard/provider/vehicles/${v.id}`,
       cta: "View and edit details",
       vehicle: art(v.categoryId),
+      photo: photos.get(v.categoryId),
       tint: paint(v.color, v.categoryId),
       price: (earned.get(v.id) ?? 0) / 100,
       unit: "completed fares",
@@ -587,8 +598,10 @@ async function admin(tz: string): Promise<DashboardConfig> {
       ? [{ label: "Reinstate", op: { kind: "verify", entity, id, decision: "APPROVED" } }]
       : [{ label: "Suspend", tone: "danger", ask: "Reason for suspending", op: { kind: "verify", entity, id, decision: "SUSPENDED" } }];
 
+  const photos = classPhotos(categories.map(toVehicleCategory));
   const items: WorkItem[] = bookings.items.map((b) => ({
     id: b.id,
+    photo: photos.get(b.category.id),
     title: b.reference,
     subtitle: `${route(b)} · ${when(b.scheduledAt, tz)}`,
     vehicle: art(b.category.id),
