@@ -10,6 +10,8 @@ import { FinishPayment, TipDriver } from "@/components/payments/ride-payment";
 import { LiveRide } from "@/components/booking/live-ride";
 import { RideTracker, type TrackerStep } from "@/components/booking/ride-tracker";
 import { buttonVariants } from "@/components/ui/button";
+import { VehiclePhoto } from "@/components/dashboard/vehicle-photo";
+import { absoluteMediaUrl } from "@/lib/catalog";
 import { api, ApiError } from "@/lib/api/server";
 import type { Booking, BookingEvent, BookingStatus } from "@/lib/api/types";
 import { requireRole } from "@/lib/auth/session";
@@ -64,6 +66,7 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
   const cancelled = status === "CANCELLED";
   const current: PathStatus = status === "CONFIRMED" ? "DRIVER_ASSIGNED" : onPath(status) ? status : status === "PAID" || status === "PAYMENT_PENDING" ? "COMPLETED" : "SEARCHING";
   const fare = booking.finalFareCents ?? booking.quotedFareCents;
+  const carCover = absoluteMediaUrl(booking.vehicle?.photos?.[0]?.url);
 
   const finished = status === "COMPLETED" || status === "PAID" || status === "PAYMENT_PENDING";
   const online = booking.paymentMode !== null;
@@ -180,6 +183,11 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
                   <span className="grid size-11 shrink-0 place-items-center rounded-full bg-muted"><CarFront className="size-5" /></span>
                   <div className="min-w-0"><p className="truncate font-medium">{booking.vehicle.color} {booking.vehicle.make} {booking.vehicle.model}</p><p className="font-mono text-sm text-muted-foreground">{booking.vehicle.licensePlate}</p></div>
                 </div>
+                {carCover && (
+                  <div className="relative aspect-[16/9] overflow-hidden rounded-xl bg-muted sm:col-span-2 sm:max-w-md">
+                    <VehiclePhoto src={carCover} alt={`Your car: ${booking.vehicle.color} ${booking.vehicle.make} ${booking.vehicle.model}`} sizes="(min-width: 640px) 28rem, 100vw" />
+                  </div>
+                )}
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">{cancelled ? "No driver was assigned." : "You'll see your driver's name, car and plate here once a driver accepts."}</p>

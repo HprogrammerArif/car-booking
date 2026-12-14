@@ -24,6 +24,7 @@ const opSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("assignment.end"), id }),
   z.object({ kind: z.literal("verify"), entity: z.enum(["drivers", "providers", "vehicles"]), id, decision: z.enum(["APPROVED", "REJECTED", "SUSPENDED"]) }),
   z.object({ kind: z.literal("user.status"), id, status: z.enum(["ACTIVE", "SUSPENDED"]) }),
+  z.object({ kind: z.literal("vehicle.clearPhotos"), id }),
 ]);
 
 /** Which role may run each kind of change. The API checks again; this just fails fast. */
@@ -36,6 +37,7 @@ const OWNER: Record<Op["kind"], Role> = {
   "assignment.end": "provider",
   verify: "admin",
   "user.status": "admin",
+  "vehicle.clearPhotos": "admin",
 };
 
 const path = (s: string) => encodeURIComponent(s);
@@ -87,6 +89,8 @@ export async function runOp(raw: Op, input?: string): Promise<Result> {
       case "user.status":
         if (!reason.data) throw new ApiError(400, "Give a short reason");
         return api(`/admin/users/${path(op.id)}/status`, { method: "POST", body: { status: op.status, note: reason.data } });
+      case "vehicle.clearPhotos":
+        return api(`/admin/vehicles/${path(op.id)}/photos`, { method: "DELETE" });
     }
   }, role);
 }
@@ -307,6 +311,34 @@ export async function uploadCategoryImage(categoryId: string, form: FormData): P
   body.set("file", file, file.name || "photo");
   const result = await run(() => api(`/admin/vehicle-categories/${path(categoryId)}/image`, { method: "POST", body }), "admin");
   if (result.ok) updateTag(CATALOG_TAG);
+  return result;
+}
+
+// ── Fleets' car photos ──
+
+/** Adds a photo of one of the fleet's cars (up to 6 per car; the API checks again). */
+export async function uploadVehiclePhoto(vehicleId: string, form: FormData): Promise<Result> {
+  const denied = await signedIn("provider");
+  if (denied) return denied;
+  const file = form.get("file");
+  if (!id.safeParse(vehicleId).success || !(file instanceof File) || !file.size) return { ok: false, error: "Choose a photo to upload" };
+  if (!PHOTO_TYPES.includes(file.type)) return { ok: false, error: "Upload a JPEG, PNG or WebP photo" };
+  if (file.size > 4 * 1024 * 1024) return { ok: false, error: "Photos can be up to 4 MB" };
+  const body = new FormData();
+  body.set("file", file, file.name || "photo");
+  const result = await run(() => api(`/providers/me/vehicles/${path(vehicleId)}/photos`, { method: "POST", body }), "provider");
+  if (result.ok) revalidatePath("/dashboard/provider");
+  return result;
+}
+
+/** Keeps these photos in this order (the first is the cover) and deletes the rest. */
+export async function arrangeVehiclePhotos(vehicleId: string, photoIds: string[]): Promise<Result> {
+  const denied = await signedIn("provider");
+  if (denied) return denied;
+  const ids = z.array(z.string().regex(/^[\w.-]{1,120}$/)).max(6).safeParse(photoIds);
+  if (!id.safeParse(vehicleId).success || !ids.success) return { ok: false, error: "Those photos can't be saved. Reload and try again." };
+  const result = await run(() => api(`/providers/me/vehicles/${path(vehicleId)}/photos`, { method: "PUT", body: { ids: ids.data } }), "provider");
+  if (result.ok) revalidatePath("/dashboard/provider");
   return result;
 }
 

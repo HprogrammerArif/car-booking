@@ -125,7 +125,7 @@ export type Booking = {
   category: { id: string; name: string };
   provider: { id: string; displayName: string } | null;
   driver: { id: string; user: { name: string } } | null;
-  vehicle: { id: string; make: string; model: string; color: string; licensePlate: string; year: number } | null;
+  vehicle: { id: string; make: string; model: string; color: string; licensePlate: string; year: number; photos?: CarPhoto[] } | null;
   /** Only on the admin list. */
   customer?: { id: string; name: string; email: string };
 };
@@ -187,7 +187,7 @@ export type DriverProfile = {
   verificationStatus: VerificationStatus;
   verificationNote: string | null;
   providers: { id: string; displayName: string; verificationStatus: VerificationStatus }[];
-  eligibleVehicles: { id: string; categoryId: string; make: string; model: string; licensePlate: string; provider: { displayName: string } }[];
+  eligibleVehicles: { id: string; categoryId: string; make: string; model: string; licensePlate: string; photos?: CarPhoto[]; provider: { displayName: string } }[];
   canAcceptJobs: boolean;
 };
 
@@ -219,6 +219,9 @@ export type Provider = {
   verificationNote: string | null;
 };
 
+/** A fleet's photo of its car. `url` is an API path ("/media/…") or an absolute CDN URL. */
+export type CarPhoto = { id: string; url: string };
+
 export type Vehicle = {
   id: string;
   providerId: string;
@@ -242,6 +245,8 @@ export type Vehicle = {
   provider?: { id: string; displayName: string };
   /** Active assignments: which drivers can drive it. */
   assignments?: { id: string; driverId: string }[];
+  /** The fleet's photos of the car; the first is the cover. */
+  photos?: CarPhoto[];
 };
 
 /** A driver working with the company. `id` is the driver profile id. */

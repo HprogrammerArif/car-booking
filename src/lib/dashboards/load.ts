@@ -12,7 +12,7 @@ import { viewerTimeZone } from "@/lib/time-zone";
 import type { VehicleCategory, VehicleCategoryId } from "@/types";
 import { PAPERS_WARN_DAYS, papersDue } from "./papers";
 import { TRUST_FACTS } from "@/lib/mock/content";
-import { getFleet, toVehicleCategory } from "@/lib/catalog";
+import { absoluteMediaUrl, getFleet, toVehicleCategory } from "@/lib/catalog";
 import type { DashboardConfig, DashboardRow, PanelData, PapersVehicle, PayoutRole, RowAction, StripeConnectState, WorkDetails, WorkItem, PaymentSettings } from "./types";
 
 // ── Shared helpers ──
@@ -57,6 +57,14 @@ function monthly(rows: { at: string; value: number }[], tz: string) {
 /** Each class's photo (uploaded by an admin, or the built-in one), by class id. */
 const classPhotos = (classes: VehicleCategory[]) =>
   new Map(classes.filter((c) => c.image).map((c) => [c.id, { src: c.image, alt: c.imageAlt || `${c.name} vehicle` }]));
+
+/** A car's cover photo (the first the fleet uploaded), as a URL the browser can load. */
+const coverOf = (car: { photos?: { url: string }[] } | null | undefined) => absoluteMediaUrl(car?.photos?.[0]?.url) ?? undefined;
+/** The car's own cover photo, else its class photo. */
+const carPhoto = (car: { photos?: { url: string }[]; make: string; model: string } | null | undefined, classPhoto: WorkItem["photo"]): WorkItem["photo"] => {
+  const cover = coverOf(car);
+  return cover && car ? { src: cover, alt: `${car.make} ${car.model}` } : classPhoto;
+};
 
 // ── Customer ──
 
@@ -196,6 +204,7 @@ async function driver(tz: string): Promise<DashboardConfig> {
     if (b.status === "DRIVER_ASSIGNED" || b.status === "CONFIRMED") actions.push({ label: "Release", tone: "danger", op: { kind: "job.release", id: b.id } });
     return {
       id: b.id,
+      image: coverOf(b.vehicle),
       title: route(b),
       meta: `${when(b.scheduledAt, tz)} · ${b.vehicle ? `${b.vehicle.make} ${b.vehicle.model} ${b.vehicle.licensePlate}` : b.category.name} · ${plural(b.passengers, "rider")}${b.notes ? ` · Note: ${b.notes}` : ""}`,
       value: money(fareOf(b)),
@@ -265,7 +274,7 @@ async function driver(tz: string): Promise<DashboardConfig> {
           },
           {
             title: "Vehicles you can drive",
-            rows: profile.eligibleVehicles.map((v) => ({ id: v.id, title: `${v.make} ${v.model}`, meta: `${v.licensePlate} · ${v.provider.displayName}`, status: "Active" })),
+            rows: profile.eligibleVehicles.map((v) => ({ id: v.id, image: coverOf(v), title: `${v.make} ${v.model}`, meta: `${v.licensePlate} · ${v.provider.displayName}`, status: "Active" })),
             empty: "No approved vehicles assigned to you yet.",
           },
         ],
@@ -354,7 +363,7 @@ async function provider(tz: string): Promise<DashboardConfig> {
       href: `/dashboard/provider/vehicles/${v.id}`,
       cta: "View and edit details",
       vehicle: art(v.categoryId),
-      photo: photos.get(v.categoryId),
+      photo: carPhoto(v, photos.get(v.categoryId)),
       tint: paint(v.color, v.categoryId),
       price: (earned.get(v.id) ?? 0) / 100,
       unit: "completed fares",
@@ -601,7 +610,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
   const photos = classPhotos(categories.map(toVehicleCategory));
   const items: WorkItem[] = bookings.items.map((b) => ({
     id: b.id,
-    photo: photos.get(b.category.id),
+    photo: carPhoto(b.vehicle, photos.get(b.category.id)),
     title: b.reference,
     subtitle: `${route(b)} · ${when(b.scheduledAt, tz)}`,
     vehicle: art(b.category.id),
@@ -660,7 +669,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
         sections: [
           { title: "Drivers", rows: pendingDrivers.items.map((d) => ({ id: d.id, title: d.user.name, meta: `${d.user.email} · ${d.licenseNumber ? `license ${d.licenseNumber} (${d.licenseState}) expires ${d.licenseExpiresAt ? day(d.licenseExpiresAt) : "—"}` : "no license details yet"}${missingDocsNote(d.documents, ROLE_DOCS.driver)}`, links: docLinks(d.documents), status: "Review", actions: decide("drivers", d.id) })), empty: "No drivers waiting." },
           { title: "Fleets", rows: pendingProviders.items.map((p) => ({ id: p.id, title: p.displayName, meta: `${p.legalName ?? "No legal name"} · EIN ${p.ein ?? "missing"} · ${p.city ?? "no address"}${missingDocsNote(p.documents, ROLE_DOCS.provider)}`, links: docLinks(p.documents), status: "Review", actions: decide("providers", p.id) })), empty: "No fleets waiting." },
-          { title: "Vehicles", rows: pendingVehicles.items.map((v) => ({ id: v.id, title: `${v.year} ${v.make} ${v.model}`, meta: `${v.provider?.displayName ?? ""} · ${v.licensePlate} · VIN ${v.vin} · insurance to ${day(v.insuranceExpiresAt)} · registration to ${day(v.registrationExpiresAt)}`, status: "Review", actions: decide("vehicles", v.id) })), empty: "No vehicles waiting." },
+          { title: "Vehicles", rows: pendingVehicles.items.map((v) => ({ id: v.id, image: coverOf(v), title: `${v.year} ${v.make} ${v.model}`, meta: `${v.provider?.displayName ?? ""} · ${v.licensePlate} · VIN ${v.vin} · insurance to ${day(v.insuranceExpiresAt)} · registration to ${day(v.registrationExpiresAt)}`, status: "Review", actions: decide("vehicles", v.id) })), empty: "No vehicles waiting." },
         ],
       },
       people: {
@@ -694,7 +703,12 @@ async function admin(tz: string): Promise<DashboardConfig> {
           title: "All vehicles",
           rows: vehicles.items.map((v) => ({
             id: v.id, title: `${v.year} ${v.make} ${v.model} · ${v.licensePlate}`, meta: `${v.provider?.displayName ?? ""} · ${v.category?.name ?? v.categoryId} · insurance to ${day(v.insuranceExpiresAt)}`, status: VEHICLE_STATUS[v.status],
-            actions: v.status === "PENDING_VERIFICATION" || v.status === "DRAFT" ? undefined : suspendOrRestore("vehicles", v.id, v.status === "SUSPENDED"),
+            image: coverOf(v),
+            links: (v.photos ?? []).map((p, i) => ({ label: `Photo ${i + 1}`, href: absoluteMediaUrl(p.url)! })),
+            actions: [
+              ...(v.status === "PENDING_VERIFICATION" || v.status === "DRAFT" ? [] : suspendOrRestore("vehicles", v.id, v.status === "SUSPENDED")),
+              ...(v.photos?.length ? [{ label: "Remove photos", tone: "danger" as const, confirm: `Remove all ${v.photos.length} photo${v.photos.length === 1 ? "" : "s"} of this car?`, op: { kind: "vehicle.clearPhotos" as const, id: v.id } }] : []),
+            ],
           })),
           empty: "No vehicles yet.",
         }],

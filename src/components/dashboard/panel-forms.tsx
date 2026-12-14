@@ -13,6 +13,7 @@ import type { CategoryDisplay, CompanyValues, PanelForm, PapersVehicle, PaymentS
 import { isLocalUrl } from "@/lib/catalog-shared";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { PHOTO_MAX_BYTES, PHOTO_TYPES, shrinkPhoto } from "@/lib/photo-shrink";
 
 const card = "rounded-2xl bg-card p-5 ring-1 ring-foreground/5";
 const selectClass = "h-9 w-full rounded-lg border border-input bg-background shadow-xs px-2.5 text-sm outline-none hover:border-foreground/30 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -469,30 +470,6 @@ function PricingCard({ category }: { category: PricingCategory }) {
       </form>
     </section>
   );
-}
-
-const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const PHOTO_MAX_BYTES = 4 * 1024 * 1024;
-
-/**
- * Shrinks a photo in the browser before upload: at most 1600 px wide, WebP.
- * Keeps uploads small and fast; falls back to the original if the browser can't.
- */
-async function shrinkPhoto(file: File): Promise<File> {
-  try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, 1600 / bitmap.width);
-    if (scale === 1 && file.size < 600 * 1024) return file;
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/webp", 0.85));
-    if (!blob || blob.type !== "image/webp" || blob.size >= file.size) return file;
-    return new File([blob], file.name.replace(/\.\w+$/, "") + ".webp", { type: "image/webp" });
-  } catch {
-    return file;
-  }
 }
 
 /** The photo and text riders see for a class on the website. */

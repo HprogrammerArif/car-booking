@@ -13,7 +13,8 @@ export type Op =
   | { kind: "invite.revoke"; id: string }
   | { kind: "assignment.end"; id: string }
   | { kind: "verify"; entity: "drivers" | "providers" | "vehicles"; id: string; decision: "APPROVED" | "REJECTED" | "SUSPENDED" }
-  | { kind: "user.status"; id: string; status: "ACTIVE" | "SUSPENDED" };
+  | { kind: "user.status"; id: string; status: "ACTIVE" | "SUSPENDED" }
+  | { kind: "vehicle.clearPhotos"; id: string };
 
 export type RowAction = {
   label: string;
@@ -23,12 +24,16 @@ export type RowAction = {
   ask?: string;
   /** Not available yet; the text says why, e.g. "You can set off from 1:30 PM". */
   disabled?: string;
+  /** Ask "are you sure?" first, with this text. */
+  confirm?: string;
 };
 
 export type DashboardRow = {
   id: string; title: string; meta: string; value?: string; status?: string; href?: string; actions?: RowAction[];
   /** Files to open in a new tab, e.g. a driver's selfie and insurance for review. */
   links?: { label: string; href: string }[];
+  /** A small photo shown before the title, e.g. a car's cover photo. */
+  image?: string;
 };
 export type DashboardSection = { title: string; rows: DashboardRow[]; empty?: string };
 export type DashboardStat = { k: string; v: string };

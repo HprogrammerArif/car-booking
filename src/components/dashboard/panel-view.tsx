@@ -14,6 +14,7 @@ import type { DashboardChart, DashboardRow, PanelData, RowAction } from "@/lib/d
 import { cn } from "@/lib/utils";
 import { PanelForms } from "./panel-forms";
 import { Notice } from "./workspace-view";
+import { VehiclePhoto } from "./vehicle-photo";
 
 const POSITIVE = new Set([
   "Confirmed", "Paid", "Approved", "Active", "Available", "Assigned", "Accepted", "New", "Completed",
@@ -117,6 +118,18 @@ function Actions({ actions }: { actions: RowAction[] }) {
     });
   }
 
+  if (asking && !asking.ask) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm">{asking.confirm}</span>
+        <Button type="button" size="sm" variant={asking.tone === "danger" ? "destructive" : "default"} disabled={!!busy} onClick={() => go(asking)}>
+          {busy && <Loader2 aria-hidden className="size-3.5 animate-spin" />}{asking.label}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => setAsking(null)}>Cancel</Button>
+      </div>
+    );
+  }
+
   if (asking) {
     return (
       <form
@@ -140,7 +153,7 @@ function Actions({ actions }: { actions: RowAction[] }) {
           key={a.label} type="button" size="sm" disabled={!!busy || !!a.disabled} title={a.disabled}
           variant={a.tone === "primary" ? "default" : a.tone === "danger" ? "outline" : "secondary"}
           className={cn(a.tone === "danger" && "text-destructive hover:text-destructive")}
-          onClick={() => (a.ask ? setAsking(a) : go(a))}
+          onClick={() => (a.ask || a.confirm ? setAsking(a) : go(a))}
         >
           {busy === a.label && <Loader2 aria-hidden className="size-3.5 animate-spin" />}{a.label}
         </Button>
@@ -157,7 +170,12 @@ function Actions({ actions }: { actions: RowAction[] }) {
 function Row({ row, index }: { row: DashboardRow; index: number }) {
   const body = (
     <>
-      <div className="min-w-0">
+      {row.image && (
+        <span className="relative size-12 shrink-0 overflow-hidden rounded-lg bg-muted">
+          <VehiclePhoto src={row.image} alt="" sizes="48px" />
+        </span>
+      )}
+      <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{row.title}</p>
         <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{row.meta}</p>
         {row.links && row.links.length > 0 && (

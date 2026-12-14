@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { AlertTriangle, ArrowLeft, Clock, Pencil } from "lucide-react";
 import { StatusPill } from "@/components/dashboard/panel-view";
+import { VehiclePhoto } from "@/components/dashboard/vehicle-photo";
+import { VehiclePhotos } from "@/components/dashboard/vehicle-photos";
+import { absoluteMediaUrl } from "@/lib/catalog";
 import { DashboardSubpage } from "@/components/dashboard/dashboard-shell";
 import { loadOwnVehicle } from "@/components/dashboard/vehicle-data";
 import { PROVIDER_NAV } from "@/lib/dashboards/load";
@@ -30,6 +32,8 @@ async function VehicleDetails({ params }: Pick<PageProps<"/dashboard/provider/ve
   const look = VEHICLE_CATEGORIES.find((c) => c.id === v.categoryId);
   const due = papersDue(v);
   const blocked = editBlocked(v.status);
+  const photos = (v.photos ?? []).map((p) => ({ id: p.id, src: absoluteMediaUrl(p.url)! }));
+  const cover = photos[0];
   const rows: [string, string][] = [
     ["Vehicle class", v.category?.name ?? v.categoryId],
     ["License plate", `${v.licensePlate} (${v.registrationState})`],
@@ -50,9 +54,11 @@ async function VehicleDetails({ params }: Pick<PageProps<"/dashboard/provider/ve
         <ArrowLeft className="size-4" /> Back to fleet
       </Link>
       <div className="flex flex-col gap-5 rounded-2xl bg-card p-5 ring-1 ring-foreground/5 sm:flex-row sm:items-center">
-        {look && (
+        {(cover || look) && (
           <div className="relative aspect-[4/3] w-full shrink-0 overflow-hidden rounded-xl bg-muted sm:w-48">
-            <Image src={look.image} alt={`${look.name} class: ${look.imageAlt.toLowerCase()}`} fill sizes="(min-width: 640px) 192px, 100vw" className="object-cover" />
+            {cover
+              ? <VehiclePhoto src={cover.src} alt={`${v.year} ${v.make} ${v.model}`} sizes="(min-width: 640px) 192px, 100vw" />
+              : <VehiclePhoto src={look!.image} alt={`${look!.name} class: ${look!.imageAlt.toLowerCase()}`} sizes="(min-width: 640px) 192px, 100vw" />}
           </div>
         )}
         <div className="flex-1 space-y-2">
@@ -83,6 +89,11 @@ async function VehicleDetails({ params }: Pick<PageProps<"/dashboard/provider/ve
           <AlertTriangle className="mt-0.5 size-4 shrink-0" /> {due.label}. Update the dates with Edit details.
         </p>
       )}
+
+      <VehiclePhotos
+        vehicleId={v.id} name={`${v.year} ${v.make} ${v.model}`} photos={photos}
+        locked={v.status === "SUSPENDED" ? "This vehicle is suspended. Contact support to change its photos." : undefined}
+      />
 
       <section className="rounded-2xl bg-card p-5 ring-1 ring-foreground/5">
         <h2 className="mb-4 text-[15px] font-semibold tracking-tight">Vehicle information</h2>
