@@ -25,7 +25,7 @@ export const TERMS: LegalSection[] = [
     summary: "We connect riders with verified drivers and fleets, and we also run vehicles of our own.",
     body: (
       <>
-        <P>{BRAND.name} is a booking platform for rides from {AIRPORTS.length} Southern California airports to destinations in the United States. Rides are carried out by:</P>
+        <P>{BRAND.name} is a booking platform for rides from {AIRPORTS.length} Southern California airports and other pickup addresses to destinations in the United States. Rides are carried out by:</P>
         <UL items={[
           "independent drivers and car owners,",
           "fleet and car-service companies, and",
@@ -57,7 +57,7 @@ export const TERMS: LegalSection[] = [
     summary: "You choose the trip and vehicle class; the booking is confirmed once you've paid.",
     body: (
       <>
-        <P>When you book, you choose your pickup airport, drop-off, date and time (or ride now), and the number of passengers and bags. One booking can carry up to {MAX_PASSENGERS} passengers and {MAX_BAGS} bags, and we&apos;ll only offer vehicle classes with room for your group.</P>
+        <P>When you book, you choose your pickup (an airport or an address), drop-off, date and time (or ride now), and the number of passengers and bags. One booking can carry up to {MAX_PASSENGERS} passengers and {MAX_BAGS} bags, and we&apos;ll only offer vehicle classes with room for your group.</P>
         <P>A booking is confirmed when your payment succeeds. An unpaid booking is held for 30 minutes and then released. Once a verified driver accepts, you&apos;ll see their name, vehicle and plate on your ride page.</P>
         <P>Make sure the details you enter are right. Changing the route, time or group size means the trip is priced again.</P>
       </>

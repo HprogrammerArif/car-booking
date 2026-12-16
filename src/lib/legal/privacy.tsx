@@ -24,7 +24,7 @@ export const PRIVACY: LegalSection[] = [
       <>
         <UL items={[
           <><B>Account details:</B> your name, email, phone number and password (stored only as a secure hash). If you sign in with Google, we receive your name, email and Google account ID.</>,
-          <><B>Trip details:</B> pickup airport, drop-off address and its location on the map, date and time, passengers, bags, vehicle class, ride status updates and any tip.</>,
+          <><B>Trip details:</B> pickup airport or address, drop-off address and their locations on the map, date and time, passengers, bags, vehicle class, ride status updates and any tip.</>,
           <><B>Payment details:</B> card payments are handled by Stripe. We receive a payment reference and the outcome, not your full card number.</>,
           <><B>Driver and fleet information:</B> for partners only, documents such as a driver&apos;s license (both sides), insurance, a selfie, driving-record and background check results, business registration, tax documents, commercial insurance, and vehicle registration and inspection, plus their expiry dates.</>,
           <><B>Messages to support:</B> what you tell us when you email or call.</>,

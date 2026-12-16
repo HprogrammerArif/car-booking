@@ -47,7 +47,7 @@ export type BookingStatus =
   | "Refunded";
 
 export interface BookingDraft {
-  /** The pickup airport's code (see `AIRPORTS`). Pickup address and coordinates come from it. */
+  /** Set when the pickup is one of our airports (see `AIRPORTS`): its address and coordinates come from it. Otherwise the pickup is any searched address. */
   pickupCode?: string;
   pickup: string;
   pickupLat?: number;

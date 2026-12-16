@@ -11,7 +11,7 @@ type RideUpdate = {
   update: (changes: Record<string, string | null>) => void; retry: () => void };
 
 /** Params that change the route, not just the price. */
-const ROUTE_KEYS = new Set(["destination", "destinationLat", "destinationLng", "via", "pickupCode"]);
+const ROUTE_KEYS = new Set(["destination", "destinationLat", "destinationLng", "via", "pickupCode", "pickup", "pickupLat", "pickupLng"]);
 
 const Ctx = createContext<RideUpdate | null>(null);
 

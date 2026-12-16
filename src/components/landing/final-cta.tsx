@@ -3,13 +3,14 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
-import { ArrowRight, Plane } from "lucide-react";
-import { AirportSelect } from "@/components/booking/airport-select";
+import { ArrowRight, MapPin } from "lucide-react";
+import { PickupInput, pickupDraft, type PickupValue } from "@/components/booking/pickup-input";
+import { draftToParams } from "@/lib/booking";
 import { MaskLines } from "./reveal";
 
 export function FinalCta() {
   const router = useRouter();
-  const [pickupCode, setPickupCode] = useState<string>();
+  const [pickup, setPickup] = useState<PickupValue>({ address: "" });
 
   return (
     <section className="dark relative isolate overflow-hidden bg-background py-16 text-foreground md:py-28 lg:py-40">
@@ -33,17 +34,17 @@ export function FinalCta() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            const q = pickupCode ? `?pickupCode=${pickupCode}` : "";
-            router.push(`/book${q}`);
+            const q = draftToParams(pickupDraft(pickup)).toString();
+            router.push(q ? `/book?${q}` : "/book");
           }}
           className="mx-auto mt-10 flex max-w-lg items-center gap-2 rounded-full border bg-card p-1.5 pl-5 shadow-2xl shadow-black/40 focus-within:ring-2 focus-within:ring-ring/50"
         >
-          <Plane className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          <label htmlFor="cta-pickup" className="sr-only">Pickup airport</label>
+          <MapPin className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <label htmlFor="cta-pickup" className="sr-only">Pickup</label>
           <div className="min-w-0 flex-1 text-left">
-            <AirportSelect
-              id="cta-pickup" value={pickupCode} onChange={(a) => setPickupCode(a?.code)}
-              placeholder="Choose your pickup airport"
+            <PickupInput
+              id="cta-pickup" value={pickup} onChange={setPickup}
+              placeholder="Pickup: airport or address"
               inputClassName="w-full min-w-0 truncate bg-transparent py-2 text-base outline-none placeholder:text-muted-foreground"
               listClassName="mt-3"
             />

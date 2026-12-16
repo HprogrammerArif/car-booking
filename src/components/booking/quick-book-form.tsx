@@ -12,9 +12,8 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { draftFromParams, draftToParams, MAX_BAGS, MAX_PASSENGERS, TRIP_TYPES } from "@/lib/booking";
 import { AddressInput, addressProblem, type PlaceValue } from "./address-input";
-import { AirportSelect } from "./airport-select";
+import { PickupInput, type PickupValue } from "./pickup-input";
 import { Counter } from "./trip-needs";
-import { airportAddress, type Airport } from "@/lib/airports";
 import type { BookingDraft, TripType } from "@/types";
 
 /** Scheduled rides must be booked at least this far ahead (matches the API). */
@@ -79,8 +78,9 @@ export function QuickBookForm({
   const [today, setToday] = useState<string>();
   const set = <K extends keyof BookingDraft>(k: K, v: BookingDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const destinationValue: PlaceValue = { address: draft.destination, lat: draft.destinationLat, lng: draft.destinationLng };
-  const setPickup = (a: Airport | undefined) =>
-    setDraft((d) => ({ ...d, pickupCode: a?.code, pickup: a ? airportAddress(a) : "", pickupLat: a?.lat, pickupLng: a?.lng }));
+  const pickupValue: PickupValue = { code: draft.pickupCode, address: draft.pickup, lat: draft.pickupLat, lng: draft.pickupLng };
+  const setPickup = (v: PickupValue) =>
+    setDraft((d) => ({ ...d, pickupCode: v.code, pickup: v.address, pickupLat: v.lat, pickupLng: v.lng }));
   const setDestination = (v: PlaceValue) => setDraft((d) => ({ ...d, destination: v.address, destinationLat: v.lat, destinationLng: v.lng }));
   const scheduled = draft.tripType !== "immediate";
   const locationError = errors.pickup ?? errors.destination;
@@ -117,7 +117,9 @@ export function QuickBookForm({
     e.preventDefault();
     const res = schema.safeParse(draft);
     const found: Record<string, string> = res.success ? {} : Object.fromEntries(res.error.issues.map((i) => [String(i.path[0]), i.message]));
-    const pickupError = draft.pickupCode ? null : "Choose a pickup airport";
+    const pickupError = draft.pickupCode || (draft.pickupLat !== undefined && draft.pickupLng !== undefined && draft.pickup)
+      ? null
+      : draft.pickup.trim() ? "Choose the pickup from the suggestions" : "Enter a pickup airport or address";
     const destinationError = addressProblem(destinationValue, "destination");
     if (pickupError) found.pickup = pickupError;
     if (destinationError) found.destination = destinationError;
@@ -161,10 +163,10 @@ export function QuickBookForm({
 
         {/* the bar */}
         <div className="flex flex-col rounded-3xl border bg-card p-1.5 text-left shadow-2xl shadow-black/40 md:h-[72px] md:flex-row md:items-stretch md:rounded-[26px]">
-          <BarSegment id="pickup-bar" label="Pickup airport" invalid={!!errors.pickup} marker={<span className="size-2.5 rounded-full border-2 border-foreground" />} className="md:flex-[1.1]">
-            <AirportSelect
-              id="pickup-bar" value={draft.pickupCode} onChange={setPickup}
-              placeholder="Choose an airport" invalid={!!errors.pickup}
+          <BarSegment id="pickup-bar" label="Pickup" invalid={!!errors.pickup} marker={<span className="size-2.5 rounded-full border-2 border-foreground" />} className="md:flex-[1.1]">
+            <PickupInput
+              id="pickup-bar" value={pickupValue} onChange={setPickup}
+              placeholder="Airport or address" invalid={!!errors.pickup}
               inputClassName="w-full truncate bg-transparent pr-2 text-[15px] outline-none placeholder:text-muted-foreground"
             />
           </BarSegment>
@@ -244,7 +246,7 @@ export function QuickBookForm({
         })}
       </div>
 
-      {/* pickup airport → destination */}
+      {/* pickup → destination */}
       <div>
         <div
           className={cn(
@@ -257,10 +259,10 @@ export function QuickBookForm({
           <span aria-hidden className="pointer-events-none absolute left-[22px] top-[35px] h-[32px] w-px bg-foreground/30" />
           <span aria-hidden className="pointer-events-none absolute left-[18px] top-[70px] size-2.5 rounded-[3px] bg-foreground" />
 
-          <label htmlFor="pickup" className="sr-only">Pickup airport</label>
-          <AirportSelect
-            id="pickup" value={draft.pickupCode} onChange={setPickup}
-            placeholder="Pickup airport" invalid={!!errors.pickup}
+          <label htmlFor="pickup" className="sr-only">Pickup</label>
+          <PickupInput
+            id="pickup" value={pickupValue} onChange={setPickup}
+            placeholder="Pickup: airport or address" invalid={!!errors.pickup}
             inputClassName="h-14 w-full truncate rounded-t-xl bg-transparent pl-11 pr-4 text-[15px] outline-none placeholder:text-muted-foreground"
           />
           <div className="ml-11 mr-4 border-t" />

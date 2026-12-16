@@ -15,6 +15,77 @@ const BASE = "https://api.mapbox.com/search/searchbox/v1";
 const newSession = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Math.random()).slice(2));
 
 /**
+ * Mapbox address search (US only), shared by the drop-off and pickup boxes. Suggestions
+ * load a moment after typing stops, from 3 characters, while `enabled` (the user is
+ * typing, not showing a picked address). `retrieve` turns a suggestion into the full
+ * address and its coordinates, ending the billing session. `onResults` runs when a new
+ * list of suggestions arrives.
+ */
+export function useAddressSearch(query: string, enabled: boolean, onResults?: () => void) {
+  const [items, setItems] = useState<Suggestion[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [problem, setProblem] = useState<string | null>(TOKEN ? null : "Address search isn't set up yet (missing Mapbox token).");
+  // Created on first search, not during render.
+  const session = useRef<string | null>(null);
+  const resultsRef = useRef(onResults);
+  useEffect(() => { resultsRef.current = onResults; });
+  const q = query.trim();
+  const active = !!TOKEN && enabled && q.length >= 3;
+
+  useEffect(() => {
+    if (!active) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const url = new URL(`${BASE}/suggest`);
+        session.current ??= newSession();
+        url.search = new URLSearchParams({ q, access_token: TOKEN!, session_token: session.current, country: "us", language: "en", limit: "6", proximity: "ip" }).toString();
+        const res = await fetch(url, { signal: controller.signal });
+        if (!res.ok) throw new Error(String(res.status));
+        const body = (await res.json()) as { suggestions: { mapbox_id: string; name: string; feature_type?: string; full_address?: string; place_formatted?: string }[] };
+        // Categories and brands ("Sandwich Shop") are searches, not places, so they can't be a pickup or drop-off.
+        const places = body.suggestions.filter((s) => s.feature_type !== "category" && s.feature_type !== "brand");
+        setItems(places.map((s) => ({ id: s.mapbox_id, name: s.name, detail: s.full_address ?? s.place_formatted ?? "" })));
+        setProblem(null);
+        resultsRef.current?.();
+      } catch (error) {
+        if ((error as Error).name !== "AbortError") setProblem("Address search is unavailable right now. Please try again.");
+      } finally {
+        setLoading(false);
+      }
+    }, 250);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [active, q]);
+
+  async function retrieve(s: Suggestion): Promise<Required<PlaceValue> | null> {
+    setLoading(true);
+    try {
+      const url = new URL(`${BASE}/retrieve/${encodeURIComponent(s.id)}`);
+      url.search = new URLSearchParams({ access_token: TOKEN!, session_token: session.current ?? newSession() }).toString();
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(String(res.status));
+      const body = (await res.json()) as { features: { geometry: { coordinates: [number, number] }; properties: { name: string; full_address?: string } }[] };
+      const f = body.features[0];
+      const [lng, lat] = f.geometry.coordinates;
+      const full = f.properties.full_address ?? s.detail;
+      session.current = null;
+      return { address: full && !full.startsWith(f.properties.name) ? `${f.properties.name}, ${full}` : full || f.properties.name, lat, lng };
+    } catch {
+      setProblem("Couldn't load that address. Please pick it again.");
+      return null;
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Stale suggestions (from before the text got short, or a pick) are never shown.
+  return { items: active ? items : [], loading, problem, retrieve };
+}
+
+export type AddressSuggestion = Suggestion;
+
+/**
  * Address search with Mapbox (US only). Typing clears the coordinates; picking a
  * suggestion sets the full address and its coordinates, which the API needs to
  * price the ride.
@@ -30,8 +101,10 @@ export function AddressInput({ id, value, onChange, placeholder, invalid, inputC
 }) {
   const listId = useId();
   const [open, setOpen] = useState(false);
-  const [items, setItems] = useState<Suggestion[]>([]);
   const [active, setActive] = useState(-1);
+  // Only search while the rider is typing, not for an address that was picked or prefilled.
+  const [typed, setTyped] = useState(false);
+  const { items, loading, problem, retrieve } = useAddressSearch(value.address, typed, () => { setActive(-1); setOpen(true); });
   // The list scrolls without a visible scrollbar, so fade the bottom edge while more is below.
   const [moreBelow, setMoreBelow] = useState(false);
 
@@ -43,59 +116,13 @@ export function AddressInput({ id, value, onChange, placeholder, invalid, inputC
   function measure(el: HTMLUListElement | null) {
     if (el) setMoreBelow(el.scrollTop + el.clientHeight < el.scrollHeight - 4);
   }
-  const [loading, setLoading] = useState(false);
-  const [problem, setProblem] = useState<string | null>(TOKEN ? null : "Address search isn't set up yet (missing Mapbox token).");
-  // Created on first search, not during render.
-  const session = useRef<string | null>(null);
-  const typed = useRef(false);
-
-  // Ask Mapbox for suggestions a moment after typing stops.
-  useEffect(() => {
-    const q = value.address.trim();
-    if (!TOKEN || !typed.current || q.length < 3) return;
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      setLoading(true);
-      try {
-        const url = new URL(`${BASE}/suggest`);
-        session.current ??= newSession();
-        url.search = new URLSearchParams({ q, access_token: TOKEN, session_token: session.current, country: "us", language: "en", limit: "6", proximity: "ip" }).toString();
-        const res = await fetch(url, { signal: controller.signal });
-        if (!res.ok) throw new Error(String(res.status));
-        const body = (await res.json()) as { suggestions: { mapbox_id: string; name: string; full_address?: string; place_formatted?: string }[] };
-        setItems(body.suggestions.map((s) => ({ id: s.mapbox_id, name: s.name, detail: s.full_address ?? s.place_formatted ?? "" })));
-        setActive(-1);
-        setOpen(true);
-        setProblem(null);
-      } catch (error) {
-        if ((error as Error).name !== "AbortError") setProblem("Address search is unavailable right now. Please try again.");
-      } finally {
-        setLoading(false);
-      }
-    }, 250);
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [value.address]);
 
   async function pick(s: Suggestion) {
     setOpen(false);
-    setLoading(true);
-    try {
-      const url = new URL(`${BASE}/retrieve/${encodeURIComponent(s.id)}`);
-      url.search = new URLSearchParams({ access_token: TOKEN!, session_token: session.current ?? newSession() }).toString();
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(String(res.status));
-      const body = (await res.json()) as { features: { geometry: { coordinates: [number, number] }; properties: { name: string; full_address?: string } }[] };
-      const f = body.features[0];
-      const [lng, lat] = f.geometry.coordinates;
-      const full = f.properties.full_address ?? s.detail;
-      typed.current = false;
-      onChange({ address: full && !full.startsWith(f.properties.name) ? `${f.properties.name}, ${full}` : full || f.properties.name, lat, lng });
-      session.current = null;
-    } catch {
-      setProblem("Couldn't load that address. Please pick it again.");
-    } finally {
-      setLoading(false);
-    }
+    const place = await retrieve(s);
+    if (!place) return;
+    setTyped(false);
+    onChange(place);
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -120,7 +147,7 @@ export function AddressInput({ id, value, onChange, placeholder, invalid, inputC
         aria-invalid={invalid}
         aria-describedby={problem ? `${listId}-problem` : undefined}
         value={value.address}
-        onChange={(e) => { typed.current = true; onChange({ address: e.target.value }); }}
+        onChange={(e) => { setTyped(true); onChange({ address: e.target.value }); }}
         onKeyDown={onKeyDown}
         onFocus={() => items.length > 0 && value.lat === undefined && setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}

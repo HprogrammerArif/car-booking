@@ -26,8 +26,8 @@ export const HELP_TOPICS: HelpTopic[] = [
     articles: [
       {
         id: "which-airports",
-        q: "Which airports can I be picked up from?",
-        a: `Rides start from ${AIRPORTS.length} Southern California airports: ${airportList}. Your drop-off can be any address in the US.`,
+        q: "Where can I be picked up?",
+        a: `Rides can start at any address in the US. Type it into the pickup box, or pick one of the ${AIRPORTS.length} Southern California airports listed there: ${airportList}. Your drop-off can be any address in the US.`,
         links: [BOOK],
       },
       {

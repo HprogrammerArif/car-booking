@@ -152,7 +152,7 @@ export function Coverage() {
         <SectionHead
           eyebrow="04 — Where we ride"
           lines={["Picked up in SoCal.", "Dropped off anywhere."]}
-          intro={`Rides start from ${AIRPORTS.length} Southern California airports. Your drop-off can be any address in the US: home, a hotel, the office or the next city.`}
+          intro={`Rides start from ${AIRPORTS.length} Southern California airports, or from any address in the US. Your drop-off can be any address too: home, a hotel, the office or the next city.`}
         />
         <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
           {AIRPORTS.map((a, i) => (

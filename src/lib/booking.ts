@@ -19,13 +19,13 @@ export function apiTrip(tripType: TripType) {
 export const tripLabel = (tripType: TripType) =>
   tripType === "immediate" ? "Ride now" : tripType === "round-trip" ? "Round trip" : "Scheduled";
 
-/** Pickup address and coordinates aren't written: they come from `pickupCode`. */
+/** With an airport pickup, its address and coordinates aren't written: they come from `pickupCode`. */
 const DERIVED = new Set(["pickup", "pickupLat", "pickupLng"]);
 
 export function draftToParams(d: Partial<BookingDraft>) {
   const p = new URLSearchParams();
   Object.entries(d).forEach(([k, v]) => {
-    if (DERIVED.has(k) || k === "via" || (k === "bags" && !v)) return;
+    if ((d.pickupCode && DERIVED.has(k)) || k === "via" || (k === "bags" && !v)) return;
     if (v !== undefined && v !== "") p.set(k, String(v));
   });
   if (d.via?.length) p.set("via", viaToParam(d.via));
@@ -76,13 +76,14 @@ export function draftFromParams(p: Params): BookingDraft {
   const time = p.get("time") ?? "";
   const passengers = Math.trunc(Number(p.get("passengers") ?? 1));
   const bags = Math.trunc(Number(p.get("bags") ?? 0));
-  // Pickups are airports only, so a pickup typed into the URL is ignored.
+  // An airport pickup comes from its code (the address and coordinates are ours, not the URL's);
+  // any other pickup is an address with its coordinates, read like the destination.
   const airport = airportByCode(p.get("pickupCode"));
   return {
     pickupCode: airport?.code,
-    pickup: airport ? airportAddress(airport) : "",
-    pickupLat: airport?.lat,
-    pickupLng: airport?.lng,
+    pickup: airport ? airportAddress(airport) : (p.get("pickup") ?? "").slice(0, 300),
+    pickupLat: airport ? airport.lat : coord(p.get("pickupLat"), 90),
+    pickupLng: airport ? airport.lng : coord(p.get("pickupLng"), 180),
     destination: (p.get("destination") ?? "").slice(0, 300),
     destinationLat: coord(p.get("destinationLat"), 90),
     destinationLng: coord(p.get("destinationLng"), 180),

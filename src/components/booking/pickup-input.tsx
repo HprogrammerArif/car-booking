@@ -1,0 +1,187 @@
+"use client";
+
+import { useEffect, useId, useState } from "react";
+import { Loader2, MapPin, Plane } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { AIRPORTS, airportAddress, airportByCode, searchAirports, type Airport } from "@/lib/airports";
+import { useAddressSearch, type AddressSuggestion } from "./address-input";
+
+/** A pickup: one of the listed airports (`code` set) or any address the rider searched for. */
+export type PickupValue = { code?: string; address: string; lat?: number; lng?: number };
+
+/** A picked pickup as booking-draft fields, for a link to /book; nothing while it's only typed. */
+export function pickupDraft(v: PickupValue) {
+  if (v.lat === undefined || v.lng === undefined) return {};
+  return { pickupCode: v.code, pickup: v.address, pickupLat: v.lat, pickupLng: v.lng };
+}
+
+type Item = { kind: "airport"; airport: Airport } | { kind: "address"; suggestion: AddressSuggestion };
+
+/** What the box shows for a picked airport. */
+const airportLabel = (a: Airport) => `${a.name} (${a.code})`;
+
+/**
+ * Pickup picker. Focusing an empty box lists the airports we serve; typing filters
+ * them and also searches addresses anywhere in the US (Mapbox), so a ride can start
+ * at an airport or any address. Typing after a pick clears it, so the coordinates
+ * always match the text.
+ */
+export function PickupInput({ id, value, onChange, placeholder = "Airport or address", invalid, inputClassName, listClassName }: {
+  id: string;
+  value: PickupValue;
+  onChange: (value: PickupValue) => void;
+  placeholder?: string;
+  invalid?: boolean;
+  inputClassName?: string;
+  listClassName?: string;
+}) {
+  const listId = useId();
+  // What the rider is typing; null while the box shows the picked pickup.
+  const [query, setQuery] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  // The list scrolls without a visible scrollbar, so fade the bottom edge while more is below.
+  const [moreBelow, setMoreBelow] = useState(false);
+  const typing = query !== null;
+  const { items: found, loading, problem, retrieve } = useAddressSearch(query ?? "", typing);
+
+  const airports = searchAirports(query ?? "");
+  // Our own airports are already listed above, so leave Mapbox's copies of them out.
+  const addresses = found.filter((s) => !AIRPORTS.some((a) => a.name === s.name));
+  const items: Item[] = [
+    ...airports.map((airport) => ({ kind: "airport" as const, airport })),
+    ...addresses.map((suggestion) => ({ kind: "address" as const, suggestion })),
+  ];
+  const showList = open && items.length > 0;
+  const picked = !typing && value.lat !== undefined;
+  const airport = airportByCode(value.code);
+  const text = query ?? (airport ? airportLabel(airport) : value.address);
+
+  // Keep the keyboard-highlighted option in view, since there's no scrollbar to show where it is.
+  useEffect(() => {
+    if (active >= 0) document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: "nearest" });
+  }, [active, listId]);
+
+  function measure(el: HTMLUListElement | null) {
+    if (el) setMoreBelow(el.scrollTop + el.clientHeight < el.scrollHeight - 4);
+  }
+
+  function close() {
+    setOpen(false);
+    setActive(-1);
+  }
+
+  async function pick(item: Item) {
+    close();
+    if (item.kind === "airport") {
+      const a = item.airport;
+      onChange({ code: a.code, address: airportAddress(a), lat: a.lat, lng: a.lng });
+      setQuery(null);
+      return;
+    }
+    const place = await retrieve(item.suggestion);
+    if (!place) return;
+    onChange({ code: undefined, ...place });
+    setQuery(null);
+  }
+
+  function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "ArrowDown" && items.length) {
+      e.preventDefault();
+      if (!open) setOpen(true);
+      setActive((a) => (a + 1) % items.length);
+    } else if (e.key === "ArrowUp" && items.length) {
+      e.preventDefault();
+      if (!open) setOpen(true);
+      setActive((a) => (a <= 0 ? items.length - 1 : a - 1));
+    } else if (e.key === "Enter" && showList && (active >= 0 || items.length === 1)) {
+      e.preventDefault();
+      void pick(items[Math.max(active, 0)]);
+    } else if (e.key === "Escape") {
+      close();
+    }
+  }
+
+  return (
+    <div className="relative w-full">
+      <input
+        id={id}
+        role="combobox"
+        aria-expanded={showList}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={showList && active >= 0 ? `${listId}-${active}` : undefined}
+        aria-invalid={invalid}
+        aria-describedby={problem ? `${listId}-problem` : undefined}
+        value={text}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setOpen(true);
+          setActive(-1);
+          // The text no longer matches the picked place, so drop it (code and coordinates) until the rider picks again.
+          onChange({ address: e.target.value });
+        }}
+        onKeyDown={onKeyDown}
+        onFocus={(e) => { setOpen(true); if (picked) e.currentTarget.select(); }}
+        onClick={() => setOpen(true)}
+        onBlur={() => setTimeout(close, 150)}
+        placeholder={placeholder}
+        autoComplete="off"
+        className={inputClassName}
+      />
+      {loading && <Loader2 aria-hidden className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
+      {problem && <p id={`${listId}-problem`} className="sr-only">{problem}</p>}
+      {showList && (
+        <ul
+          id={listId} role="listbox" aria-label="Pickup"
+          ref={measure}
+          onScroll={(e) => measure(e.currentTarget)}
+          className={cn(
+            "absolute left-0 right-0 top-full z-50 mt-1 max-h-80 min-w-[16rem] overflow-y-auto rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+            moreBelow && "[mask-image:linear-gradient(to_bottom,black_80%,transparent)]",
+            listClassName,
+          )}
+        >
+          {airports.length > 0 && addresses.length > 0 && <GroupLabel>Airports</GroupLabel>}
+          {items.map((item, i) => {
+            const firstAddress = item.kind === "address" && (i === 0 || items[i - 1].kind === "airport");
+            const option = item.kind === "airport" ? (
+              <li
+                key={item.airport.code} id={`${listId}-${i}`} role="option" aria-selected={item.airport.code === value.code}
+                onMouseDown={(e) => { e.preventDefault(); void pick(item); }}
+                onMouseEnter={() => setActive(i)}
+                className={cn("flex cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2 text-left", i === active && "bg-muted")}
+              >
+                <Plane aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{item.airport.name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{item.airport.address}</span>
+                </span>
+                <span className="mt-0.5 shrink-0 font-mono text-xs text-muted-foreground">{item.airport.code}</span>
+              </li>
+            ) : (
+              <li
+                key={item.suggestion.id} id={`${listId}-${i}`} role="option" aria-selected={false}
+                onMouseDown={(e) => { e.preventDefault(); void pick(item); }}
+                onMouseEnter={() => setActive(i)}
+                className={cn("flex cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2 text-left", i === active && "bg-muted")}
+              >
+                <MapPin aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium">{item.suggestion.name}</span>
+                  {item.suggestion.detail && <span className="block truncate text-xs text-muted-foreground">{item.suggestion.detail}</span>}
+                </span>
+              </li>
+            );
+            return firstAddress ? [<GroupLabel key="addresses-label">Addresses</GroupLabel>, option] : option;
+          })}
+          {addresses.length > 0 && <li aria-hidden className="px-2.5 pb-1 pt-1.5 text-right text-[10px] text-muted-foreground">Search by Mapbox</li>}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function GroupLabel({ children }: { children: React.ReactNode }) {
+  return <li role="presentation" aria-hidden className="px-2.5 pb-1 pt-2 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground first:pt-1">{children}</li>;
+}

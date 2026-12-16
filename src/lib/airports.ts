@@ -1,4 +1,4 @@
-/** Rides are picked up only at these Southern California airports. Coordinates are the terminal areas, used to price the ride. */
+/** The airports listed first in the pickup box (riders can also pick up at any address). Coordinates are the terminal areas, used to price the ride. */
 export type Airport = { code: string; name: string; city: string; address: string; lat: number; lng: number };
 
 export const AIRPORTS: Airport[] = [
