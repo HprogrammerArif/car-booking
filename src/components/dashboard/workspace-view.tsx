@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, ChevronDown, Inbox, Info, SearchX, SlidersHorizontal } from "lucide-react";
@@ -27,8 +27,12 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
     return [lo, Math.max(lo + 1, Math.ceil(Math.max(...prices)))];
   }, [items]);
   const initial: Filters = { selected: {}, range: bounds, favouritesOnly: false };
+  // A link can open the view already filtered, e.g. ?status=Finding a driver from the admin overview.
+  const params = useSearchParams();
+  const wanted = params.get("status");
+  const linked = wanted && groups.some((g) => g.key === "Status") && items.some((i) => i.facets.Status === wanted) ? wanted : null;
 
-  const [filters, setFilters] = useState<Filters>(initial);
+  const [filters, setFilters] = useState<Filters>(linked ? { ...initial, selected: { Status: [linked] } } : initial);
   const [sort, setSort] = useState<SortId>("closest");
   const [sortOpen, setSortOpen] = useState(false);
   const [saved, setSaved] = useState<string[]>([]);

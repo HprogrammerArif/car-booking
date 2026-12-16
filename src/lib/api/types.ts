@@ -301,6 +301,19 @@ export type AuditEntry = {
   actor: { name: string; email: string } | null;
 };
 
+/** One kind of payout (held or sent), for the admin overview: each payee's share and the latest 20. */
+export type PayoutSummary = {
+  totalCents: number;
+  byPayee: { payee: { type: "PROVIDER" | "DRIVER"; id: string; name: string }; amountCents: number; count: number }[];
+  latest: {
+    id: string; payee: { type: "PROVIDER" | "DRIVER"; id: string; name: string }; amountCents: number;
+    status: "PENDING" | "IN_TRANSIT" | "PAID" | "FAILED"; reference: string | null; failureReason: string | null; createdAt: string; paidAt: string | null;
+  }[];
+};
+
+/** GET /admin/payouts. `held` and `paid` are missing from older APIs. */
+export type PayoutTotals = { heldCents: number; paidCents: number; held?: PayoutSummary; paid?: PayoutSummary };
+
 /** Stripe Connect payouts, for a fleet (GET /providers/me/payouts) or a driver (GET /drivers/me/payouts). */
 export type Payouts = {
   connected: boolean;

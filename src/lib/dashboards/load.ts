@@ -2,7 +2,7 @@ import "server-only";
 import { api } from "@/lib/api/server";
 import type {
   AdminDriver, AdminProvider, Assignment, AuditEntry, Booking, BookingStatus, Category, Compensation, DriverInvitation, DriverProfile,
-  Invitation, Job, OnboardingDocument, Page, Provider, Payouts, ProviderDriver, Vehicle,
+  Invitation, Job, OnboardingDocument, Page, Provider, Payouts, PayoutSummary, PayoutTotals, ProviderDriver, Vehicle,
 } from "@/lib/api/types";
 import type { Role, SessionUser } from "@/lib/auth/roles";
 import { DOCUMENTS, type DocumentType } from "@/lib/onboarding/files";
@@ -587,6 +587,39 @@ const address = (a: { addressLine: string | null; city: string | null; state: st
 
 const carName = (v: { year: number; make: string; model: string }) => `${v.year} ${v.make} ${v.model}`;
 
+/** What's held for payees, or what was sent to them, for the admin's details panel. */
+function payoutDetails(kind: "held" | "paid", s: PayoutSummary, tz: string): RowDetails {
+  const who = (p: { type: string; name: string }) => `${p.name} (${p.type === "DRIVER" ? "driver" : "fleet"})`;
+  return {
+    title: kind === "held" ? "Held for fleets and drivers" : "Sent to fleets and drivers",
+    subtitle: kind === "held"
+      ? "Their share of completed rides, kept until they connect Stripe or a failed transfer is retried."
+      : "Transferred to their Stripe accounts.",
+    groups: [
+      { heading: "Total", rows: [[kind === "held" ? "Held now" : "Sent so far", money(s.totalCents)]] },
+      {
+        heading: kind === "held" ? "Held for" : "Sent to",
+        rows: s.byPayee.map((g) => [who(g.payee), `${money(g.amountCents)} · ${plural(g.count, "payout")}`]),
+        empty: kind === "held" ? "Nothing held right now." : "Nothing sent yet.",
+      },
+      {
+        heading: "Latest payouts",
+        rows: s.latest.map((p) => [
+          p.reference ?? "Tip",
+          [
+            money(p.amountCents),
+            who(p.payee),
+            kind === "paid"
+              ? `sent ${when(p.paidAt ?? p.createdAt, tz)}`
+              : p.status === "FAILED" ? `transfer failed${p.failureReason ? `: ${p.failureReason}` : ""}` : `waiting for Stripe since ${when(p.createdAt, tz)}`,
+          ].join(" · "),
+        ]),
+        empty: kind === "held" ? "Nothing held right now." : "Nothing sent yet.",
+      },
+    ],
+  };
+}
+
 /** A driver in full, for the admin's details panel. */
 function driverDetails(d: AdminDriver, tz: string): RowDetails {
   const fleets = d.providers ?? [];
@@ -719,7 +752,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
   const [paymentSettings, siteContent, payoutTotals, revenue] = await Promise.all([
     api<PaymentSettings>("/admin/settings").catch(() => null),
     api<{ trustFacts: string[]; updatedAt: string | null }>("/admin/site-content").catch(() => null),
-    api<{ heldCents: number; paidCents: number }>("/admin/payouts").catch(() => null),
+    api<PayoutTotals>("/admin/payouts").catch(() => null),
     api<Revenue>("/admin/revenue", { query: { range: "year", tz } }).catch(() => null),
   ]);
 
@@ -787,14 +820,14 @@ async function admin(tz: string): Promise<DashboardConfig> {
         sections: [{
           title: "Needs attention",
           rows: [
-            { id: "searching", title: "Rides without a driver", meta: "Still looking for a driver", value: String(byStatus(["SEARCHING"])), status: byStatus(["SEARCHING"]) ? "Review" : undefined },
+            { id: "searching", title: "Rides without a driver", meta: "Still looking for a driver", value: String(byStatus(["SEARCHING"])), status: byStatus(["SEARCHING"]) ? "Review" : undefined, href: `/dashboard/admin?status=${encodeURIComponent(BOOKING_STATUS.SEARCHING)}` },
             { id: "verify", title: "Verification queue", meta: "Drivers, fleets and vehicles", value: String(pendingCount), status: pendingCount ? "Review" : undefined, href: "/dashboard/admin?view=verification" },
           ],
         }, {
           title: "Fleet payouts",
           rows: [
-            { id: "held", title: "Held for fleets", meta: "Their 80% of completed rides, waiting for the fleet to connect Stripe (or for a retry)", value: money(payoutTotals?.heldCents ?? 0), status: payoutTotals?.heldCents ? "Waiting" : undefined },
-            { id: "paid", title: "Sent to fleets", meta: "Transferred to fleets' Stripe accounts", value: money(payoutTotals?.paidCents ?? 0) },
+            { id: "held", title: "Held for fleets", meta: "Their 80% of completed rides, waiting for the fleet to connect Stripe (or for a retry)", value: money(payoutTotals?.heldCents ?? 0), status: payoutTotals?.heldCents ? "Waiting" : undefined, details: payoutTotals?.held && payoutDetails("held", payoutTotals.held, tz) },
+            { id: "paid", title: "Sent to fleets", meta: "Transferred to fleets' Stripe accounts", value: money(payoutTotals?.paidCents ?? 0), details: payoutTotals?.paid && payoutDetails("paid", payoutTotals.paid, tz) },
           ],
         }],
       },
