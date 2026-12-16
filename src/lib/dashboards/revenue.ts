@@ -22,10 +22,11 @@ export type Revenue = {
 const fmt = (start: string, o: Intl.DateTimeFormatOptions) => new Date(`${start}T12:00:00Z`).toLocaleDateString("en-US", { ...o, timeZone: "UTC" });
 
 /** The overview chart for one range. With 30 bars only every fifth day is labelled under the axis. */
-export function revenueChart(r: Revenue): DashboardChart {
+export function revenueChart(r: Revenue, source: NonNullable<DashboardChart["source"]> = "admin"): DashboardChart {
   const n = r.buckets.length;
   return {
-    title: "Completed fares",
+    title: source === "driver" ? "Your earnings (pay and tips)" : "Completed fares",
+    source,
     caption: REVENUE_RANGES.find((x) => x.id === r.range)!.caption,
     prefix: "$",
     range: r.range,
@@ -45,7 +46,7 @@ export function revenueChart(r: Revenue): DashboardChart {
 }
 
 /** The overview's "completed fares" figure for the chosen range. */
-export function revenueStat(r: Revenue): DashboardStat {
+export function revenueStat(r: Revenue, source: NonNullable<DashboardChart["source"]> = "admin"): DashboardStat {
   const caption = REVENUE_RANGES.find((x) => x.id === r.range)!.caption.replace(", by year", "").toLowerCase();
-  return { id: "fares", k: money(r.totalCents), v: `completed fares, ${caption} (${r.rides} ${r.rides === 1 ? "ride" : "rides"})` };
+  return { id: "fares", k: money(r.totalCents), v: `${source === "driver" ? "earned" : "completed fares"}, ${caption} (${r.rides} ${r.rides === 1 ? "ride" : "rides"})` };
 }

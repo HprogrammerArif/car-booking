@@ -1,78 +1,32 @@
 import "server-only";
 import { api } from "@/lib/api/server";
 import type {
-  AdminDriver, AdminProvider, Assignment, AuditEntry, Booking, BookingStatus, Category, Compensation, DriverInvitation, DriverProfile,
-  Invitation, Job, OnboardingDocument, Page, Provider, Payouts, PayoutSummary, PayoutTotals, ProviderDriver, Vehicle,
+  AdminDriver, AdminProvider, AdminStats, Assignment, AuditEntry, Booking, BookingStatus, Category, Compensation, DriverEarnings, DriverHistory,
+  DriverInvitation, DriverProfile, FleetEarnings, FleetHistory, Invitation, Job, Page, Payouts, PayoutItem, PayoutTotals, Provider, ProviderDriver, Vehicle,
 } from "@/lib/api/types";
 import type { Role, SessionUser } from "@/lib/auth/roles";
-import { DOCUMENTS, type DocumentType } from "@/lib/onboarding/files";
-import { BOOKING_STATUS, day, money, shortPlace, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
-import { paymentTotals } from "@/lib/payments";
+import { BOOKING_STATUS, day, money, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
 import { viewerTimeZone } from "@/lib/time-zone";
-import type { VehicleCategory, VehicleCategoryId } from "@/types";
 import { PAPERS_WARN_DAYS, papersDue } from "./papers";
 import { TRUST_FACTS } from "@/lib/mock/content";
-import { absoluteMediaUrl, getFleet, toVehicleCategory } from "@/lib/catalog";
+import { getFleet, toVehicleCategory } from "@/lib/catalog";
 import { revenueChart, revenueStat, type Revenue } from "./revenue";
-import type { DashboardConfig, DashboardRow, PanelData, PapersVehicle, PayoutRole, RowAction, RowDetails, StripeConnectState, WorkDetails, WorkItem, PaymentSettings } from "./types";
-
-// ── Shared helpers ──
-
-const ART: VehicleCategoryId[] = ["economy", "comfort", "premium", "suv", "luxury", "van"];
-const art = (categoryId: string): VehicleCategoryId => (ART.includes(categoryId as VehicleCategoryId) ? (categoryId as VehicleCategoryId) : "comfort");
-
-const PAINT = { pearl: "#e9e9e4", graphite: "#34373c", silver: "#a9adb2", onyx: "#1e2024", forest: "#2f5d46", ember: "#a23b2d", ocean: "#2f5f8f" };
-const CLASS_PAINT: Record<VehicleCategoryId, string> = { economy: PAINT.ocean, comfort: PAINT.silver, premium: PAINT.onyx, suv: PAINT.forest, luxury: PAINT.graphite, van: PAINT.pearl };
-
-/** A paint colour for the vehicle illustration, from the vehicle's colour name. */
-function paint(color?: string, categoryId = "comfort") {
-  const c = (color ?? "").toLowerCase();
-  if (/black/.test(c)) return PAINT.onyx;
-  if (/white|pearl|ivory/.test(c)) return PAINT.pearl;
-  if (/silver|gr[ae]y/.test(c)) return PAINT.silver;
-  if (/blue|navy/.test(c)) return PAINT.ocean;
-  if (/red|maroon|burgundy/.test(c)) return PAINT.ember;
-  if (/green/.test(c)) return PAINT.forest;
-  return color ? PAINT.graphite : CLASS_PAINT[art(categoryId)];
-}
-
-const route = (b: { pickupAddress: string; dropoffAddress: string }) => `${shortPlace(b.pickupAddress)} to ${shortPlace(b.dropoffAddress)}`;
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const fareOf = (b: Booking) => b.finalFareCents ?? b.quotedFareCents;
-
-/** Statuses where a ride is still to come or under way. */
-const LIVE: BookingStatus[] = ["PENDING", "SEARCHING", "AWAITING_PROVIDER", "DRIVER_ASSIGNED", "CONFIRMED", "DRIVER_EN_ROUTE", "DRIVER_ARRIVED", "IN_PROGRESS"];
-const DONE: BookingStatus[] = ["COMPLETED", "PAYMENT_PENDING", "PAID"];
-
-/** Totals per month for the last six months, oldest first. */
-function monthly(rows: { at: string; value: number }[], tz: string) {
-  const label = (d: Date) => d.toLocaleDateString("en-US", { month: "short", timeZone: tz });
-  const now = new Date();
-  const months = Array.from({ length: 6 }, (_, i) => label(new Date(now.getFullYear(), now.getMonth() - 5 + i, 15)));
-  const totals = new Map(months.map((m) => [m, 0]));
-  const cutoff = new Date(now.getFullYear(), now.getMonth() - 5, 1).getTime();
-  for (const r of rows) if (new Date(r.at).getTime() >= cutoff) totals.set(label(new Date(r.at)), (totals.get(label(new Date(r.at))) ?? 0) + r.value);
-  return months.map((m) => ({ label: m, value: Math.round((totals.get(m) ?? 0) * 100) / 100 }));
-}
-
-/** Each class's photo (uploaded by an admin, or the built-in one), by class id. */
-const classPhotos = (classes: VehicleCategory[]) =>
-  new Map(classes.filter((c) => c.image).map((c) => [c.id, { src: c.image, alt: c.imageAlt || `${c.name} vehicle` }]));
-
-/** A car's cover photo (the first the fleet uploaded), as a URL the browser can load. */
-const coverOf = (car: { photos?: { url: string }[] } | null | undefined) => absoluteMediaUrl(car?.photos?.[0]?.url) ?? undefined;
-/** The car's own cover photo, else its class photo. */
-const carPhoto = (car: { photos?: { url: string }[]; make: string; model: string } | null | undefined, classPhoto: WorkItem["photo"]): WorkItem["photo"] => {
-  const cover = coverOf(car);
-  return cover && car ? { src: cover, alt: `${car.make} ${car.model}` } : classPhoto;
-};
+import type {
+  DashboardConfig, DashboardRow, DashboardSection, ListFilter, PanelData, PapersVehicle, PaymentSettings, PayoutRole, RowAction, StripeConnectState, WorkItem,
+} from "./types";
+import {
+  adminBookingItem, adminRows, art, AUDIT_FILTERS, auditRow, bookingDetails, carName, carPhoto, CLASS_PAINT, classPhotos, coverOf, customerRideRow, DONE, driverPastRow,
+  fareOf, fleetBookingRow, LIVE, PAST_STATE_FILTER, STATE_FILTER, monthly, paint, PAYOUT_FILTERS, payoutDetails, payoutRow, plural, route,
+} from "./rows";
 
 // ── Customer ──
 
 async function customer(tz: string): Promise<DashboardConfig> {
-  const [categories, bookings] = await Promise.all([
+  const [categories, upcomingPage, recent, donePage] = await Promise.all([
     api<Category[]>("/vehicle-categories", { auth: false }),
-    api<Page<Booking>>("/bookings", { query: { limit: 100 } }),
+    api<Page<Booking>>("/bookings", { query: { state: "upcoming", limit: 100 } }),
+    api<Page<Booking>>("/bookings", { query: { limit: 20 } }),
+    api<Page<Booking>>("/bookings", { query: { state: "done", limit: 100 } }),
   ]);
   const photos = classPhotos(categories.map(toVehicleCategory));
   const items: WorkItem[] = categories.map((c, i) => ({
@@ -90,18 +44,11 @@ async function customer(tz: string): Promise<DashboardConfig> {
     href: `/book?categoryId=${c.id}`,
   }));
 
-  const rideRow = (b: Booking): DashboardRow => ({
-    id: b.id,
-    title: route(b),
-    meta: `${when(b.scheduledAt, tz)} · ${b.category.name} · ${b.reference}`,
-    value: money(fareOf(b)),
-    status: BOOKING_STATUS[b.status],
-    href: `/rides/${b.id}`,
-  });
-  const upcoming = bookings.items.filter((b) => LIVE.includes(b.status)).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
-  const past = bookings.items.filter((b) => !LIVE.includes(b.status));
-  const completed = past.filter((b) => DONE.includes(b.status));
+  const upcoming = [...upcomingPage.items].sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+  const completed = donePage.items;
   const spent = completed.reduce((n, b) => n + fareOf(b), 0);
+  // Counted from the latest 100 completed rides; riders rarely have more.
+  const many = donePage.nextCursor ? "+" : "";
 
   return {
     nav: [
@@ -116,22 +63,32 @@ async function customer(tz: string): Promise<DashboardConfig> {
     },
     panels: {
       rides: {
-        title: "My rides", text: "Your upcoming and past trips. Open a ride to track it or cancel it.",
-        stats: [{ k: String(upcoming.length), v: "upcoming rides" }, { k: String(completed.length), v: "completed rides" }, { k: String(past.length - completed.length), v: "cancelled" }],
+        title: "My rides", text: "Your upcoming and past trips. Open a ride to track it, cancel it or see its receipt.",
+        stats: [{ k: String(upcoming.length), v: "upcoming rides" }, { k: `${completed.length}${many}`, v: "completed rides" }, { k: money(spent), v: "spent on completed rides" }],
         sections: [
-          { title: "Upcoming", rows: upcoming.map(rideRow), empty: "No upcoming rides. Book one from the Vehicles tab." },
-          { title: "Past rides", rows: past.map(rideRow), empty: "Your finished rides will show here." },
+          { title: "Upcoming", rows: upcoming.map((b) => customerRideRow(b, tz)), empty: "No upcoming rides. Book one from the Vehicles tab." },
+          {
+            title: "All rides", rows: recent.items.map((b) => customerRideRow(b, tz)), empty: "Your rides will show here.",
+            list: {
+              source: "customer.rides", nextCursor: recent.nextCursor, search: "Search by reference or place", months: true,
+              filters: [STATE_FILTER],
+            },
+          },
         ],
       },
       receipts: {
         title: "Receipts", text: "Every completed ride and its fare. Open a ride for its receipt.",
-        stats: [{ k: String(completed.length), v: "completed rides" }, { k: completed.length ? money(Math.round(spent / completed.length)) : "$0", v: "average fare" }, { k: money(spent), v: "total fares" }],
+        stats: [{ k: `${completed.length}${many}`, v: "completed rides" }, { k: completed.length ? money(Math.round(spent / completed.length)) : "$0", v: "average fare" }, { k: money(spent), v: "total fares" }],
         chart: completed.length ? { title: "Monthly ride fares", caption: "Last 6 months", prefix: "$", bars: monthly(completed.map((b) => ({ at: b.completedAt ?? b.scheduledAt, value: fareOf(b) / 100 })), tz) } : undefined,
-        sections: [{ title: "Completed rides", rows: completed.map(rideRow), empty: "No completed rides yet." }],
+        sections: [{
+          title: "Completed rides", rows: completed.slice(0, 20).map((b) => customerRideRow(b, tz)), empty: "No completed rides yet.",
+          list: { source: "customer.receipts", nextCursor: completed.length > 20 ? completed[19].id : donePage.nextCursor, search: "Search by reference or place", months: true },
+        }],
       },
     },
   };
 }
+
 
 // ── Driver ──
 
@@ -162,13 +119,20 @@ async function driver(tz: string): Promise<DashboardConfig> {
   const [board, active, past, profile, invitations, classes] = await Promise.all([
     api<{ canAcceptJobs: boolean; jobs: Job[]; blockers?: string[]; classes?: { id: string; name: string; seats: number }[] }>("/jobs"),
     api<Page<Booking>>("/jobs/mine", { query: { scope: "active", limit: 100 } }),
-    api<Page<Booking>>("/jobs/mine", { query: { scope: "past", limit: 100 } }),
+    api<Page<Booking>>("/jobs/mine", { query: { scope: "past", limit: 20 } }),
     api<DriverProfile>("/drivers/me"),
     api<DriverInvitation[]>("/drivers/me/invitations"),
     getFleet(),
   ]);
   const photos = classPhotos(classes);
-  const payouts = await api<Payouts>("/drivers/me/payouts").catch(() => null);
+  // Newer API features: the dashboard still works without them.
+  const [payouts, payoutPage, earnedYear, earnedAll, history] = await Promise.all([
+    api<Payouts>("/drivers/me/payouts").catch(() => null),
+    api<Page<PayoutItem>>("/drivers/me/payouts/history", { query: { limit: 20 } }).catch(() => null),
+    api<DriverEarnings>("/drivers/me/earnings", { query: { range: "year", tz } }).catch(() => null),
+    api<DriverEarnings>("/drivers/me/earnings", { query: { range: "all", tz } }).catch(() => null),
+    api<DriverHistory>("/drivers/me/history").catch(() => null),
+  ]);
   // The API names exactly what stops this driver seeing jobs; fall back to the profile check.
   const blockers = board.blockers ?? [];
   const notice = blockers.length ? `You can't see jobs yet. ${blockers.join(" ")}` : driverNotice(profile);
@@ -211,19 +175,25 @@ async function driver(tz: string): Promise<DashboardConfig> {
       value: money(fareOf(b)),
       status: BOOKING_STATUS[b.status],
       actions,
+      details: bookingDetails(b, tz),
     };
   };
-  const pastRow = (b: Booking): DashboardRow => ({ id: b.id, title: route(b), meta: `${when(b.scheduledAt, tz)} · ${b.reference}${b.tip ? ` · ${money(b.tip.amountCents)} tip` : ""}`, value: money(fareOf(b)), status: BOOKING_STATUS[b.status] });
-  const completed = past.items.filter((b) => DONE.includes(b.status));
-  const tips = past.items.reduce((n, b) => n + (b.tip?.amountCents ?? 0), 0);
+  const pastRows = past.items.map((b) => driverPastRow(b, tz));
+  // Older API: no earnings figures, so count what's loaded.
+  const doneLoaded = past.items.filter((b) => DONE.includes(b.status));
+  const allTime = earnedAll ?? { rides: doneLoaded.length, totalCents: 0, tipCents: past.items.reduce((n, b) => n + (b.tip?.amountCents ?? 0), 0), payCents: 0 };
+
+  const fleets = history?.fleets ?? profile.providers.map((p) => ({ id: p.id, status: "ACTIVE" as const, createdAt: "", endedAt: null, provider: { id: p.id, displayName: p.displayName, verificationStatus: p.verificationStatus } }));
+  const cars = history?.cars ?? [];
 
   return {
     nav: [
-      { id: "jobs", label: "Available jobs", short: "Jobs", icon: "briefcase" },
-      { id: "mine", label: "My jobs", icon: "list" },
+      { id: "jobs", label: "Available jobs", short: "Jobs", icon: "briefcase", tab: true },
+      { id: "mine", label: "My jobs", icon: "list", tab: true },
+      { id: "history", label: "Ride history", short: "History", icon: "clock", tab: true },
+      { id: "payouts", label: "Earnings & payouts", short: "Earnings", icon: "wallet", tab: true },
+      { id: "fleets", label: "Fleets & cars", short: "Fleets", icon: "building" },
       { id: "profile", label: "Profile", icon: "file" },
-      { id: "fleets", label: "Fleets", icon: "building" },
-      { id: "payouts", label: "Payouts", icon: "wallet" },
     ],
     workspace: {
       // The empty state already lists the blockers, so the notice would repeat them.
@@ -245,11 +215,23 @@ async function driver(tz: string): Promise<DashboardConfig> {
     panels: {
       mine: {
         title: "My jobs", text: `Rides you've accepted. Move each one along as you go; you can set off up to ${SET_OFF_WINDOW_HOURS} hours before pickup.`,
-        stats: [{ k: String(active.items.length), v: "upcoming jobs" }, { k: String(completed.length), v: "completed jobs" }, { k: money(completed.reduce((n, b) => n + fareOf(b), 0)), v: "fares completed" }, { k: money(tips), v: "tips (all yours)" }],
+        stats: [{ k: String(active.items.length), v: "upcoming jobs" }, { k: String(allTime.rides), v: "completed jobs" }, { k: money(allTime.tipCents), v: "tips (all yours)" }],
         sections: [
           { title: "Upcoming and in progress", rows: active.items.map(activeRow), empty: "No accepted jobs. Pick one from Available jobs." },
-          { title: "Past jobs", rows: past.items.map(pastRow), empty: "Finished and cancelled jobs show here." },
+          { title: "Recent jobs", rows: pastRows.slice(0, 5), empty: "Finished and cancelled jobs show here.", more: { label: "See all in Ride history", href: "/dashboard/driver?view=history" } },
         ],
+      },
+      history: {
+        title: "Ride history", text: "Every ride you've finished or that was cancelled. Open one for its route, fare, tip and each step of the trip.",
+        stats: [
+          { k: String(allTime.rides), v: "completed rides" },
+          { k: earnedAll ? money(earnedAll.payCents) : "—", v: "ride pay received or owed" },
+          { k: money(allTime.tipCents), v: "tips" },
+        ],
+        sections: [{
+          title: "Past rides", rows: pastRows, empty: "Your finished rides will show here.",
+          list: { source: "driver.history", nextCursor: past.nextCursor, search: "Search by reference, place or fleet", filters: [PAST_STATE_FILTER], months: true },
+        }],
       },
       profile: {
         title: "Profile", text: "What we verify before you can take rides.", notice,
@@ -281,15 +263,33 @@ async function driver(tz: string): Promise<DashboardConfig> {
         ],
       },
       fleets: {
-        title: "Fleets", text: "Companies you drive for, and invitations to join one.",
-        stats: [{ k: String(profile.providers.length), v: "fleets joined" }, { k: String(invitations.length), v: "pending invitations" }, { k: String(profile.eligibleVehicles.length), v: "vehicles available to you" }],
+        title: "Fleets & cars", text: "Companies you drive for, invitations to join one, and every car you've been assigned.",
+        stats: [{ k: String(profile.providers.length), v: "fleets joined" }, { k: String(invitations.length), v: "pending invitations" }, { k: String(cars.length || profile.eligibleVehicles.length), v: "cars driven" }],
         forms: [{ type: "invite-code" }],
         sections: [
-          { title: "Your fleets", rows: profile.providers.map((p) => ({ id: p.id, title: p.displayName, meta: "Fleet partner", status: VERIFICATION[p.verificationStatus] })), empty: "You haven't joined a fleet yet." },
+          {
+            title: "Your fleets",
+            rows: fleets.map((f) => ({
+              id: f.id, title: f.provider.displayName,
+              meta: f.createdAt ? `Joined ${day(f.createdAt)}${f.endedAt ? ` · left ${day(f.endedAt)}` : ""}` : "Fleet partner",
+              status: f.status === "ENDED" ? "Left" : VERIFICATION[f.provider.verificationStatus],
+            })),
+            empty: "You haven't joined a fleet yet.",
+          },
           { title: "Invitations", rows: invitations.map((i) => ({ id: i.id, title: i.provider.displayName, meta: `Expires ${when(i.expiresAt, tz)}. Ask them for the code.`, status: "Pending" })), empty: "No pending invitations for your email." },
+          ...(history ? [{
+            title: "Cars you've driven",
+            rows: cars.map((c) => ({
+              id: c.id, image: coverOf(c.vehicle) ?? photos.get(c.vehicle.categoryId)?.src,
+              title: `${carName(c.vehicle)} · ${c.vehicle.licensePlate}`,
+              meta: `${c.vehicle.provider.displayName} · ${day(c.startsAt)} to ${c.endedAt ? day(c.endedAt) : "now"} · ${plural(c.completedRides, "completed ride")}`,
+              status: c.status === "ACTIVE" ? "Active" : "Ended",
+            })),
+            empty: "No cars assigned to you yet.",
+          }] : []),
         ],
       },
-      payouts: payoutsPanel(payouts, "driver"),
+      payouts: payoutsPanel(payouts, "driver", { page: payoutPage, earnings: earnedYear }),
     },
   };
 }
@@ -312,12 +312,8 @@ export const PROVIDER_NAV: DashboardConfig["nav"] = [
   { id: "assignments", label: "Assignments", short: "Assign", icon: "list" },
   { id: "bookings", label: "Bookings", icon: "calendar", tab: true },
   { id: "company", label: "Company", icon: "building" },
-  { id: "payouts", label: "Payouts", icon: "wallet" },
+  { id: "payouts", label: "Earnings & payouts", short: "Earnings", icon: "wallet" },
 ];
-
-const PAYOUT_STATUS: Record<Payouts["items"][number]["status"], string> = {
-  PENDING: "Waiting for Stripe", IN_TRANSIT: "On its way", PAID: "Paid", FAILED: "Retrying",
-};
 
 async function provider(tz: string): Promise<DashboardConfig> {
   const [company, vehicles, drivers, invitations, assignments, pay, bookings, categories] = await Promise.all([
@@ -327,10 +323,18 @@ async function provider(tz: string): Promise<DashboardConfig> {
     api<Invitation[]>("/providers/me/invitations"),
     api<Assignment[]>("/providers/me/assignments"),
     api<Compensation[]>("/providers/me/compensation"),
-    api<Page<Booking>>("/providers/me/bookings", { query: { limit: 100 } }),
+    api<Page<Booking>>("/providers/me/bookings", { query: { limit: 20 } }),
     api<Category[]>("/vehicle-categories", { auth: false }),
   ]);
-  const payouts = await api<Payouts>("/providers/me/payouts").catch(() => null);
+  // Newer API features: the dashboard still works without them.
+  const [payouts, upcomingPage, payoutPage, earnedYear, earnedAll, history] = await Promise.all([
+    api<Payouts>("/providers/me/payouts").catch(() => null),
+    api<Page<Booking>>("/providers/me/bookings", { query: { state: "upcoming", limit: 100 } }).catch(() => null),
+    api<Page<PayoutItem>>("/providers/me/payouts/history", { query: { limit: 20 } }).catch(() => null),
+    api<FleetEarnings>("/providers/me/earnings", { query: { range: "year", tz } }).catch(() => null),
+    api<FleetEarnings>("/providers/me/earnings", { query: { range: "all", tz } }).catch(() => null),
+    api<FleetHistory>("/providers/me/history").catch(() => null),
+  ]);
   const papers: PapersVehicle[] = vehicles
     .filter((v) => v.status !== "SUSPENDED" && v.status !== "REJECTED")
     .map((v) => ({
@@ -347,9 +351,10 @@ async function provider(tz: string): Promise<DashboardConfig> {
   const notice = [providerNotice(company), papersNotice].filter(Boolean).join(" ") || undefined;
   const dueOf = new Map(papers.map((p) => [p.id, p.due]));
   const driverName = new Map(drivers.map((d) => [d.id, d.user.name]));
-  const completed = bookings.items.filter((b) => DONE.includes(b.status));
-  const earned = new Map<string, number>();
-  for (const b of completed) if (b.vehicle) earned.set(b.vehicle.id, (earned.get(b.vehicle.id) ?? 0) + fareOf(b));
+  const upcoming = upcomingPage?.items ?? bookings.items.filter((b) => LIVE.includes(b.status));
+  // All-time fares per car; an older API only gives the latest rides.
+  const earned = new Map<string, number>((earnedAll?.byVehicle ?? []).map((v) => [v.id, v.cents]));
+  if (!earnedAll) for (const b of bookings.items) if (b.vehicle && DONE.includes(b.status)) earned.set(b.vehicle.id, (earned.get(b.vehicle.id) ?? 0) + fareOf(b));
   const IN_SERVICE = ["APPROVED", "AVAILABLE", "ASSIGNED"];
   const photos = classPhotos(categories.map(toVehicleCategory));
 
@@ -383,14 +388,12 @@ async function provider(tz: string): Promise<DashboardConfig> {
   const defaultPay = pay.find((c) => c.driverId === null);
   const percent = defaultPay?.type === "PERCENT" ? defaultPay.value / 100 : null;
   const assignable = vehicles.filter((v) => !["REJECTED", "SUSPENDED", "DRAFT"].includes(v.status));
-  const bookingRow = (b: Booking): DashboardRow => ({
-    id: b.id,
-    title: route(b),
-    meta: `${when(b.scheduledAt, tz)} · ${b.driver?.user.name ?? "No driver"} · ${b.vehicle ? b.vehicle.licensePlate : b.category.name}`,
-    value: money(fareOf(b)),
-    status: BOOKING_STATUS[b.status],
-  });
-  const revenue = completed.reduce((n, b) => n + fareOf(b), 0);
+  const all = (label: string, items: { id: string; name: string }[]): ListFilter["options"] => [{ value: "", label }, ...items.map((i) => ({ value: i.id, label: i.name }))];
+  const rideFilters: ListFilter[] = [
+    STATE_FILTER,
+    { key: "driverId", label: "Driver", options: all("Any driver", drivers.map((d) => ({ id: d.id, name: d.user.name }))) },
+    { key: "vehicleId", label: "Vehicle", options: all("Any vehicle", vehicles.map((v) => ({ id: v.id, name: `${v.make} ${v.model} · ${v.licensePlate}` }))) },
+  ];
 
   return {
     nav: PROVIDER_NAV,
@@ -414,11 +417,27 @@ async function provider(tz: string): Promise<DashboardConfig> {
         sections: [],
       },
       drivers: {
-        title: "Drivers", text: "Drivers who work with your company, and invitations you've sent.",
+        title: "Drivers", text: "Drivers who work with your company, and invitations you've sent. Open a driver's rides under Bookings.",
         stats: [{ k: String(drivers.length), v: "drivers" }, { k: String(drivers.filter((d) => d.verificationStatus === "APPROVED").length), v: "approved" }, { k: String(invitations.filter((i) => i.status === "PENDING").length), v: "invitations pending" }],
         forms: [{ type: "invite" }],
         sections: [
-          { title: "Your drivers", rows: drivers.map((d) => ({ id: d.id, title: d.user.name, meta: `${d.user.email} · ${plural(d.assignments.length, "vehicle")}${d.licenseExpiresAt ? ` · license expires ${day(d.licenseExpiresAt)}` : ""}`, status: VERIFICATION[d.verificationStatus] })), empty: "No drivers yet. Invite one by email." },
+          {
+            title: "Your drivers",
+            rows: drivers.map((d) => {
+              const totals = earnedAll?.byDriver.find((x) => x.id === d.id);
+              return {
+                id: d.id, title: d.user.name, href: `/dashboard/provider?view=bookings&driverId=${d.id}`,
+                meta: `${d.user.email} · ${plural(d.assignments.length, "vehicle")}${totals ? ` · ${plural(totals.rides, "completed ride")}` : ""}${d.licenseExpiresAt ? ` · license expires ${day(d.licenseExpiresAt)}` : ""}`,
+                value: totals ? money(totals.cents) : undefined,
+                status: VERIFICATION[d.verificationStatus],
+              };
+            }),
+            empty: "No drivers yet. Invite one by email.",
+          },
+          ...(history?.formerDrivers.length ? [{
+            title: "Former drivers",
+            rows: history.formerDrivers.map((f) => ({ id: f.id, title: f.driver.user.name, href: `/dashboard/provider?view=bookings&driverId=${f.driver.id}`, meta: `${f.driver.user.email} · joined ${day(f.createdAt)}${f.endedAt ? ` · left ${day(f.endedAt)}` : ""}`, status: "Left" })),
+          }] : []),
           {
             title: "Invitations",
             rows: invitations.map((i) => ({
@@ -442,15 +461,25 @@ async function provider(tz: string): Promise<DashboardConfig> {
           title: "Active assignments",
           rows: assignments.map((a) => ({ id: a.id, title: a.driver.user.name, meta: `${a.vehicle.make} ${a.vehicle.model} · ${a.vehicle.licensePlate} · since ${when(a.startsAt, tz)}`, status: VEHICLE_STATUS[a.vehicle.status], actions: [{ label: "End", tone: "danger" as const, op: { kind: "assignment.end" as const, id: a.id } }] })),
           empty: "No assignments yet.",
-        }],
+        }, ...(history ? [{
+          title: "Past assignments",
+          rows: history.pastAssignments.map((a) => ({ id: a.id, title: a.driver.user.name, meta: `${carName(a.vehicle)} · ${a.vehicle.licensePlate} · ${day(a.startsAt)} to ${a.endedAt ? day(a.endedAt) : "—"}`, status: "Ended" })),
+          empty: "Assignments you end show here.",
+        }] : [])],
       },
       bookings: {
-        title: "Bookings", text: "Rides your drivers have taken.",
-        stats: [{ k: String(bookings.items.filter((b) => LIVE.includes(b.status)).length), v: "upcoming" }, { k: String(completed.length), v: "completed" }, { k: money(revenue), v: "completed fares" }],
-        chart: completed.length ? { title: "Completed fares", caption: "Last 6 months", prefix: "$", bars: monthly(completed.map((b) => ({ at: b.completedAt ?? b.scheduledAt, value: fareOf(b) / 100 })), tz) } : undefined,
+        title: "Bookings", text: "Rides your drivers have taken. Open one for the rider's route, the car, the fare and each step of the trip.",
+        stats: [
+          { k: String(upcoming.length), v: "upcoming" },
+          { k: String(earnedAll?.rides ?? bookings.items.filter((b) => DONE.includes(b.status)).length), v: "completed rides" },
+          { k: money(earnedAll?.totalCents ?? 0), v: "completed fares, all time" },
+        ],
         sections: [
-          { title: "Upcoming and in progress", rows: bookings.items.filter((b) => LIVE.includes(b.status)).map(bookingRow), empty: "No upcoming rides." },
-          { title: "Past", rows: bookings.items.filter((b) => !LIVE.includes(b.status)).map(bookingRow), empty: "No past rides." },
+          { title: "Upcoming and in progress", rows: [...upcoming].sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt)).map((b) => fleetBookingRow(b, tz)), empty: "No upcoming rides." },
+          {
+            title: "All rides", rows: bookings.items.map((b) => fleetBookingRow(b, tz)), empty: "No rides yet.",
+            list: { source: "provider.bookings", nextCursor: bookings.nextCursor, search: "Search by reference, rider, driver or place", filters: rideFilters, months: true },
+          },
         ],
       },
       company: {
@@ -475,7 +504,21 @@ async function provider(tz: string): Promise<DashboardConfig> {
           }],
         }],
       },
-      payouts: payoutsPanel(payouts, "provider"),
+      payouts: payoutsPanel(payouts, "provider", {
+        page: payoutPage, earnings: earnedYear,
+        breakdown: earnedYear && [
+          {
+            title: "By driver (last 12 months)",
+            rows: earnedYear.byDriver.map((d) => ({ id: d.id, title: d.name, meta: plural(d.rides, "completed ride"), value: money(d.cents), href: `/dashboard/provider?view=bookings&driverId=${d.id}` })),
+            empty: "No completed rides in the last 12 months.",
+          },
+          {
+            title: "By vehicle (last 12 months)",
+            rows: earnedYear.byVehicle.map((v) => ({ id: v.id, title: v.name, meta: plural(v.rides, "completed ride"), value: money(v.cents), href: `/dashboard/provider/vehicles/${v.id}` })),
+            empty: "No completed rides in the last 12 months.",
+          },
+        ],
+      }),
     },
   };
 }
@@ -485,256 +528,38 @@ async function provider(tz: string): Promise<DashboardConfig> {
  * split: the driver's percentage to the driver's Stripe (unless the fleet pays
  * drivers itself), the rest to the fleet's. Tips go to the driver in full.
  */
-function payoutsPanel(p: Payouts | null, role: PayoutRole): PanelData {
+function payoutsPanel(
+  p: Payouts | null,
+  role: PayoutRole,
+  extra: { page: Page<PayoutItem> | null; earnings: (Revenue & { tipCents?: number }) | null; breakdown?: DashboardSection[] | null },
+): PanelData {
   const state: StripeConnectState = !p ? "off" : p.platformFleet ? "platform" : !p.connected ? "off" : p.account;
   const fleet = role === "provider";
+  const { page, earnings } = extra;
+  // An older API has no paged history: show the latest payouts from the summary.
+  const rows = (page?.items ?? p?.items ?? []).map((i) => payoutRow(i, role));
   return {
-    title: "Payouts",
+    title: "Earnings & payouts",
     text: fleet
       ? p?.payDriversOnline === false
         ? "Riders pay Rezerve when they book. When a ride is completed, your company's 80% of the fare is sent to your Stripe account, and Stripe pays it out to your bank. You pay your drivers yourself; tips go straight to them."
         : "Riders pay Rezerve when they book. When a ride is completed, your company's 80% of the fare is split: your driver's percentage goes to their Stripe account and the rest to yours. Tips go straight to the driver."
       : "Your pay for each ride and every tip are sent to your Stripe account, and Stripe pays them out to your bank. Tips are all yours: the fleet and Rezerve take none of them.",
     stats: [
-      { k: { off: "Not available", platform: "Rezerve fleet", none: "Not connected", incomplete: "Setup unfinished", enabled: "Connected" }[state], v: "Stripe account" },
+      earnings ? revenueStat(earnings, role) : { k: "—", v: fleet ? "completed fares" : "earned" },
       { k: money(p?.owedCents ?? 0), v: "waiting to be sent" },
       { k: money(p?.paidCents ?? 0), v: "sent to Stripe" },
     ],
+    chart: earnings ? revenueChart(earnings, role) : undefined,
     forms: [{ type: "stripe-connect", role, state, owedCents: p?.owedCents ?? 0 }],
-    sections: [{
-      title: "Recent payouts",
-      rows: (p?.items ?? []).map((i) => {
-        const ride = i.reference ? `ride ${i.reference}` : "a ride";
-        const title = i.kind === "tip" ? `Tip for ${ride}` : i.driverName ? `${i.driverName}'s pay for ${ride}` : fleet ? `Your share of ${ride}` : `Pay for ${ride}`;
-        return {
-          id: i.id,
-          title: title[0].toUpperCase() + title.slice(1),
-          meta: i.status === "PAID" && i.paidAt ? `Sent ${day(i.paidAt)}` : i.status === "FAILED" ? "Stripe couldn't send it yet. We'll try again." : i.driverName ? `Waiting for ${i.driverName} to connect Stripe` : `Completed ${day(i.createdAt)}`,
-          value: money(i.amountCents),
-          status: PAYOUT_STATUS[i.status],
-        };
-      }),
-      empty: fleet ? "Payouts appear here as your rides are completed." : "Your ride pay and tips appear here as rides are completed.",
-    }],
-  };
-}
-
-// ── Admin ──
-
-/** "45 min", "2 h 5 min", "43 h". */
-const minutes = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`);
-
-/** Rows with an empty value are left out. */
-const rows = (pairs: [string, string | null | undefined | false][]): [string, string][] =>
-  pairs.filter((p): p is [string, string] => !!p[1]);
-
-/** A booking in full, for the admin's details panel. */
-function bookingDetails(b: Booking, tz: string): WorkDetails {
-  const pay = paymentTotals(b);
-  const round = b.tripType === "ROUND_TRIP";
-  const paidHow = b.paymentMode === "FULL" ? "Paid in full online" : b.paymentMode === "DEPOSIT" ? `${b.depositPercent ?? 0}% deposit online, rest after the ride` : "Paid to the driver";
-  return {
-    title: b.reference,
-    subtitle: `Booked ${when(b.createdAt, tz)}`,
-    status: BOOKING_STATUS[b.status],
-    groups: [
+    sections: [
+      ...(extra.breakdown ?? []),
       {
-        heading: "Trip",
-        rows: rows([
-          ["Pickup", b.pickupAddress],
-          ["Drop-off", b.dropoffAddress],
-          [b.timing === "IMMEDIATE" ? "Requested for" : "Scheduled for", when(b.scheduledAt, tz)],
-          ["Trip", round ? "Round trip" : "One way"],
-          ["Distance", `${b.distanceMiles.toFixed(1)} mi · about ${minutes(b.durationMinutes)}${round ? " each way" : ""}`],
-          ["Vehicle class", b.category.name],
-          ["Passengers", String(b.passengers)],
-          ["Notes", b.notes],
-          ["Completed", b.completedAt && when(b.completedAt, tz)],
-          ["Cancelled", b.cancelledAt && when(b.cancelledAt, tz)],
-          ["Cancel reason", b.cancelReason],
-        ]),
+        title: "Payout history",
+        rows,
+        empty: fleet ? "Payouts appear here as your rides are completed." : "Your ride pay and tips appear here as rides are completed.",
+        list: page ? { source: fleet ? "provider.payouts" : "driver.payouts", nextCursor: page.nextCursor, filters: fleet ? [PAYOUT_FILTERS[0]] : PAYOUT_FILTERS, months: true } : undefined,
       },
-      { heading: "Rider", rows: rows([["Name", b.customer?.name], ["Email", b.customer?.email]]), empty: "No rider details." },
-      {
-        heading: "Driver & vehicle",
-        rows: rows([
-          ["Driver", b.driver?.user.name],
-          ["Fleet", b.provider?.displayName],
-          ["Vehicle", b.vehicle && `${b.vehicle.year} ${b.vehicle.make} ${b.vehicle.model} · ${b.vehicle.color}`],
-          ["Plate", b.vehicle?.licensePlate],
-        ]),
-        empty: "No driver yet.",
-      },
-      {
-        heading: "Payment",
-        rows: rows([
-          ["Quoted fare", money(b.quotedFareCents)],
-          ["Final fare", b.finalFareCents !== null && money(b.finalFareCents)],
-          ["How", paidHow],
-          ["Paid", pay.paid > 0 && money(pay.paid)],
-          ["Refunded", pay.refunded > 0 && money(pay.refunded)],
-          ["Still due", b.paymentMode !== null && pay.due > 0 && b.status !== "CANCELLED" && money(pay.due)],
-          ["Tip", pay.tip > 0 && money(pay.tip)],
-        ]),
-      },
-    ],
-  };
-}
-
-/** "1 Main St, Arlington, VA 22201", or null when nothing is filled in. */
-const address = (a: { addressLine: string | null; city: string | null; state: string | null; postalCode: string | null }) =>
-  [a.addressLine, a.city, [a.state, a.postalCode].filter(Boolean).join(" ")].filter(Boolean).join(", ") || null;
-
-const carName = (v: { year: number; make: string; model: string }) => `${v.year} ${v.make} ${v.model}`;
-
-/** What's held for payees, or what was sent to them, for the admin's details panel. */
-function payoutDetails(kind: "held" | "paid", s: PayoutSummary, tz: string): RowDetails {
-  const who = (p: { type: string; name: string }) => `${p.name} (${p.type === "DRIVER" ? "driver" : "fleet"})`;
-  return {
-    title: kind === "held" ? "Held for fleets and drivers" : "Sent to fleets and drivers",
-    subtitle: kind === "held"
-      ? "Their share of completed rides, kept until they connect Stripe or a failed transfer is retried."
-      : "Transferred to their Stripe accounts.",
-    groups: [
-      { heading: "Total", rows: [[kind === "held" ? "Held now" : "Sent so far", money(s.totalCents)]] },
-      {
-        heading: kind === "held" ? "Held for" : "Sent to",
-        rows: s.byPayee.map((g) => [who(g.payee), `${money(g.amountCents)} · ${plural(g.count, "payout")}`]),
-        empty: kind === "held" ? "Nothing held right now." : "Nothing sent yet.",
-      },
-      {
-        heading: "Latest payouts",
-        rows: s.latest.map((p) => [
-          p.reference ?? "Tip",
-          [
-            money(p.amountCents),
-            who(p.payee),
-            kind === "paid"
-              ? `sent ${when(p.paidAt ?? p.createdAt, tz)}`
-              : p.status === "FAILED" ? `transfer failed${p.failureReason ? `: ${p.failureReason}` : ""}` : `waiting for Stripe since ${when(p.createdAt, tz)}`,
-          ].join(" · "),
-        ]),
-        empty: kind === "held" ? "Nothing held right now." : "Nothing sent yet.",
-      },
-    ],
-  };
-}
-
-/** A driver in full, for the admin's details panel. */
-function driverDetails(d: AdminDriver, tz: string, pictures: string[] = []): RowDetails {
-  const fleets = d.providers ?? [];
-  const cars = d.assignments ?? [];
-  return {
-    title: d.user.name,
-    subtitle: d.user.email,
-    photos: pictures,
-    status: VERIFICATION[d.verificationStatus],
-    groups: [
-      {
-        heading: "Account",
-        rows: rows([
-          ["Email", d.user.email],
-          ["Phone", d.user.phone],
-          ["Account", d.user.status === "SUSPENDED" ? "Suspended (signed out everywhere)" : "Active"],
-          ["Joined", d.user.createdAt && when(d.user.createdAt, tz)],
-        ]),
-      },
-      {
-        heading: "Driver's license",
-        rows: rows([
-          ["Number", d.licenseNumber],
-          ["State", d.licenseState],
-          ["Expires", d.licenseExpiresAt && day(d.licenseExpiresAt)],
-        ]),
-        empty: "No license details yet.",
-      },
-      {
-        heading: "Personal",
-        rows: rows([
-          ["Date of birth", d.dateOfBirth && day(d.dateOfBirth)],
-          ["Address", address(d)],
-          ["Emergency contact", [d.emergencyContactName, d.emergencyContactPhone].filter(Boolean).join(" · ")],
-        ]),
-        empty: "No personal details yet.",
-      },
-      { heading: "Verification", rows: rows([["Status", VERIFICATION[d.verificationStatus]], ["Note", d.verificationNote]]) },
-      { heading: "Fleets", rows: fleets.map((f, i) => [fleets.length > 1 ? `Fleet ${i + 1}` : "Fleet", f.provider.displayName]), empty: "Not with a fleet." },
-      { heading: "Cars they drive", rows: cars.map((a) => [a.vehicle.licensePlate, carName(a.vehicle)]), empty: "No car assigned." },
-    ],
-    links: docLinks(d.documents),
-  };
-}
-
-/** A fleet in full, for the admin's details panel. `cars` are its vehicles from the admin's vehicle list. */
-function fleetDetails(p: AdminProvider, cars: Vehicle[], pictures: string[] = []): RowDetails {
-  const drivers = p.drivers ?? [];
-  return {
-    title: p.displayName,
-    photos: pictures,
-    subtitle: p.isPlatform ? "Platform fleet: keeps the full fare" : `${plural(p._count.vehicles, "vehicle")} · ${plural(p._count.drivers, "driver")}`,
-    status: VERIFICATION[p.verificationStatus],
-    groups: [
-      {
-        heading: "Company",
-        rows: rows([
-          ["Legal name", p.legalName],
-          ["EIN", p.ein],
-          ["Address", address(p)],
-          ["Phone", p.phone],
-        ]),
-      },
-      { heading: "Verification", rows: rows([["Status", VERIFICATION[p.verificationStatus]], ["Note", p.verificationNote]]) },
-      {
-        heading: `Vehicles (${p._count.vehicles})`,
-        rows: cars.map((v) => [v.licensePlate, `${carName(v)} · ${VEHICLE_STATUS[v.status]}`]),
-        empty: p._count.vehicles ? "Not in the latest 100 vehicles." : "No vehicles yet.",
-      },
-      {
-        heading: `Drivers (${drivers.length})`,
-        rows: drivers.map(({ driver }) => [driver.user.name, `${driver.user.email} · ${VERIFICATION[driver.verificationStatus]}`]),
-        empty: "No drivers yet.",
-      },
-    ],
-    links: docLinks(p.documents),
-  };
-}
-
-/** A vehicle in full, for the admin's details panel, with all its photos (or its class photo when it has none). */
-function vehicleDetails(v: Vehicle, classPhoto?: string): RowDetails {
-  const own = (v.photos ?? []).map((p) => absoluteMediaUrl(p.url)).filter((u): u is string => !!u);
-  return {
-    title: carName(v),
-    subtitle: `${v.licensePlate} · ${v.provider?.displayName ?? "Unknown fleet"}`,
-    status: VEHICLE_STATUS[v.status],
-    photos: own.length ? own : classPhoto ? [classPhoto] : [],
-    groups: [
-      {
-        heading: "Car",
-        rows: rows([
-          ["Class", v.category?.name ?? v.categoryId],
-          ["Color", v.color],
-          ["Seats", String(v.passengerCapacity)],
-          ["Luggage", String(v.luggageCapacity)],
-          ["Fleet", v.provider?.displayName],
-        ]),
-      },
-      {
-        heading: "Registration",
-        rows: rows([
-          ["Plate", `${v.licensePlate} (${v.registrationState})`],
-          ["VIN", v.vin],
-          ["Expires", day(v.registrationExpiresAt)],
-        ]),
-      },
-      {
-        heading: "Insurance",
-        rows: rows([
-          ["Company", v.insuranceProvider],
-          ["Policy", v.insurancePolicyNumber],
-          ["Expires", day(v.insuranceExpiresAt)],
-        ]),
-      },
-      { heading: "Status", rows: rows([["Status", VEHICLE_STATUS[v.status]], ["Note", v.statusNote], ["Photos", own.length ? `${own.length} of 6` : "None yet (showing the class photo)"]]) },
     ],
   };
 }
@@ -742,67 +567,46 @@ function vehicleDetails(v: Vehicle, classPhoto?: string): RowDetails {
 async function admin(tz: string): Promise<DashboardConfig> {
   const [bookings, pendingDrivers, pendingProviders, pendingVehicles, drivers, providers, vehicles, audit, categories] = await Promise.all([
     api<Page<Booking>>("/admin/bookings", { query: { limit: 100 } }),
-    api<Page<AdminDriver>>("/admin/drivers", { query: { status: "PENDING", limit: 50 } }),
-    api<Page<AdminProvider>>("/admin/providers", { query: { status: "PENDING", limit: 50 } }),
-    api<Page<Vehicle>>("/admin/vehicles", { query: { status: "PENDING_VERIFICATION", limit: 50 } }),
-    api<Page<AdminDriver>>("/admin/drivers", { query: { limit: 100 } }),
-    api<Page<AdminProvider>>("/admin/providers", { query: { limit: 100 } }),
+    api<Page<AdminDriver>>("/admin/drivers", { query: { status: "PENDING", limit: 20 } }),
+    api<Page<AdminProvider>>("/admin/providers", { query: { status: "PENDING", limit: 20 } }),
+    api<Page<Vehicle>>("/admin/vehicles", { query: { status: "PENDING_VERIFICATION", limit: 20 } }),
+    api<Page<AdminDriver>>("/admin/drivers", { query: { limit: 20 } }),
+    api<Page<AdminProvider>>("/admin/providers", { query: { limit: 20 } }),
+    // Also the fleets' cars for their photos and details panels.
     api<Page<Vehicle>>("/admin/vehicles", { query: { limit: 100 } }),
-    api<Page<AuditEntry>>("/admin/audit-logs", { query: { limit: 50 } }),
+    api<Page<AuditEntry>>("/admin/audit-logs", { query: { limit: 20 } }),
     api<Category[]>("/admin/vehicle-categories"),
   ]);
-  const [paymentSettings, siteContent, payoutTotals, revenue] = await Promise.all([
+  // Newer API features: the dashboard still works without them.
+  const [paymentSettings, siteContent, payoutTotals, revenue, stats, payoutPage] = await Promise.all([
     api<PaymentSettings>("/admin/settings").catch(() => null),
     api<{ trustFacts: string[]; updatedAt: string | null }>("/admin/site-content").catch(() => null),
     api<PayoutTotals>("/admin/payouts").catch(() => null),
     api<Revenue>("/admin/revenue", { query: { range: "year", tz } }).catch(() => null),
+    api<AdminStats>("/admin/stats").catch(() => null),
+    api<Page<PayoutItem>>("/admin/payouts/list", { query: { limit: 20 } }).catch(() => null),
   ]);
 
-  const decide = (entity: "drivers" | "providers" | "vehicles", id: string): RowAction[] => [
-    { label: "Approve", tone: "primary", op: { kind: "verify", entity, id, decision: "APPROVED" } },
-    { label: "Reject", tone: "danger", ask: "Reason for rejecting", op: { kind: "verify", entity, id, decision: "REJECTED" } },
-  ];
-  const suspendOrRestore = (entity: "drivers" | "providers" | "vehicles", id: string, suspended: boolean): RowAction[] =>
-    suspended
-      ? [{ label: "Reinstate", op: { kind: "verify", entity, id, decision: "APPROVED" } }]
-      : [{ label: "Suspend", tone: "danger", ask: "Reason for suspending", op: { kind: "verify", entity, id, decision: "SUSPENDED" } }];
-
-  const fleetCars = (providerId: string) => vehicles.items.filter((v) => v.providerId === providerId);
-
   const photos = classPhotos(categories.map(toVehicleCategory));
-  /** A car's cover photo, or its class photo when the fleet hasn't added one. */
-  const carPic = (car: { categoryId?: string; photos?: { url: string }[] }) => coverOf(car) ?? (car.categoryId ? photos.get(car.categoryId)?.src : undefined);
-  const present = (list: (string | undefined)[]) => list.filter((u): u is string => !!u);
-  /** A driver's selfie, then each car they drive. */
-  const driverPics = (d: AdminDriver) => present([selfieOf(d.documents), ...(d.assignments ?? []).map((a) => carPic(a.vehicle))]);
-  /** Row photo: the selfie, else a car they drive (its own photo first, then its class photo). */
-  const driverThumb = (d: AdminDriver) => {
-    const cars = (d.assignments ?? []).map((a) => a.vehicle);
-    return selfieOf(d.documents) ?? present(cars.map((c) => coverOf(c)))[0] ?? present(cars.map(carPic))[0];
-  };
-  /** One photo per fleet car (up to 12). */
-  const fleetPics = (cars: Vehicle[]) => present(cars.map(carPic)).slice(0, 12);
-  /** Row photo: the first car with its own photo, else the first car's class photo. */
-  const fleetThumb = (cars: Vehicle[]) => present(cars.map((c) => coverOf(c)))[0] ?? present(cars.map(carPic))[0];
-  const items: WorkItem[] = bookings.items.map((b) => ({
-    id: b.id,
-    photo: carPhoto(b.vehicle, photos.get(b.category.id)),
-    title: b.reference,
-    subtitle: `${route(b)} · ${when(b.scheduledAt, tz)}`,
-    vehicle: art(b.category.id),
-    tint: paint(b.vehicle?.color, b.category.id),
-    price: fareOf(b) / 100,
-    unit: "fare",
-    distance: fareOf(b),
-    meta: b.driver ? `${b.driver.user.name} · ${b.provider?.displayName ?? ""}` : "No driver yet",
-    status: BOOKING_STATUS[b.status],
-    facets: { Status: BOOKING_STATUS[b.status], Class: b.category.name },
-    details: bookingDetails(b, tz),
-  }));
+  const build = adminRows({ tz, photos, vehicles: vehicles.items });
+  /** The first page of a list we already loaded more of. */
+  const firstPage = <T extends { id: string }>(page: Page<T>) =>
+    ({ items: page.items.slice(0, 20), nextCursor: page.items.length > 20 ? page.items[19].id : page.nextCursor });
+  const vehiclePage = firstPage(vehicles);
 
-  const pendingCount = pendingDrivers.items.length + pendingProviders.items.length + pendingVehicles.items.length;
-  const byStatus = (s: BookingStatus[]) => bookings.items.filter((b) => s.includes(b.status)).length;
+  const items: WorkItem[] = bookings.items.map((b) => adminBookingItem(b, tz, photos));
+
+  // Live counts from the API; an older API only has the latest 100 bookings to count.
+  const count = (s: BookingStatus[]) => stats ? s.reduce((n, x) => n + (stats.bookings[x] ?? 0), 0) : bookings.items.filter((b) => s.includes(b.status)).length;
+  const pending = stats?.pending ?? { drivers: pendingDrivers.items.length, providers: pendingProviders.items.length, vehicles: pendingVehicles.items.length };
+  const pendingCount = pending.drivers + pending.providers + pending.vehicles;
   const done = bookings.items.filter((b) => DONE.includes(b.status));
+
+  const verificationFilter: ListFilter = {
+    key: "status", label: "Status",
+    options: [{ value: "", label: "Any status" }, ...(["PENDING", "APPROVED", "REJECTED", "SUSPENDED"] as const).map((v) => ({ value: v, label: VERIFICATION[v] }))],
+  };
+  const fleetOptions = [{ value: "", label: "Any fleet" }, ...providers.items.map((p) => ({ value: p.id, label: p.displayName }))];
 
   return {
     nav: [
@@ -811,6 +615,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
       { id: "verification", label: "Verification", short: "Verify", icon: "shield", tab: true },
       { id: "people", label: "Drivers & fleets", short: "People", icon: "users", tab: true },
       { id: "vehicles", label: "Vehicles", icon: "car" },
+      { id: "payouts", label: "Payouts", icon: "wallet" },
       { id: "pricing", label: "Vehicle classes", short: "Classes", icon: "car" },
       { id: "site", label: "Site content", icon: "text" },
       { id: "audit", label: "Audit log", icon: "scroll" },
@@ -819,13 +624,14 @@ async function admin(tz: string): Promise<DashboardConfig> {
       noun: "recent bookings", priceLabel: "Fare", closestLabel: "Highest fare", items,
       filters: [{ key: "Status", label: "Status", kind: "checks" }, { key: "Class", label: "Vehicle class", kind: "checks" }],
       empty: { title: "No bookings yet", text: "Bookings appear here as riders make them." },
+      server: { nextCursor: bookings.nextCursor, search: "Search by reference, rider, driver, fleet or place" },
     },
     panels: {
       overview: {
         title: "Platform overview",
-        text: revenue ? "How the marketplace is running. Fares count every completed ride; live rides come from the latest 100 bookings." : "How the marketplace is running, from the latest 100 bookings.",
+        text: stats ? "How the marketplace is running, counted across every ride." : "How the marketplace is running, from the latest 100 bookings.",
         stats: [
-          { k: String(byStatus(LIVE)), v: "upcoming or live rides" },
+          { k: String(count(LIVE)), v: "upcoming or live rides" },
           { k: String(pendingCount), v: "awaiting verification" },
           // Without the revenue figures (older API), fall back to the latest 100 bookings.
           revenue ? revenueStat(revenue) : { k: money(done.reduce((n, b) => n + fareOf(b), 0)), v: "completed fares" },
@@ -836,68 +642,77 @@ async function admin(tz: string): Promise<DashboardConfig> {
         sections: [{
           title: "Needs attention",
           rows: [
-            { id: "searching", title: "Rides without a driver", meta: "Still looking for a driver", value: String(byStatus(["SEARCHING"])), status: byStatus(["SEARCHING"]) ? "Review" : undefined, href: `/dashboard/admin?status=${encodeURIComponent(BOOKING_STATUS.SEARCHING)}` },
-            { id: "verify", title: "Verification queue", meta: "Drivers, fleets and vehicles", value: String(pendingCount), status: pendingCount ? "Review" : undefined, href: "/dashboard/admin?view=verification" },
+            { id: "searching", title: "Rides without a driver", meta: "Still looking for a driver", value: String(count(["SEARCHING"])), status: count(["SEARCHING"]) ? "Review" : undefined, href: `/dashboard/admin?status=${encodeURIComponent(BOOKING_STATUS.SEARCHING)}` },
+            { id: "verify", title: "Verification queue", meta: `${plural(pending.drivers, "driver")}, ${plural(pending.providers, "fleet")} and ${plural(pending.vehicles, "vehicle")}`, value: String(pendingCount), status: pendingCount ? "Review" : undefined, href: "/dashboard/admin?view=verification" },
+            ...(stats ? [{ id: "disputed", title: "Disputed rides", meta: "Riders disputed the charge", value: String(count(["DISPUTED"])), status: count(["DISPUTED"]) ? "Review" : undefined, href: `/dashboard/admin?status=${encodeURIComponent(BOOKING_STATUS.DISPUTED)}` }] : []),
           ],
         }, {
           title: "Fleet payouts",
           rows: [
             { id: "held", title: "Held for fleets", meta: "Their 80% of completed rides, waiting for the fleet to connect Stripe (or for a retry)", value: money(payoutTotals?.heldCents ?? 0), status: payoutTotals?.heldCents ? "Waiting" : undefined, details: payoutTotals?.held && payoutDetails("held", payoutTotals.held, tz) },
             { id: "paid", title: "Sent to fleets", meta: "Transferred to fleets' Stripe accounts", value: money(payoutTotals?.paidCents ?? 0), details: payoutTotals?.paid && payoutDetails("paid", payoutTotals.paid, tz) },
+            ...(payoutPage ? [{ id: "all-payouts", title: "Every payout", meta: "Search the full history by fleet, status and month", href: "/dashboard/admin?view=payouts" }] : []),
           ],
         }],
       },
       verification: {
         title: "Verification", text: "Applications waiting for a decision. Approving checks the required details and expiry dates; every decision is audited.",
-        stats: [{ k: String(pendingDrivers.items.length), v: "drivers" }, { k: String(pendingProviders.items.length), v: "fleets" }, { k: String(pendingVehicles.items.length), v: "vehicles" }],
+        stats: [{ k: String(pending.drivers), v: "drivers" }, { k: String(pending.providers), v: "fleets" }, { k: String(pending.vehicles), v: "vehicles" }],
         sections: [
-          { title: "Drivers", rows: pendingDrivers.items.map((d) => ({ id: d.id, title: d.user.name, meta: `${d.user.email} · ${d.licenseNumber ? `license ${d.licenseNumber} (${d.licenseState}) expires ${d.licenseExpiresAt ? day(d.licenseExpiresAt) : "—"}` : "no license details yet"}${missingDocsNote(d.documents, ROLE_DOCS.driver)}`, links: docLinks(d.documents), status: "Review", actions: decide("drivers", d.id), image: driverThumb(d), imageShape: "round" as const, details: driverDetails(d, tz, driverPics(d)) })), empty: "No drivers waiting." },
-          { title: "Fleets", rows: pendingProviders.items.map((p) => ({ id: p.id, title: p.displayName, meta: `${p.legalName ?? "No legal name"} · EIN ${p.ein ?? "missing"} · ${p.city ?? "no address"}${missingDocsNote(p.documents, ROLE_DOCS.provider)}`, links: docLinks(p.documents), status: "Review", actions: decide("providers", p.id), image: fleetThumb(fleetCars(p.id)), details: fleetDetails(p, fleetCars(p.id), fleetPics(fleetCars(p.id))) })), empty: "No fleets waiting." },
-          { title: "Vehicles", rows: pendingVehicles.items.map((v) => ({ id: v.id, image: coverOf(v), title: `${v.year} ${v.make} ${v.model}`, meta: `${v.provider?.displayName ?? ""} · ${v.licensePlate} · VIN ${v.vin} · insurance to ${day(v.insuranceExpiresAt)} · registration to ${day(v.registrationExpiresAt)}`, status: "Review", actions: decide("vehicles", v.id), details: vehicleDetails(v, photos.get(v.categoryId)?.src) })), empty: "No vehicles waiting." },
+          { title: "Drivers", rows: pendingDrivers.items.map(build.pendingDriver), empty: "No drivers waiting.", list: { source: "admin.drivers", nextCursor: pendingDrivers.nextCursor, fixed: { status: "PENDING" }, search: "Search by name or email" } },
+          { title: "Fleets", rows: pendingProviders.items.map(build.pendingFleet), empty: "No fleets waiting.", list: { source: "admin.providers", nextCursor: pendingProviders.nextCursor, fixed: { status: "PENDING" }, search: "Search by name, EIN or email" } },
+          { title: "Vehicles", rows: pendingVehicles.items.map(build.pendingVehicle), empty: "No vehicles waiting.", list: { source: "admin.vehicles", nextCursor: pendingVehicles.nextCursor, fixed: { status: "PENDING_VERIFICATION" }, search: "Search by car, plate, VIN or fleet" } },
         ],
       },
       people: {
-        title: "Drivers & fleets", text: "Suspend a driver or fleet to stop them taking rides. Suspending an account signs the person out everywhere.",
-        stats: [{ k: String(drivers.items.length), v: "drivers" }, { k: String(providers.items.length), v: "fleets" }, { k: String(drivers.items.filter((d) => d.user.status === "SUSPENDED").length), v: "suspended accounts" }],
+        title: "Drivers & fleets", text: "Search everyone on the platform. Open a driver or fleet for their details and rides. Suspend one to stop them taking rides; suspending an account signs the person out everywhere.",
+        stats: [
+          { k: String(drivers.items.length) + (drivers.nextCursor ? "+" : ""), v: "drivers" },
+          { k: String(providers.items.length) + (providers.nextCursor ? "+" : ""), v: "fleets" },
+          { k: String(pending.drivers + pending.providers), v: "waiting for review" },
+        ],
         sections: [
-          {
-            title: "Drivers",
-            rows: drivers.items.map((d) => ({
-              id: d.id, title: d.user.name, meta: `${d.user.email}${d.user.status === "SUSPENDED" ? " · account suspended" : ""}`, status: VERIFICATION[d.verificationStatus],
-              image: driverThumb(d), imageShape: "round" as const,
-              details: driverDetails(d, tz, driverPics(d)),
-              actions: [
-                ...(d.verificationStatus === "PENDING" ? [] : suspendOrRestore("drivers", d.id, d.verificationStatus === "SUSPENDED")),
-                d.user.status === "SUSPENDED"
-                  ? { label: "Restore account", ask: "Reason for restoring", op: { kind: "user.status" as const, id: d.user.id, status: "ACTIVE" as const } }
-                  : { label: "Suspend account", tone: "danger" as const, ask: "Reason for suspending the account", op: { kind: "user.status" as const, id: d.user.id, status: "SUSPENDED" as const } },
-              ],
-            })),
-            empty: "No drivers yet.",
-          },
-          {
-            title: "Fleets",
-            rows: providers.items.map((p) => ({ id: p.id, title: p.displayName, meta: `${p.isPlatform ? "Platform fleet · " : ""}${p._count.vehicles} vehicles · ${p._count.drivers} drivers`, status: VERIFICATION[p.verificationStatus], image: fleetThumb(fleetCars(p.id)), details: fleetDetails(p, fleetCars(p.id), fleetPics(fleetCars(p.id))), actions: p.verificationStatus === "PENDING" ? undefined : suspendOrRestore("providers", p.id, p.verificationStatus === "SUSPENDED") })),
-            empty: "No fleets yet.",
-          },
+          { title: "Drivers", rows: drivers.items.map(build.driver), empty: "No drivers yet.", list: { source: "admin.drivers", nextCursor: drivers.nextCursor, search: "Search by name, email, phone or license", filters: [verificationFilter] } },
+          { title: "Fleets", rows: providers.items.map(build.fleet), empty: "No fleets yet.", list: { source: "admin.providers", nextCursor: providers.nextCursor, search: "Search by name, EIN or owner email", filters: [verificationFilter] } },
         ],
       },
       vehicles: {
         title: "Vehicles", text: "Every vehicle on the platform. Suspend one to take it off the road.",
-        stats: [{ k: String(vehicles.items.length), v: "vehicles" }, { k: String(vehicles.items.filter((v) => ["APPROVED", "AVAILABLE", "ASSIGNED"].includes(v.status)).length), v: "in service" }, { k: String(vehicles.items.filter((v) => v.status === "SUSPENDED").length), v: "suspended" }],
+        stats: [
+          { k: String(vehicles.items.length) + (vehicles.nextCursor ? "+" : ""), v: "vehicles" },
+          { k: String(vehicles.items.filter((v) => ["APPROVED", "AVAILABLE", "ASSIGNED"].includes(v.status)).length), v: "in service" },
+          { k: String(vehicles.items.filter((v) => v.status === "SUSPENDED").length), v: "suspended" },
+        ],
         sections: [{
-          title: "All vehicles",
-          rows: vehicles.items.map((v) => ({
-            id: v.id, title: `${v.year} ${v.make} ${v.model} · ${v.licensePlate}`, meta: `${v.provider?.displayName ?? ""} · ${v.category?.name ?? v.categoryId} · insurance to ${day(v.insuranceExpiresAt)}`, status: VEHICLE_STATUS[v.status],
-            image: coverOf(v),
-            details: vehicleDetails(v, photos.get(v.categoryId)?.src),
-            links: (v.photos ?? []).map((p, i) => ({ label: `Photo ${i + 1}`, href: absoluteMediaUrl(p.url)! })),
-            actions: [
-              ...(v.status === "PENDING_VERIFICATION" || v.status === "DRAFT" ? [] : suspendOrRestore("vehicles", v.id, v.status === "SUSPENDED")),
-              ...(v.photos?.length ? [{ label: "Remove photos", tone: "danger" as const, confirm: `Remove all ${v.photos.length} photo${v.photos.length === 1 ? "" : "s"} of this car?`, op: { kind: "vehicle.clearPhotos" as const, id: v.id } }] : []),
+          title: "All vehicles", rows: vehiclePage.items.map(build.vehicle), empty: "No vehicles yet.",
+          list: {
+            source: "admin.vehicles", nextCursor: vehiclePage.nextCursor, search: "Search by make, model, plate, VIN or fleet",
+            filters: [
+              { key: "status", label: "Status", options: [{ value: "", label: "Any status" }, ...(["PENDING_VERIFICATION", "APPROVED", "AVAILABLE", "REJECTED", "SUSPENDED", "EXPIRED_DOCUMENTS"] as const).map((v) => ({ value: v, label: VEHICLE_STATUS[v] }))] },
+              { key: "categoryId", label: "Class", options: [{ value: "", label: "Any class" }, ...categories.map((c) => ({ value: c.id, label: c.name }))] },
+              { key: "providerId", label: "Fleet", options: fleetOptions },
             ],
-          })),
-          empty: "No vehicles yet.",
+          },
+        }],
+      },
+      payouts: {
+        title: "Payouts", text: "Every payout to fleets and drivers: their share of completed rides and drivers' tips. Payouts wait until the payee has connected Stripe.",
+        stats: [
+          { k: money(payoutTotals?.heldCents ?? 0), v: "held, waiting for Stripe" },
+          { k: money(payoutTotals?.paidCents ?? 0), v: "sent so far" },
+          { k: String(payoutTotals?.held?.byPayee.length ?? 0), v: "payees waiting" },
+        ],
+        notice: payoutPage ? undefined : "Couldn't load the payout history from the API. Try again in a moment.",
+        sections: [{
+          title: "Payout history", rows: (payoutPage?.items ?? []).map((i) => payoutRow(i, "admin")), empty: "No payouts yet.",
+          list: payoutPage ? {
+            source: "admin.payouts", nextCursor: payoutPage.nextCursor, months: true,
+            filters: [
+              { key: "payeeType", label: "Payee", options: [{ value: "", label: "Fleets and drivers" }, { value: "PROVIDER", label: "Fleets" }, { value: "DRIVER", label: "Drivers" }] },
+              ...PAYOUT_FILTERS,
+              { key: "providerId", label: "Fleet", options: fleetOptions },
+            ],
+          } : undefined,
         }],
       },
       pricing: {
@@ -943,9 +758,12 @@ async function admin(tz: string): Promise<DashboardConfig> {
         sections: [],
       },
       audit: {
-        title: "Audit log", text: "Sensitive changes, newest first.",
-        stats: [{ k: String(audit.items.length), v: "recent events" }, { k: String(audit.items.filter((a) => a.action.endsWith(".approved")).length), v: "approvals" }, { k: String(audit.items.filter((a) => /suspend|reject/.test(a.action)).length), v: "rejections and suspensions" }],
-        sections: [{ title: "Recent activity", rows: audit.items.map((a) => ({ id: a.id, title: `${a.action} · ${a.entityType}`, meta: `${a.actor?.name ?? "System"} · ${when(a.createdAt, tz)} · ${a.entityId}` })), empty: "Nothing recorded yet." }],
+        title: "Audit log", text: "Sensitive changes, newest first: approvals, suspensions, price changes and more, with who made them.",
+        stats: [{ k: String(audit.items.length) + (audit.nextCursor ? "+" : ""), v: "latest events" }, { k: String(audit.items.filter((a) => a.action.endsWith(".approved")).length), v: "approvals" }, { k: String(audit.items.filter((a) => /suspend|reject/.test(a.action)).length), v: "rejections and suspensions" }],
+        sections: [{
+          title: "Activity", rows: audit.items.map((a) => auditRow(a, tz)), empty: "Nothing recorded yet.",
+          list: { source: "admin.audit", nextCursor: audit.nextCursor, search: "Search by action, person or record id", filters: AUDIT_FILTERS, months: true },
+        }],
       },
     },
   };
@@ -956,32 +774,4 @@ const LOADERS: Record<Role, (tz: string) => Promise<DashboardConfig>> = { custom
 /** Builds the signed-in user's dashboard from the API. */
 export async function loadDashboard(user: SessionUser): Promise<DashboardConfig> {
   return LOADERS[user.role](await viewerTimeZone());
-}
-
-
-/** Documents each role must upload, for the "not uploaded yet" note in admin review. */
-const ROLE_DOCS: Record<"driver" | "provider", DocumentType[]> = {
-  driver: ["LICENSE_FRONT", "LICENSE_BACK", "INSURANCE", "SELFIE"],
-  provider: ["BUSINESS_REGISTRATION", "EIN_LETTER", "INSURANCE", "OWNER_ID", "SELFIE"],
-};
-
-/** Links to someone's registration documents, for the admin reviewing them (served by /api/documents). */
-function docLinks(docs: OnboardingDocument[] = []) {
-  return docs.map((doc) => ({
-    label: `View ${DOCUMENTS[doc.type].label}${doc.expiresAt ? ` (expires ${day(doc.expiresAt)})` : ""}`,
-    href: `/api/documents/${doc.id}`,
-  }));
-}
-
-/** The driver's or owner's uploaded selfie, shown through the signed-in documents route. */
-function selfieOf(docs: OnboardingDocument[] = []) {
-  const doc = docs.find((d) => d.type === "SELFIE");
-  return doc ? `/api/documents/${doc.id}` : undefined;
-}
-
-/** Says which required documents haven't been uploaded yet. */
-function missingDocsNote(docs: OnboardingDocument[] = [], required: DocumentType[]) {
-  const has = new Set(docs.map((doc) => doc.type));
-  const missing = required.filter((t) => !has.has(t)).map((t) => DOCUMENTS[t].label);
-  return missing.length ? ` · missing ${missing.join(", ")}` : "";
 }

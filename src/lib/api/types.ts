@@ -150,6 +150,8 @@ export type BookingEvent = {
   toStatus: BookingStatus;
   note: string | null;
   createdAt: string;
+  /** Who made the change; null for the system. */
+  actor?: { name: string; role: ApiRole } | null;
 };
 
 export type Job = {
@@ -331,4 +333,48 @@ export type Payouts = {
     status: "PENDING" | "IN_TRANSIT" | "PAID" | "FAILED";
     failureReason: string | null; paidAt: string | null; createdAt: string;
   }[];
+};
+
+/** One payout in a paged history (GET …/payouts/history, /admin/payouts/list). */
+export type PayoutItem = Payouts["items"][number] & {
+  payeeType: "PROVIDER" | "DRIVER"; payeeId: string; payeeName: string; bookingId: string | null;
+};
+
+/** Money over a range (GET /drivers/me/earnings, /providers/me/earnings). */
+export type Earnings = {
+  range: "week" | "month" | "year" | "all";
+  unit: "day" | "month" | "year";
+  totalCents: number;
+  rides: number;
+  buckets: { start: string; cents: number; rides: number; tipCents?: number }[];
+};
+export type DriverEarnings = Earnings & { payCents: number; tipCents: number };
+export type FleetEarnings = Earnings & {
+  byDriver: { id: string; name: string; cents: number; rides: number }[];
+  byVehicle: { id: string; name: string; cents: number; rides: number }[];
+};
+
+/** GET /drivers/me/history: fleets joined (and left) and cars driven. */
+export type DriverHistory = {
+  fleets: { id: string; status: "ACTIVE" | "ENDED"; createdAt: string; endedAt: string | null; provider: { id: string; displayName: string; verificationStatus: VerificationStatus } }[];
+  cars: {
+    id: string; status: "ACTIVE" | "ENDED"; startsAt: string; endedAt: string | null; completedRides: number;
+    vehicle: { id: string; year: number; make: string; model: string; color: string; licensePlate: string; categoryId: string; provider: { displayName: string }; photos?: { url: string }[] };
+  }[];
+};
+
+/** GET /providers/me/history: drivers who left and assignments that ended. */
+export type FleetHistory = {
+  formerDrivers: { id: string; createdAt: string; endedAt: string | null; driver: { id: string; user: { name: string; email: string } } }[];
+  pastAssignments: {
+    id: string; startsAt: string; endedAt: string | null;
+    driver: { id: string; user: { name: string } };
+    vehicle: { id: string; year: number; make: string; model: string; licensePlate: string };
+  }[];
+};
+
+/** GET /admin/stats: every ride by status, and the verification queue. */
+export type AdminStats = {
+  bookings: Partial<Record<BookingStatus, number>>;
+  pending: { drivers: number; providers: number; vehicles: number };
 };

@@ -43,7 +43,37 @@ export type DashboardRow = {
 
 /** A row's details panel: the groups of facts, plus photos (the first one large) and files to open. */
 export type RowDetails = WorkDetails & { photos?: string[]; links?: { label: string; href: string }[] };
-export type DashboardSection = { title: string; rows: DashboardRow[]; empty?: string };
+
+/** Lists that can fetch more rows, or rows matching a search or filter, from the server (lib/dashboards/lists.ts). */
+export type ListSource =
+  | "customer.rides" | "customer.receipts"
+  | "driver.history" | "driver.payouts"
+  | "provider.bookings" | "provider.payouts"
+  | "admin.drivers" | "admin.providers" | "admin.vehicles" | "admin.audit" | "admin.payouts";
+
+/** A dropdown above a list; `key` is the API's query name (e.g. "status"). The first option should be "All". */
+export type ListFilter = { key: string; label: string; options: { value: string; label: string }[] };
+
+export type ListSpec = {
+  source: ListSource;
+  /** Where the server's next page starts; null when the first page was everything. */
+  nextCursor: string | null;
+  /** Placeholder for the search box; no box without it. */
+  search?: string;
+  filters?: ListFilter[];
+  /** A month picker (last 12 months, or all time). */
+  months?: boolean;
+  /** Filters always sent, e.g. one vehicle's rides on its page. */
+  fixed?: Record<string, string>;
+};
+
+export type DashboardSection = {
+  title: string; rows: DashboardRow[]; empty?: string;
+  /** Search, filters and "Show more" from the server. Without it the section still shows 10 rows at a time. */
+  list?: ListSpec;
+  /** A link under the list, e.g. "See all past rides". */
+  more?: { label: string; href: string };
+};
 /** `id` lets a chart replace the figure when its range changes (e.g. "fares"). */
 export type DashboardStat = { k: string; v: string; id?: string };
 export type DashboardChart = {
@@ -52,6 +82,8 @@ export type DashboardChart = {
   bars: { label: string; value: number; tick?: string; note?: string }[];
   /** Set for the admin's fares chart: it can switch between week, month, year and all time. */
   range?: RevenueRange;
+  /** Whose figures the range buttons load: the platform's fares, a driver's earnings or a fleet's fares. */
+  source?: "admin" | "driver" | "provider";
 };
 
 /** A vehicle's registration and insurance, as the Papers form edits them. Dates are YYYY-MM-DD. */
@@ -144,7 +176,12 @@ export type WorkDetails = {
   subtitle?: string;
   status?: string;
   groups: { heading: string; rows: [label: string, value: string][]; empty?: string }[];
+  /** A ride's id: its step-by-step timeline is fetched when the panel opens. */
+  timeline?: string;
 };
+
+/** One step of a ride, as the details panel shows it. */
+export type TimelineStep = { label: string; at: string; by?: string; note?: string };
 
 export type FilterGroup = { key: string; label: string; kind: "checks" | "pills" };
 
@@ -156,6 +193,8 @@ export type WorkspaceData = {
   favourites?: boolean;
   closestLabel: string;
   notice?: string;
+  /** The admin's bookings: search by text, month, driver or fleet on the server, and load older ones. */
+  server?: { nextCursor: string | null; search: string };
   empty: { title: string; text: string; href?: string; cta?: string };
 };
 

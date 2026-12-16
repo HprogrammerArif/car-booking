@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { FileText } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { FileText, Loader2 } from "lucide-react";
+import { loadTimeline } from "@/lib/dashboards/lists";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import type { RowAction, RowDetails, WorkItem } from "@/lib/dashboards/types";
+import type { RowAction, RowDetails, TimelineStep, WorkItem } from "@/lib/dashboards/types";
 import { cn } from "@/lib/utils";
 import { Actions, StatusPill } from "./panel-view";
 import { VehicleArt } from "./vehicle-art";
@@ -70,6 +71,7 @@ export function DetailsSheet({ details: d, onClose, picture, actions }: {
                   )}
                 </section>
               ))}
+              {d.timeline && <Timeline key={d.timeline} bookingId={d.timeline} />}
               {d.links && d.links.length > 0 && (
                 <section>
                   <h3 className="mb-2 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">Documents</h3>
@@ -94,6 +96,47 @@ export function DetailsSheet({ details: d, onClose, picture, actions }: {
         )}
       </SheetContent>
     </Sheet>
+  );
+}
+
+/** A ride's steps, fetched when its panel opens. */
+function Timeline({ bookingId }: { bookingId: string }) {
+  const [steps, setSteps] = useState<TimelineStep[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadTimeline(bookingId).then((res) => {
+      if (!live) return;
+      if (res.ok) setSteps(res.data ?? []);
+      else setError(res.error);
+    });
+    return () => { live = false; };
+  }, [bookingId]);
+  return (
+    <section>
+      <h3 className="mb-2 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">Timeline</h3>
+      {error ? (
+        <p className="rounded-xl bg-muted/50 px-3.5 py-2.5 text-sm text-muted-foreground">Couldn&apos;t load the timeline: {error}</p>
+      ) : !steps ? (
+        <p className="flex items-center gap-2 rounded-xl bg-muted/50 px-3.5 py-2.5 text-sm text-muted-foreground"><Loader2 aria-hidden className="size-3.5 animate-spin" /> Loading…</p>
+      ) : steps.length === 0 ? (
+        <p className="rounded-xl bg-muted/50 px-3.5 py-2.5 text-sm text-muted-foreground">No steps recorded.</p>
+      ) : (
+        <ol className="rounded-xl bg-muted/50 px-3.5 py-3">
+          {steps.map((s, i) => (
+            <li key={i} className="relative flex gap-3 pb-3 last:pb-0">
+              {i < steps.length - 1 && <span aria-hidden className="absolute left-[5px] top-3 h-full w-px bg-foreground/15" />}
+              <span aria-hidden className={cn("relative mt-1.5 size-[11px] shrink-0 rounded-full border-2 border-background", i === steps.length - 1 ? "bg-primary" : "bg-foreground/40")} />
+              <div className="min-w-0 text-sm">
+                <p className="font-medium">{s.label}</p>
+                <p className="text-xs text-muted-foreground">{s.at}{s.by ? ` · ${s.by}` : ""}</p>
+                {s.note && <p className="mt-0.5 text-xs text-muted-foreground">{s.note}</p>}
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   );
 }
 

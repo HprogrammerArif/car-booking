@@ -303,13 +303,15 @@ const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 /** Uploads a vehicle class photo (form field "file"). The API stores it and checks it again. */
 /** The admin overview's fares chart and figure for another range (week, month, year or all time). */
-export async function loadRevenue(range: string): Promise<Result<{ chart: DashboardChart; stat: DashboardStat }>> {
-  const denied = await signedIn("admin");
+export async function loadRevenue(range: string, source: "admin" | "driver" | "provider" = "admin"): Promise<Result<{ chart: DashboardChart; stat: DashboardStat }>> {
+  const path = { admin: "/admin/revenue", driver: "/drivers/me/earnings", provider: "/providers/me/earnings" }[source];
+  if (!path) return { ok: false, error: "Unknown chart" };
+  const denied = await signedIn(source);
   if (denied) return denied;
   if (!REVENUE_RANGES.some((r) => r.id === range)) return { ok: false, error: "Unknown range" };
   try {
-    const r = await api<Revenue>("/admin/revenue", { query: { range, tz: await viewerTimeZone() } });
-    return { ok: true, data: { chart: revenueChart(r), stat: revenueStat(r) } };
+    const r = await api<Revenue>(path, { query: { range, tz: await viewerTimeZone() } });
+    return { ok: true, data: { chart: revenueChart(r, source), stat: revenueStat(r, source) } };
   } catch (e) {
     return { ok: false, error: errorMessage(e) };
   }

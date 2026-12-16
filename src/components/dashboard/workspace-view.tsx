@@ -2,15 +2,17 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, ChevronDown, Inbox, Info, SearchX, SlidersHorizontal } from "lucide-react";
+import { Check, ChevronDown, Inbox, Info, Loader2, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { runOp } from "@/lib/dashboards/actions";
+import { loadWork } from "@/lib/dashboards/lists";
+import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import type { WorkspaceData } from "@/lib/dashboards/types";
+import type { WorkItem, WorkspaceData } from "@/lib/dashboards/types";
 import { cn } from "@/lib/utils";
 import { FilterPanel, type Filters } from "./filter-panel";
 import { WorkCard } from "./work-card";
@@ -19,7 +21,60 @@ import { WorkDetailsSheet } from "./work-details";
 type SortId = "closest" | "low" | "high" | "rating";
 
 export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
-  const { items, filters: groups, noun, priceLabel, favourites, closestLabel, notice, empty } = workspace;
+  const { items: baseItems, filters: groups, noun, priceLabel, favourites, closestLabel, notice, empty, server } = workspace;
+  const params = useSearchParams();
+  const [found, setFound] = useState<{ base: WorkItem[]; items: WorkItem[]; cursor: string | null } | null>(null);
+  const [search, setSearch] = useState<ServerSearch>(() => ({
+    ...NO_SEARCH, driverId: params.get("driverId") ?? "", providerId: params.get("providerId") ?? "",
+  }));
+  const [loadingMore, startLoading] = useTransition();
+  // What the server sent for the current search; stale once the page refreshes with new bookings.
+  const current = found && found.base === baseItems ? found : null;
+  const items = current?.items ?? baseItems;
+  const cursor = current ? current.cursor : server?.nextCursor ?? null;
+  const searching = !!server && !isNoSearch(search);
+  const ticket = useRef(0);
+
+  function ask(next: ServerSearch, after: string | null) {
+    const mine = ++ticket.current;
+    startLoading(async () => {
+      const res = await loadWork({
+        ...(next.q.trim() ? { q: next.q.trim() } : {}),
+        ...(next.month ? monthRange(next.month) : {}),
+        ...(next.driverId ? { driverId: next.driverId } : {}),
+        ...(next.providerId ? { providerId: next.providerId } : {}),
+        ...(after ? { cursor: after } : {}),
+      });
+      if (mine !== ticket.current) return;
+      if (!res.ok || !res.data) return void toast.error(res.ok ? "Couldn't load bookings" : res.error);
+      const fresh = res.data.items;
+      setFound((old) => ({
+        base: baseItems,
+        items: after && old ? [...old.items, ...fresh.filter((f) => !old.items.some((o) => o.id === f.id))] : fresh,
+        cursor: res.data!.nextCursor,
+      }));
+    });
+  }
+
+  function changeSearch(next: ServerSearch, now: boolean) {
+    setSearch(next);
+    if (isNoSearch(next)) { ticket.current++; setFound(null); return; }
+    if (now) ask(next, null);
+  }
+  // Typing waits a moment; a link with ?driverId= or ?providerId= asks on arrival.
+  const typedOnce = useRef(false);
+  useEffect(() => {
+    if (!server) return;
+    if (!typedOnce.current) {
+      typedOnce.current = true;
+      if (!isNoSearch(search)) ask(search, null);
+      return;
+    }
+    const t = setTimeout(() => (isNoSearch(search) ? undefined : ask(search, null)), 350);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search.q]);
+
   const bounds = useMemo<[number, number]>(() => {
     const prices = items.map((i) => i.price);
     if (prices.length === 0) return [0, 1];
@@ -28,7 +83,6 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
   }, [items]);
   const initial: Filters = { selected: {}, range: bounds, favouritesOnly: false };
   // A link can open the view already filtered, e.g. ?status=Finding a driver from the admin overview.
-  const params = useSearchParams();
   const wanted = params.get("status");
   const linked = wanted && groups.some((g) => g.key === "Status") && items.some((i) => i.facets.Status === wanted) ? wanted : null;
 
@@ -100,7 +154,7 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
     />
   );
 
-  if (items.length === 0) {
+  if (items.length === 0 && !searching) {
     return (
       <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-5">
         {notice && <Notice text={notice} />}
@@ -120,6 +174,29 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
 
       <div className="min-w-0 flex-1 overflow-y-auto p-4 md:p-5">
         {notice && <Notice text={notice} />}
+        {server && (
+          <div role="search" aria-label="Search bookings" className="mb-4 flex flex-wrap items-center gap-2">
+            <div className="relative min-w-56 flex-1">
+              <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                type="search" value={search.q} placeholder={server.search} aria-label={server.search} maxLength={80}
+                onChange={(e) => changeSearch({ ...search, q: e.target.value }, false)}
+                className="h-9 rounded-full pl-9 text-sm"
+              />
+            </div>
+            <select aria-label="Month" value={search.month} onChange={(e) => changeSearch({ ...search, month: e.target.value }, true)} className="h-9 rounded-full border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+              <option value="">Any month</option>
+              {months.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+            </select>
+            {(search.driverId || search.providerId) && (
+              <Button type="button" variant="secondary" size="sm" className="h-9 rounded-full" onClick={() => changeSearch({ ...search, driverId: "", providerId: "" }, true)}>
+                {search.driverId ? "One driver's rides" : "One fleet's rides"} <X aria-hidden className="size-3.5" />
+              </Button>
+            )}
+            {searching && <Button type="button" variant="ghost" size="sm" className="h-9 rounded-full" onClick={() => changeSearch(NO_SEARCH, true)}>Clear search</Button>}
+            {loadingMore && <Loader2 aria-label="Loading" className="size-4 animate-spin text-muted-foreground" />}
+          </div>
+        )}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-xl font-semibold tracking-tight md:text-2xl">
             <motion.span key={visible.length} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }} className="inline-block tabular-nums">{visible.length}</motion.span>{" "}
@@ -172,15 +249,38 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
         ) : (
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="grid place-items-center rounded-2xl bg-card px-6 py-20 text-center ring-1 ring-foreground/5">
             <SearchX aria-hidden className="mb-3 size-7 text-muted-foreground" />
-            <p className="font-semibold">Nothing matches these filters</p>
-            <p className="mt-1 text-sm text-muted-foreground">Try widening the range or clearing a filter.</p>
-            <Button onClick={reset} className="mt-5 rounded-full px-5">Reset filters</Button>
+            <p className="font-semibold">{loadingMore ? "Searching…" : "Nothing matches"}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{searching ? "Try another search, month or clearing the search." : "Try widening the range or clearing a filter."}</p>
+            <Button onClick={() => { reset(); if (searching) changeSearch(NO_SEARCH, true); }} className="mt-5 rounded-full px-5">Reset filters</Button>
           </motion.div>
+        )}
+        {server && cursor && visible.length > 0 && (
+          <div className="mt-5 flex justify-center">
+            <Button type="button" variant="outline" className="rounded-full px-5" disabled={loadingMore} onClick={() => ask(search, cursor)}>
+              {loadingMore && <Loader2 aria-hidden className="size-3.5 animate-spin" />}Load older bookings
+            </Button>
+          </div>
         )}
       </div>
       <WorkDetailsSheet item={items.find((i) => i.id === openId)} onClose={() => setOpenId(null)} />
     </div>
   );
+}
+
+type ServerSearch = { q: string; month: string; driverId: string; providerId: string };
+const NO_SEARCH: ServerSearch = { q: "", month: "", driverId: "", providerId: "" };
+const isNoSearch = (s: ServerSearch) => !s.q.trim() && !s.month && !s.driverId && !s.providerId;
+
+/** The last 12 months, newest first, as "YYYY-MM" with a label like "Dec 2026". */
+const months = Array.from({ length: 12 }, (_, i) => {
+  const now = new Date();
+  const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+  return { value: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, label: d.toLocaleDateString("en-US", { month: "short", year: "numeric" }) };
+});
+/** A month ("YYYY-MM") as from/to instants in the viewer's own time zone. */
+function monthRange(month: string) {
+  const [y, m] = month.split("-").map(Number);
+  return { from: new Date(y, m - 1, 1).toISOString(), to: new Date(y, m, 1).toISOString() };
 }
 
 export function Notice({ text }: { text: string }) {

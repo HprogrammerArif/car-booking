@@ -15,7 +15,7 @@ import type { DashboardChart, DashboardRow, DashboardStat, PanelData, RowAction 
 import { cn } from "@/lib/utils";
 import { PanelForms } from "./panel-forms";
 import { Notice } from "./workspace-view";
-import { DetailsSheet } from "./work-details";
+import { SectionView } from "./section-list";
 import { VehiclePhoto } from "./vehicle-photo";
 
 const POSITIVE = new Set([
@@ -71,7 +71,7 @@ function BarChart({ chart: initial, onStat }: { chart: DashboardChart; onStat?: 
     if (range === chart.range || loading) return;
     setLoading(range);
     start(async () => {
-      const res = await loadRevenue(range);
+      const res = await loadRevenue(range, chart.source);
       setLoading(null);
       if (!res.ok || !res.data) return void toast.error(res.ok ? "Couldn't load the figures" : res.error);
       setHover(null);
@@ -209,7 +209,7 @@ export function Actions({ actions, onDone }: { actions: RowAction[]; onDone?: ()
   );
 }
 
-function Row({ row, index, onOpen }: { row: DashboardRow; index: number; onOpen: () => void }) {
+export function Row({ row, index, onOpen }: { row: DashboardRow; index: number; onOpen: () => void }) {
   const body = (
     <>
       {row.image && (
@@ -262,12 +262,9 @@ function Row({ row, index, onOpen }: { row: DashboardRow; index: number; onOpen:
 }
 
 export function PanelView({ panel }: { panel: PanelData }) {
-  const [openId, setOpenId] = useState<string | null>(null);
   // Figures a chart replaced for its chosen range, by stat id. A refreshed page starts over.
   const [replaced, setReplaced] = useState<{ from: PanelData; stats: Record<string, DashboardStat> }>({ from: panel, stats: {} });
   const stats = panel.stats.map((s) => (replaced.from === panel && s.id && replaced.stats[s.id]) || s);
-  // Section and row ids can repeat across sections (a fleet can be both waiting and listed), so key by both.
-  const open = openId === null ? undefined : panel.sections.flatMap((s) => s.rows.map((r) => ({ key: `${s.title}/${r.id}`, r }))).find((x) => x.key === openId)?.r;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
       <div className="mx-auto max-w-6xl space-y-5">
@@ -297,21 +294,9 @@ export function PanelView({ panel }: { panel: PanelData }) {
         {panel.chart && <BarChart chart={panel.chart} onStat={(st) => st.id && setReplaced({ from: panel, stats: { [st.id]: st } })} />}
 
         <div className={cn("grid gap-5", panel.sections.length > 1 && "lg:grid-cols-2")}>
-          {panel.sections.map((section) => (
-            <section key={section.title} className="min-w-0 rounded-2xl bg-card px-5 pb-2 pt-5 ring-1 ring-foreground/5">
-              <h2 className="text-[15px] font-semibold tracking-tight">{section.title}</h2>
-              {section.rows.length > 0 ? (
-                <ul className="mt-2 divide-y">
-                  {section.rows.map((row, i) => <Row key={row.id} row={row} index={i} onOpen={() => setOpenId(`${section.title}/${row.id}`)} />)}
-                </ul>
-              ) : (
-                <p className="py-6 text-sm text-muted-foreground">{section.empty ?? "Nothing here yet."}</p>
-              )}
-            </section>
-          ))}
+          {panel.sections.map((section) => <SectionView key={section.title} section={section} />)}
         </div>
       </div>
-      <DetailsSheet details={open?.details} actions={open?.actions} onClose={() => setOpenId(null)} />
     </div>
   );
 }

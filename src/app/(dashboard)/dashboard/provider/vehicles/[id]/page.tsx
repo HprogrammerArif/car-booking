@@ -3,6 +3,11 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowLeft, Clock, Pencil } from "lucide-react";
 import { StatusPill } from "@/components/dashboard/panel-view";
+import { SectionView } from "@/components/dashboard/section-list";
+import { api } from "@/lib/api/server";
+import type { Booking, Page } from "@/lib/api/types";
+import { fleetBookingRow, STATE_FILTER } from "@/lib/dashboards/rows";
+import { viewerTimeZone } from "@/lib/time-zone";
 import { VehiclePhoto } from "@/components/dashboard/vehicle-photo";
 import { VehiclePhotos } from "@/components/dashboard/vehicle-photos";
 import { absoluteMediaUrl } from "@/lib/catalog";
@@ -28,7 +33,11 @@ function editBlocked(status: string) {
 async function VehicleDetails({ params }: Pick<PageProps<"/dashboard/provider/vehicles/[id]">, "params">) {
   const { id } = await params;
   const user = await requireRole("provider", `/dashboard/provider/vehicles/${id}`);
-  const v = await loadOwnVehicle(id);
+  const [v, rides, tz] = await Promise.all([
+    loadOwnVehicle(id),
+    api<Page<Booking>>("/providers/me/bookings", { query: { vehicleId: id, limit: 20 } }).catch(() => null),
+    viewerTimeZone(),
+  ]);
   const look = VEHICLE_CATEGORIES.find((c) => c.id === v.categoryId);
   const due = papersDue(v);
   const blocked = editBlocked(v.status);
@@ -106,6 +115,17 @@ async function VehicleDetails({ params }: Pick<PageProps<"/dashboard/provider/ve
           ))}
         </dl>
       </section>
+
+      {rides && (
+        <SectionView
+          section={{
+            title: "Ride history",
+            rows: rides.items.map((b) => fleetBookingRow(b, tz)),
+            empty: "This car hasn't taken a ride yet.",
+            list: { source: "provider.bookings", nextCursor: rides.nextCursor, fixed: { vehicleId: v.id }, search: "Search by reference, rider, driver or place", filters: [STATE_FILTER], months: true },
+          }}
+        />
+      )}
     </DashboardSubpage>
   );
 }
