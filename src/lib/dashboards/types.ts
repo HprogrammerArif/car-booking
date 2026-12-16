@@ -35,6 +35,8 @@ export type DashboardRow = {
   links?: { label: string; href: string }[];
   /** A small photo shown before the title, e.g. a car's cover photo. */
   image?: string;
+  /** "round" for a person's photo; square (rounded corners) otherwise. */
+  imageShape?: "round";
   /** Everything about the row, shown in a side panel when the row is clicked. */
   details?: RowDetails;
 };

@@ -213,7 +213,7 @@ function Row({ row, index, onOpen }: { row: DashboardRow; index: number; onOpen:
   const body = (
     <>
       {row.image && (
-        <span className="relative size-12 shrink-0 overflow-hidden rounded-lg bg-muted">
+        <span className={cn("relative size-12 shrink-0 overflow-hidden bg-muted", row.imageShape === "round" ? "rounded-full" : "rounded-lg")}>
           <VehiclePhoto src={row.image} alt="" sizes="48px" />
         </span>
       )}

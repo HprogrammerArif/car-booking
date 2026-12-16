@@ -280,7 +280,7 @@ export type AdminDriver = Omit<DriverProfile, "providers" | "eligibleVehicles" |
   documents?: OnboardingDocument[];
   createdAt?: string;
   providers?: { provider: { id: string; displayName: string } }[];
-  assignments?: { vehicle: { id: string; year: number; make: string; model: string; licensePlate: string } }[];
+  assignments?: { vehicle: { id: string; year: number; make: string; model: string; licensePlate: string; categoryId?: string; photos?: CarPhoto[] } }[];
 };
 /** A fleet in the admin's lists, with its active drivers. */
 export type AdminProvider = Provider & {

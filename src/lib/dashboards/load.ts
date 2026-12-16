@@ -621,12 +621,13 @@ function payoutDetails(kind: "held" | "paid", s: PayoutSummary, tz: string): Row
 }
 
 /** A driver in full, for the admin's details panel. */
-function driverDetails(d: AdminDriver, tz: string): RowDetails {
+function driverDetails(d: AdminDriver, tz: string, pictures: string[] = []): RowDetails {
   const fleets = d.providers ?? [];
   const cars = d.assignments ?? [];
   return {
     title: d.user.name,
     subtitle: d.user.email,
+    photos: pictures,
     status: VERIFICATION[d.verificationStatus],
     groups: [
       {
@@ -665,10 +666,11 @@ function driverDetails(d: AdminDriver, tz: string): RowDetails {
 }
 
 /** A fleet in full, for the admin's details panel. `cars` are its vehicles from the admin's vehicle list. */
-function fleetDetails(p: AdminProvider, cars: Vehicle[]): RowDetails {
+function fleetDetails(p: AdminProvider, cars: Vehicle[], pictures: string[] = []): RowDetails {
   const drivers = p.drivers ?? [];
   return {
     title: p.displayName,
+    photos: pictures,
     subtitle: p.isPlatform ? "Platform fleet: keeps the full fare" : `${plural(p._count.vehicles, "vehicle")} · ${plural(p._count.drivers, "driver")}`,
     status: VERIFICATION[p.verificationStatus],
     groups: [
@@ -768,6 +770,20 @@ async function admin(tz: string): Promise<DashboardConfig> {
   const fleetCars = (providerId: string) => vehicles.items.filter((v) => v.providerId === providerId);
 
   const photos = classPhotos(categories.map(toVehicleCategory));
+  /** A car's cover photo, or its class photo when the fleet hasn't added one. */
+  const carPic = (car: { categoryId?: string; photos?: { url: string }[] }) => coverOf(car) ?? (car.categoryId ? photos.get(car.categoryId)?.src : undefined);
+  const present = (list: (string | undefined)[]) => list.filter((u): u is string => !!u);
+  /** A driver's selfie, then each car they drive. */
+  const driverPics = (d: AdminDriver) => present([selfieOf(d.documents), ...(d.assignments ?? []).map((a) => carPic(a.vehicle))]);
+  /** Row photo: the selfie, else a car they drive (its own photo first, then its class photo). */
+  const driverThumb = (d: AdminDriver) => {
+    const cars = (d.assignments ?? []).map((a) => a.vehicle);
+    return selfieOf(d.documents) ?? present(cars.map((c) => coverOf(c)))[0] ?? present(cars.map(carPic))[0];
+  };
+  /** One photo per fleet car (up to 12). */
+  const fleetPics = (cars: Vehicle[]) => present(cars.map(carPic)).slice(0, 12);
+  /** Row photo: the first car with its own photo, else the first car's class photo. */
+  const fleetThumb = (cars: Vehicle[]) => present(cars.map((c) => coverOf(c)))[0] ?? present(cars.map(carPic))[0];
   const items: WorkItem[] = bookings.items.map((b) => ({
     id: b.id,
     photo: carPhoto(b.vehicle, photos.get(b.category.id)),
@@ -835,8 +851,8 @@ async function admin(tz: string): Promise<DashboardConfig> {
         title: "Verification", text: "Applications waiting for a decision. Approving checks the required details and expiry dates; every decision is audited.",
         stats: [{ k: String(pendingDrivers.items.length), v: "drivers" }, { k: String(pendingProviders.items.length), v: "fleets" }, { k: String(pendingVehicles.items.length), v: "vehicles" }],
         sections: [
-          { title: "Drivers", rows: pendingDrivers.items.map((d) => ({ id: d.id, title: d.user.name, meta: `${d.user.email} · ${d.licenseNumber ? `license ${d.licenseNumber} (${d.licenseState}) expires ${d.licenseExpiresAt ? day(d.licenseExpiresAt) : "—"}` : "no license details yet"}${missingDocsNote(d.documents, ROLE_DOCS.driver)}`, links: docLinks(d.documents), status: "Review", actions: decide("drivers", d.id), details: driverDetails(d, tz) })), empty: "No drivers waiting." },
-          { title: "Fleets", rows: pendingProviders.items.map((p) => ({ id: p.id, title: p.displayName, meta: `${p.legalName ?? "No legal name"} · EIN ${p.ein ?? "missing"} · ${p.city ?? "no address"}${missingDocsNote(p.documents, ROLE_DOCS.provider)}`, links: docLinks(p.documents), status: "Review", actions: decide("providers", p.id), details: fleetDetails(p, fleetCars(p.id)) })), empty: "No fleets waiting." },
+          { title: "Drivers", rows: pendingDrivers.items.map((d) => ({ id: d.id, title: d.user.name, meta: `${d.user.email} · ${d.licenseNumber ? `license ${d.licenseNumber} (${d.licenseState}) expires ${d.licenseExpiresAt ? day(d.licenseExpiresAt) : "—"}` : "no license details yet"}${missingDocsNote(d.documents, ROLE_DOCS.driver)}`, links: docLinks(d.documents), status: "Review", actions: decide("drivers", d.id), image: driverThumb(d), imageShape: "round" as const, details: driverDetails(d, tz, driverPics(d)) })), empty: "No drivers waiting." },
+          { title: "Fleets", rows: pendingProviders.items.map((p) => ({ id: p.id, title: p.displayName, meta: `${p.legalName ?? "No legal name"} · EIN ${p.ein ?? "missing"} · ${p.city ?? "no address"}${missingDocsNote(p.documents, ROLE_DOCS.provider)}`, links: docLinks(p.documents), status: "Review", actions: decide("providers", p.id), image: fleetThumb(fleetCars(p.id)), details: fleetDetails(p, fleetCars(p.id), fleetPics(fleetCars(p.id))) })), empty: "No fleets waiting." },
           { title: "Vehicles", rows: pendingVehicles.items.map((v) => ({ id: v.id, image: coverOf(v), title: `${v.year} ${v.make} ${v.model}`, meta: `${v.provider?.displayName ?? ""} · ${v.licensePlate} · VIN ${v.vin} · insurance to ${day(v.insuranceExpiresAt)} · registration to ${day(v.registrationExpiresAt)}`, status: "Review", actions: decide("vehicles", v.id), details: vehicleDetails(v, photos.get(v.categoryId)?.src) })), empty: "No vehicles waiting." },
         ],
       },
@@ -848,7 +864,8 @@ async function admin(tz: string): Promise<DashboardConfig> {
             title: "Drivers",
             rows: drivers.items.map((d) => ({
               id: d.id, title: d.user.name, meta: `${d.user.email}${d.user.status === "SUSPENDED" ? " · account suspended" : ""}`, status: VERIFICATION[d.verificationStatus],
-              details: driverDetails(d, tz),
+              image: driverThumb(d), imageShape: "round" as const,
+              details: driverDetails(d, tz, driverPics(d)),
               actions: [
                 ...(d.verificationStatus === "PENDING" ? [] : suspendOrRestore("drivers", d.id, d.verificationStatus === "SUSPENDED")),
                 d.user.status === "SUSPENDED"
@@ -860,7 +877,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
           },
           {
             title: "Fleets",
-            rows: providers.items.map((p) => ({ id: p.id, title: p.displayName, meta: `${p.isPlatform ? "Platform fleet · " : ""}${p._count.vehicles} vehicles · ${p._count.drivers} drivers`, status: VERIFICATION[p.verificationStatus], details: fleetDetails(p, fleetCars(p.id)), actions: p.verificationStatus === "PENDING" ? undefined : suspendOrRestore("providers", p.id, p.verificationStatus === "SUSPENDED") })),
+            rows: providers.items.map((p) => ({ id: p.id, title: p.displayName, meta: `${p.isPlatform ? "Platform fleet · " : ""}${p._count.vehicles} vehicles · ${p._count.drivers} drivers`, status: VERIFICATION[p.verificationStatus], image: fleetThumb(fleetCars(p.id)), details: fleetDetails(p, fleetCars(p.id), fleetPics(fleetCars(p.id))), actions: p.verificationStatus === "PENDING" ? undefined : suspendOrRestore("providers", p.id, p.verificationStatus === "SUSPENDED") })),
             empty: "No fleets yet.",
           },
         ],
@@ -954,6 +971,12 @@ function docLinks(docs: OnboardingDocument[] = []) {
     label: `View ${DOCUMENTS[doc.type].label}${doc.expiresAt ? ` (expires ${day(doc.expiresAt)})` : ""}`,
     href: `/api/documents/${doc.id}`,
   }));
+}
+
+/** The driver's or owner's uploaded selfie, shown through the signed-in documents route. */
+function selfieOf(docs: OnboardingDocument[] = []) {
+  const doc = docs.find((d) => d.type === "SELFIE");
+  return doc ? `/api/documents/${doc.id}` : undefined;
 }
 
 /** Says which required documents haven't been uploaded yet. */

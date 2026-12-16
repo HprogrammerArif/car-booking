@@ -109,7 +109,7 @@ function Gallery({ photos, alt }: { photos: string[]; alt: string }) {
         <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
           {photos.map((src, i) => (
             <button
-              key={src} type="button" onClick={() => setShown(i)}
+              key={i} type="button" onClick={() => setShown(i)}
               aria-label={`Show photo ${i + 1}`} aria-pressed={i === shown}
               className={cn(
                 "relative size-14 shrink-0 overflow-hidden rounded-lg bg-muted outline-none ring-offset-2 ring-offset-background transition focus-visible:ring-2 focus-visible:ring-ring",
