@@ -9,8 +9,9 @@ import { toast } from "sonner";
 import { EASE } from "@/components/landing/reveal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { runOp } from "@/lib/dashboards/actions";
-import type { DashboardChart, DashboardRow, PanelData, RowAction } from "@/lib/dashboards/types";
+import { loadRevenue, runOp } from "@/lib/dashboards/actions";
+import { REVENUE_RANGES, type RevenueRange } from "@/lib/dashboards/revenue";
+import type { DashboardChart, DashboardRow, DashboardStat, PanelData, RowAction } from "@/lib/dashboards/types";
 import { cn } from "@/lib/utils";
 import { PanelForms } from "./panel-forms";
 import { Notice } from "./workspace-view";
@@ -57,43 +58,81 @@ function CountUp({ value }: { value: string }) {
   return <span ref={ref} className="tabular-nums">{value}</span>;
 }
 
-function BarChart({ chart }: { chart: DashboardChart }) {
+function BarChart({ chart: initial, onStat }: { chart: DashboardChart; onStat?: (stat: DashboardStat) => void }) {
+  const [chart, setChart] = useState(initial);
   const [hover, setHover] = useState<number | null>(null);
-  const top = Math.max(...chart.bars.map((b) => b.value));
-  const format = (n: number) => `${chart.prefix ?? ""}${n.toLocaleString("en-US")}`;
+  const [loading, setLoading] = useState<RevenueRange | null>(null);
+  const [, start] = useTransition();
+  // A refreshed page brings new figures for the range it was loaded with.
+  const [seen, setSeen] = useState(initial);
+  if (seen !== initial) { setSeen(initial); setChart(initial); }
+
+  function pick(range: RevenueRange) {
+    if (range === chart.range || loading) return;
+    setLoading(range);
+    start(async () => {
+      const res = await loadRevenue(range);
+      setLoading(null);
+      if (!res.ok || !res.data) return void toast.error(res.ok ? "Couldn't load the figures" : res.error);
+      setHover(null);
+      setChart(res.data.chart);
+      onStat?.(res.data.stat);
+    });
+  }
+
+  const top = Math.max(1, ...chart.bars.map((b) => b.value));
+  const format = (n: number) => `${chart.prefix ?? ""}${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
   const shown = chart.bars[hover ?? chart.bars.length - 1];
+  const many = chart.bars.length > 12;
 
   return (
     <section className="rounded-2xl bg-card p-5 ring-1 ring-foreground/5">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="text-[15px] font-semibold tracking-tight">{chart.title}</h2>
           <p className="text-xs text-muted-foreground">{chart.caption}</p>
+          {chart.range && (
+            <div role="group" aria-label="Show fares for" className="mt-3 inline-flex rounded-full bg-muted p-0.5">
+              {REVENUE_RANGES.map((r) => (
+                <button
+                  key={r.id} type="button" aria-pressed={chart.range === r.id} onClick={() => pick(r.id)}
+                  className={cn(
+                    "inline-flex h-7 items-center gap-1 rounded-full px-3 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50",
+                    chart.range === r.id ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {loading === r.id && <Loader2 aria-hidden className="size-3 animate-spin" />}{r.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-        <p className="text-right">
-          <span className="block text-xl font-semibold tabular-nums tracking-tight">{format(shown.value)}</span>
-          <span className="text-xs text-muted-foreground">{shown.label}</span>
-        </p>
+        {shown && (
+          <p className="text-right" aria-live="polite">
+            <span className="block text-xl font-semibold tabular-nums tracking-tight">{format(shown.value)}</span>
+            <span className="text-xs text-muted-foreground">{shown.label}{shown.note ? ` · ${shown.note}` : ""}</span>
+          </p>
+        )}
       </div>
-      <div aria-hidden className="mt-4 flex h-44 items-end gap-2 border-b sm:gap-3" onMouseLeave={() => setHover(null)}>
+      <div aria-hidden className={cn("mt-4 flex h-44 items-end border-b transition-opacity", many ? "gap-0.5 sm:gap-1" : "gap-2 sm:gap-3", loading && "opacity-50")} onMouseLeave={() => setHover(null)}>
         {chart.bars.map((b, i) => (
-          <div key={b.label} onMouseEnter={() => setHover(i)} className="flex h-full flex-1 items-end justify-center">
+          <div key={`${chart.range ?? ""}${i}`} onMouseEnter={() => setHover(i)} className="flex h-full min-w-0 flex-1 items-end justify-center">
             <motion.span
               className={cn("block w-full max-w-10 origin-bottom rounded-t transition-colors duration-200", hover === i ? "bg-primary" : hover === null && i === chart.bars.length - 1 ? "bg-primary" : "bg-foreground/85")}
-              style={{ height: `${(b.value / top) * 100}%` }}
+              style={{ height: b.value > 0 ? `max(2px, ${(b.value / top) * 100}%)` : 0 }}
               initial={{ scaleY: 0 }}
               animate={{ scaleY: 1 }}
-              transition={{ duration: 0.7, delay: 0.1 + i * 0.05, ease: EASE }}
+              transition={{ duration: 0.7, delay: 0.1 + i * (many ? 0.015 : 0.05), ease: EASE }}
             />
           </div>
         ))}
       </div>
-      <div aria-hidden className="mt-2 flex gap-2 sm:gap-3">
-        {chart.bars.map((b) => <span key={b.label} className="flex-1 text-center font-mono text-[10px] text-muted-foreground">{b.label}</span>)}
+      <div aria-hidden className={cn("mt-2 flex", many ? "gap-0.5 sm:gap-1" : "gap-2 sm:gap-3")}>
+        {chart.bars.map((b, i) => <span key={i} className="min-w-0 flex-1 overflow-visible whitespace-nowrap text-center font-mono text-[10px] text-muted-foreground">{b.tick ?? b.label}</span>)}
       </div>
       <table className="sr-only">
         <caption>{chart.title}, {chart.caption}</caption>
-        <tbody>{chart.bars.map((b) => <tr key={b.label}><th scope="row">{b.label}</th><td>{format(b.value)}</td></tr>)}</tbody>
+        <tbody>{chart.bars.map((b, i) => <tr key={i}><th scope="row">{b.label}</th><td>{format(b.value)}{b.note ? `, ${b.note}` : ""}</td></tr>)}</tbody>
       </table>
     </section>
   );
@@ -224,6 +263,9 @@ function Row({ row, index, onOpen }: { row: DashboardRow; index: number; onOpen:
 
 export function PanelView({ panel }: { panel: PanelData }) {
   const [openId, setOpenId] = useState<string | null>(null);
+  // Figures a chart replaced for its chosen range, by stat id. A refreshed page starts over.
+  const [replaced, setReplaced] = useState<{ from: PanelData; stats: Record<string, DashboardStat> }>({ from: panel, stats: {} });
+  const stats = panel.stats.map((s) => (replaced.from === panel && s.id && replaced.stats[s.id]) || s);
   // Section and row ids can repeat across sections (a fleet can be both waiting and listed), so key by both.
   const open = openId === null ? undefined : panel.sections.flatMap((s) => s.rows.map((r) => ({ key: `${s.title}/${r.id}`, r }))).find((x) => x.key === openId)?.r;
   return (
@@ -237,9 +279,9 @@ export function PanelView({ panel }: { panel: PanelData }) {
         {panel.notice && <Notice text={panel.notice} />}
 
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {panel.stats.map((s, i) => (
+          {stats.map((s, i) => (
             <motion.div
-              key={s.v}
+              key={s.id ?? s.v}
               initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.5, delay: i * 0.06, ease: EASE }}
               className="rounded-2xl bg-card p-5 ring-1 ring-foreground/5"
@@ -252,7 +294,7 @@ export function PanelView({ panel }: { panel: PanelData }) {
 
         {panel.forms && <PanelForms forms={panel.forms} />}
 
-        {panel.chart && <BarChart chart={panel.chart} />}
+        {panel.chart && <BarChart chart={panel.chart} onStat={(st) => st.id && setReplaced({ from: panel, stats: { [st.id]: st } })} />}
 
         <div className={cn("grid gap-5", panel.sections.length > 1 && "lg:grid-cols-2")}>
           {panel.sections.map((section) => (

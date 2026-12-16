@@ -13,6 +13,7 @@ import type { VehicleCategory, VehicleCategoryId } from "@/types";
 import { PAPERS_WARN_DAYS, papersDue } from "./papers";
 import { TRUST_FACTS } from "@/lib/mock/content";
 import { absoluteMediaUrl, getFleet, toVehicleCategory } from "@/lib/catalog";
+import { revenueChart, revenueStat, type Revenue } from "./revenue";
 import type { DashboardConfig, DashboardRow, PanelData, PapersVehicle, PayoutRole, RowAction, RowDetails, StripeConnectState, WorkDetails, WorkItem, PaymentSettings } from "./types";
 
 // ── Shared helpers ──
@@ -715,10 +716,11 @@ async function admin(tz: string): Promise<DashboardConfig> {
     api<Page<AuditEntry>>("/admin/audit-logs", { query: { limit: 50 } }),
     api<Category[]>("/admin/vehicle-categories"),
   ]);
-  const [paymentSettings, siteContent, payoutTotals] = await Promise.all([
+  const [paymentSettings, siteContent, payoutTotals, revenue] = await Promise.all([
     api<PaymentSettings>("/admin/settings").catch(() => null),
     api<{ trustFacts: string[]; updatedAt: string | null }>("/admin/site-content").catch(() => null),
     api<{ heldCents: number; paidCents: number }>("/admin/payouts").catch(() => null),
+    api<Revenue>("/admin/revenue", { query: { range: "year", tz } }).catch(() => null),
   ]);
 
   const decide = (entity: "drivers" | "providers" | "vehicles", id: string): RowAction[] => [
@@ -771,9 +773,17 @@ async function admin(tz: string): Promise<DashboardConfig> {
     },
     panels: {
       overview: {
-        title: "Platform overview", text: "How the marketplace is running, from the latest 100 bookings.",
-        stats: [{ k: String(byStatus(LIVE)), v: "upcoming or live rides" }, { k: String(pendingCount), v: "awaiting verification" }, { k: money(done.reduce((n, b) => n + fareOf(b), 0)), v: "completed fares" }],
-        chart: done.length ? { title: "Completed fares", caption: "Last 6 months", prefix: "$", bars: monthly(done.map((b) => ({ at: b.completedAt ?? b.scheduledAt, value: fareOf(b) / 100 })), tz) } : undefined,
+        title: "Platform overview",
+        text: revenue ? "How the marketplace is running. Fares count every completed ride; live rides come from the latest 100 bookings." : "How the marketplace is running, from the latest 100 bookings.",
+        stats: [
+          { k: String(byStatus(LIVE)), v: "upcoming or live rides" },
+          { k: String(pendingCount), v: "awaiting verification" },
+          // Without the revenue figures (older API), fall back to the latest 100 bookings.
+          revenue ? revenueStat(revenue) : { k: money(done.reduce((n, b) => n + fareOf(b), 0)), v: "completed fares" },
+        ],
+        chart: revenue
+          ? revenueChart(revenue)
+          : done.length ? { title: "Completed fares", caption: "Last 6 months", prefix: "$", bars: monthly(done.map((b) => ({ at: b.completedAt ?? b.scheduledAt, value: fareOf(b) / 100 })), tz) } : undefined,
         sections: [{
           title: "Needs attention",
           rows: [

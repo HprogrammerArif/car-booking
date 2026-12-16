@@ -8,7 +8,9 @@ import { getSessionUser } from "@/lib/auth/session";
 import type { Role } from "@/lib/auth/roles";
 import { SITE_CONTENT_TAG } from "@/lib/site-content-tag";
 import { CATALOG_TAG } from "@/lib/catalog-shared";
-import type { Op, PayoutRole } from "./types";
+import { viewerTimeZone } from "@/lib/time-zone";
+import { REVENUE_RANGES, revenueChart, revenueStat, type Revenue } from "./revenue";
+import type { DashboardChart, DashboardStat, Op, PayoutRole } from "./types";
 
 export type Result<T = undefined> = { ok: true; data?: T } | { ok: false; error: string; fields?: Record<string, string> };
 
@@ -300,6 +302,19 @@ export async function updateCategoryDisplay(categoryId: string, values: Record<s
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 /** Uploads a vehicle class photo (form field "file"). The API stores it and checks it again. */
+/** The admin overview's fares chart and figure for another range (week, month, year or all time). */
+export async function loadRevenue(range: string): Promise<Result<{ chart: DashboardChart; stat: DashboardStat }>> {
+  const denied = await signedIn("admin");
+  if (denied) return denied;
+  if (!REVENUE_RANGES.some((r) => r.id === range)) return { ok: false, error: "Unknown range" };
+  try {
+    const r = await api<Revenue>("/admin/revenue", { query: { range, tz: await viewerTimeZone() } });
+    return { ok: true, data: { chart: revenueChart(r), stat: revenueStat(r) } };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
 export async function uploadCategoryImage(categoryId: string, form: FormData): Promise<Result> {
   const denied = await signedIn("admin");
   if (denied) return denied;

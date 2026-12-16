@@ -1,4 +1,5 @@
 import type { VehicleCategoryId } from "@/types";
+import type { RevenueRange } from "./revenue";
 
 /** What each dashboard shows, built on the server from the API for the signed-in user. */
 export type IconName =
@@ -41,8 +42,15 @@ export type DashboardRow = {
 /** A row's details panel: the groups of facts, plus photos (the first one large) and files to open. */
 export type RowDetails = WorkDetails & { photos?: string[]; links?: { label: string; href: string }[] };
 export type DashboardSection = { title: string; rows: DashboardRow[]; empty?: string };
-export type DashboardStat = { k: string; v: string };
-export type DashboardChart = { title: string; caption: string; prefix?: string; bars: { label: string; value: number }[] };
+/** `id` lets a chart replace the figure when its range changes (e.g. "fares"). */
+export type DashboardStat = { k: string; v: string; id?: string };
+export type DashboardChart = {
+  title: string; caption: string; prefix?: string;
+  /** `label` is shown on hover; `tick` (default `label`) under the bar, "" for none; `note` under the hovered value. */
+  bars: { label: string; value: number; tick?: string; note?: string }[];
+  /** Set for the admin's fares chart: it can switch between week, month, year and all time. */
+  range?: RevenueRange;
+};
 
 /** A vehicle's registration and insurance, as the Papers form edits them. Dates are YYYY-MM-DD. */
 export type PapersVehicle = {
