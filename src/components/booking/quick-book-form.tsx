@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { addDays, parseISO } from "date-fns";
+import { addDays, format, parseISO } from "date-fns";
 import { ArrowRight, Briefcase, CalendarDays, Clock, Search, Users } from "lucide-react";
 import { z } from "zod";
 import { DatePicker } from "@/components/common/date-picker";
@@ -52,6 +52,8 @@ const MAX_AHEAD_DAYS = 90;
 /** The first bookable 15-minute slot today, as HH:mm ("24:00" once today is over). */
 function earliestSlotToday() {
   const d = new Date(Date.now() + MIN_LEAD_MINUTES * 60_000);
+  // Too close to midnight: the lead time runs into tomorrow, so nothing is left today.
+  if (d.getDate() !== new Date().getDate()) return "24:00";
   const m = Math.ceil((d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60) / 15) * 15;
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }
@@ -87,6 +89,8 @@ export function QuickBookForm({
   const minDate = parseISO(today ?? "1970-01-01");
   const maxDate = addDays(minDate, MAX_AHEAD_DAYS);
   const minTime = today && draft.date === today ? earliestSlotToday() : undefined;
+  // A time picked from the list's Tomorrow section (shown when the date is today) moves the date along with it.
+  const pickTomorrow = (time: string) => setDraft((d) => ({ ...d, date: format(addDays(parseISO(localToday()), 1), "yyyy-MM-dd"), time }));
   // Moving the date to today can leave the time in the past, so bump it to the first open slot.
   const setDate = (date: string) => setDraft((d) => {
     const earliest = date === localToday() ? earliestSlotToday() : undefined;
@@ -102,10 +106,12 @@ export function QuickBookForm({
     return () => cancelAnimationFrame(frame);
   }, [setDraft]);
 
-  // Never show a time that's already too soon for today: move it to the first open slot.
+  // Never show a time that's already too soon for today: move it to the first open slot,
+  // or, when nothing is left today (just before midnight), move the date to tomorrow.
   useEffect(() => {
     if (minTime && minTime < "24:00") setDraft((d) => (d.time < minTime ? { ...d, time: minTime } : d));
-  }, [minTime, setDraft]);
+    else if (minTime && today) setDraft((d) => (d.date === today ? { ...d, date: format(addDays(parseISO(today), 1), "yyyy-MM-dd") } : d));
+  }, [minTime, today, setDraft]);
 
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -189,7 +195,7 @@ export function QuickBookForm({
                 </BarSegment>
                 <span aria-hidden className="mx-4 h-px bg-border md:mx-0 md:my-3 md:h-auto md:w-px" />
                 <BarSegment id="time-bar" label="Time" invalid={!!errors.time} marker={<Clock className="size-4 text-muted-foreground" />} className="md:w-[10.75rem]">
-                  <TimePicker id="time-bar" variant="bare" popoverClassName="dark" value={draft.time} minTime={minTime} onChange={(v) => set("time", v)} invalid={!!errors.time} />
+                  <TimePicker id="time-bar" variant="bare" popoverClassName="dark" value={draft.time} minTime={minTime} onChange={(v) => set("time", v)} onPickTomorrow={pickTomorrow} invalid={!!errors.time} />
                 </BarSegment>
               </motion.div>
             )}
@@ -284,7 +290,7 @@ export function QuickBookForm({
                 <DatePicker id="date" short min={minDate} max={maxDate} value={draft.date} onChange={setDate} placeholder="Choose a date" aria-invalid={!!errors.date} />
               </Field>
               <Field id="time" label="Time" error={errors.time}>
-                <TimePicker id="time" value={draft.time} minTime={minTime} onChange={(v) => set("time", v)} invalid={!!errors.time} />
+                <TimePicker id="time" value={draft.time} minTime={minTime} onChange={(v) => set("time", v)} onPickTomorrow={pickTomorrow} invalid={!!errors.time} />
               </Field>
             </div>
           </motion.div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, Clock } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -13,6 +13,9 @@ const SLOTS = Array.from({ length: (24 * 60) / STEP_MINUTES }, (_, i) => {
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 });
 
+/** How far the list fades at an edge that has more times beyond it. */
+const FADE = "1.75rem";
+
 /** `HH:mm` as "9:15 AM". */
 export function formatTimeLabel(value?: string) {
   const match = value?.match(/^(\d{2}):(\d{2})$/);
@@ -21,14 +24,20 @@ export function formatTimeLabel(value?: string) {
   return `${h % 12 || 12}:${match[2]} ${h < 12 ? "AM" : "PM"}`;
 }
 
+type Slot = { time: string; tomorrow: boolean };
+
 /**
  * Themed time picker: a popover list of 15-minute slots. `value` is `HH:mm`.
- * Only slots from `minTime` on are listed, such as the rest of today.
+ * Only slots from `minTime` on are listed, such as the rest of today. With
+ * `onPickTomorrow`, the list then carries on into tomorrow's times, so a rider
+ * booking late in the evening can still reach the morning.
  */
-export function TimePicker({ id, value, onChange, minTime, placeholder = "Select a time", invalid, variant = "field", popoverClassName }: {
+export function TimePicker({ id, value, onChange, onPickTomorrow, minTime, placeholder = "Select a time", invalid, variant = "field", popoverClassName }: {
   id: string;
   value?: string;
   onChange: (value: string) => void;
+  /** Called with a time picked from the Tomorrow section; the caller moves the date to tomorrow. */
+  onPickTomorrow?: (value: string) => void;
   minTime?: string;
   placeholder?: string;
   invalid?: boolean;
@@ -39,30 +48,43 @@ export function TimePicker({ id, value, onChange, minTime, placeholder = "Select
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  // Whether there are more times above and below what's in view, to fade those edges.
+  const [more, setMore] = useState({ above: false, below: false });
   const listRef = useRef<HTMLDivElement>(null);
   const label = formatTimeLabel(value);
-  const slots = minTime ? SLOTS.filter((slot) => slot >= minTime) : SLOTS;
+  const today: Slot[] = (minTime ? SLOTS.filter((slot) => slot >= minTime) : SLOTS).map((time) => ({ time, tomorrow: false }));
+  const withTomorrow = !!minTime && !!onPickTomorrow;
+  const slots: Slot[] = withTomorrow ? [...today, ...SLOTS.map((time) => ({ time, tomorrow: true }))] : today;
 
   function handleOpenChange(next: boolean) {
     setOpen(next);
-    if (next) setActive(Math.max(0, value ? slots.indexOf(value) : -1));
+    if (next) setActive(Math.max(0, value ? today.findIndex((s) => s.time === value) : -1));
   }
+
+  const measure = useCallback((list: HTMLElement) => {
+    const above = list.scrollTop > 1;
+    const below = list.scrollTop + list.clientHeight < list.scrollHeight - 1;
+    setMore((m) => (m.above === above && m.below === below ? m : { above, below }));
+  }, []);
 
   // Centre the chosen slot when the popup mounts (it renders in a portal, so this runs as a ref callback).
   // Stable, so it runs only when the list mounts, not on every hover re-render.
   const placeList = useCallback((list: HTMLDivElement | null) => {
     listRef.current = list;
-    const el = list?.querySelector<HTMLElement>('[aria-selected="true"]');
-    if (list && el) list.scrollTop = el.offsetTop - list.clientHeight / 2 + el.offsetHeight / 2;
-  }, []);
+    if (!list) return;
+    const el = list.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (el) list.scrollTop = el.offsetTop - list.clientHeight / 2 + el.offsetHeight / 2;
+    measure(list);
+  }, [measure]);
 
   // Then keep the keyboard-highlighted slot in view as it moves.
   useEffect(() => {
     if (open && active >= 0) document.getElementById(`${id}-slot-${active}`)?.scrollIntoView({ block: "nearest" });
   }, [open, active, id]);
 
-  function pick(slot: string) {
-    onChange(slot);
+  function pick(slot: Slot) {
+    if (slot.tomorrow) onPickTomorrow?.(slot.time);
+    else onChange(slot.time);
     setOpen(false);
   }
 
@@ -71,6 +93,12 @@ export function TimePicker({ id, value, onChange, minTime, placeholder = "Select
     else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
     else if (e.key === "Enter" && slots[active]) { e.preventDefault(); pick(slots[active]); }
   }
+
+  const mask = more.above && more.below
+    ? `linear-gradient(to bottom, transparent, black ${FADE}, black calc(100% - ${FADE}), transparent)`
+    : more.above ? `linear-gradient(to bottom, transparent, black ${FADE})`
+      : more.below ? `linear-gradient(to bottom, black calc(100% - ${FADE}), transparent)`
+        : undefined;
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
@@ -103,29 +131,37 @@ export function TimePicker({ id, value, onChange, minTime, placeholder = "Select
           aria-label="Pickup time"
           aria-activedescendant={active >= 0 ? `${id}-slot-${active}` : undefined}
           onKeyDown={onKeyDown}
+          onScroll={(e) => measure(e.currentTarget)}
+          style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
           className="relative max-h-64 overflow-y-auto overscroll-contain outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          {slots.length === 0 && (
-            <p className="px-3 py-2 text-sm text-muted-foreground">No times left today. Pick another date.</p>
+          {today.length === 0 && (
+            <p className="px-3 py-2 text-sm text-muted-foreground">{withTomorrow ? "No times left today." : "No times left today. Pick another date."}</p>
           )}
           {slots.map((slot, i) => {
-            const selected = slot === value;
+            const selected = !slot.tomorrow && slot.time === value;
+            const firstTomorrow = slot.tomorrow && (i === 0 || !slots[i - 1].tomorrow);
             return (
-              <div
-                key={slot}
-                id={`${id}-slot-${i}`}
-                data-index={i}
-                role="option"
-                aria-selected={selected}
-                onMouseDown={(e) => { e.preventDefault(); pick(slot); }}
-                onMouseEnter={() => setActive(i)}
-                className={cn(
-                  "cursor-pointer rounded-lg px-3 py-2 text-sm tabular-nums text-popover-foreground transition-colors",
-                  selected ? "bg-primary font-medium text-primary-foreground" : i === active && "bg-muted",
+              <Fragment key={`${slot.tomorrow ? "t" : ""}${slot.time}`}>
+                {firstTomorrow && (
+                  <p role="presentation" aria-hidden className="mt-1.5 border-t px-3 pb-1 pt-2.5 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">Tomorrow</p>
                 )}
-              >
-                {formatTimeLabel(slot)}
-              </div>
+                <div
+                  id={`${id}-slot-${i}`}
+                  data-index={i}
+                  role="option"
+                  aria-selected={selected}
+                  aria-label={slot.tomorrow ? `${formatTimeLabel(slot.time)} tomorrow` : undefined}
+                  onMouseDown={(e) => { e.preventDefault(); pick(slot); }}
+                  onMouseEnter={() => setActive(i)}
+                  className={cn(
+                    "cursor-pointer rounded-lg px-3 py-2 text-sm tabular-nums text-popover-foreground transition-colors",
+                    selected ? "bg-primary font-medium text-primary-foreground" : i === active && "bg-muted",
+                  )}
+                >
+                  {formatTimeLabel(slot.time)}
+                </div>
+              </Fragment>
             );
           })}
         </div>
