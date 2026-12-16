@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { upload } from "@vercel/blob/client";
+import { put } from "@vercel/blob/client";
 import { Camera, FileText, ImageUp, Loader2, RefreshCw, UploadCloud } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -12,6 +12,27 @@ import { cn } from "@/lib/utils";
 
 /** An uploaded file: where it is in storage, and how to show it. */
 export type UploadedFile = { storageKey: string; fileName: string; isImage: boolean; previewUrl: string };
+
+/**
+ * Asks our server for a short-lived permission to upload one file to the private Blob store.
+ * Done by hand rather than with Blob's `upload()`, which drops the server's reply and shows
+ * "Failed to retrieve the client token"; this way the driver or company sees the real reason.
+ */
+async function uploadToken(pathname: string): Promise<string> {
+  let res: Response;
+  try {
+    res = await fetch("/api/uploads", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ type: "blob.generate-client-token", payload: { pathname, clientPayload: null, multipart: false } }),
+    });
+  } catch {
+    throw new Error("The upload couldn't start. Check your connection and try again.");
+  }
+  const body = (await res.json().catch(() => ({}))) as { clientToken?: string; error?: string };
+  if (!res.ok || !body.clientToken) throw new Error(body.error || "The upload couldn't start. Try again.");
+  return body.clientToken;
+}
 
 /**
  * Uploads a registration document straight to the private Blob store and
@@ -45,9 +66,11 @@ export function DocumentUpload({ id, folder, type, value, onChange, invalid, sel
     if (file.size > MAX_UPLOAD_BYTES) return setError("That file is over 10 MB. Try a smaller one.");
     setProgress(0);
     try {
-      const blob = await upload(documentPathname(folder, type, file.name), file, {
+      const pathname = documentPathname(folder, type, file.name);
+      const token = await uploadToken(pathname);
+      const blob = await put(pathname, file, {
         access: "private",
-        handleUploadUrl: "/api/uploads",
+        token,
         contentType: file.type,
         onUploadProgress: ({ percentage }) => setProgress(percentage),
       });

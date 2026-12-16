@@ -9,7 +9,18 @@ import { contentTypesFor, MAX_UPLOAD_BYTES, ROLE_DOCUMENTS, type DocumentType } 
  * role's document types, and only images or PDFs up to 10 MB.
  */
 export async function POST(request: Request): Promise<Response> {
-  const body = (await request.json()) as HandleUploadBody;
+  // Uploads need the Blob store's read-write token (an OIDC-only Blob connection doesn't set one).
+  // Without it every upload would fail, so say so plainly, and tell the owner in the logs.
+  if (!process.env.BLOB_READ_WRITE_TOKEN) {
+    console.error("Upload token failed: Blob store not connected (BLOB_READ_WRITE_TOKEN missing)");
+    return Response.json({ error: "Document uploads aren't available right now. Please try again later or contact support." }, { status: 503 });
+  }
+  let body: HandleUploadBody;
+  try {
+    body = (await request.json()) as HandleUploadBody;
+  } catch {
+    return Response.json({ error: "The upload couldn't start. Try again." }, { status: 400 });
+  }
   try {
     const json = await handleUpload({
       body,
