@@ -14,6 +14,7 @@ import type { DashboardChart, DashboardRow, PanelData, RowAction } from "@/lib/d
 import { cn } from "@/lib/utils";
 import { PanelForms } from "./panel-forms";
 import { Notice } from "./workspace-view";
+import { DetailsSheet } from "./work-details";
 import { VehiclePhoto } from "./vehicle-photo";
 
 const POSITIVE = new Set([
@@ -98,7 +99,8 @@ function BarChart({ chart }: { chart: DashboardChart }) {
   );
 }
 
-function Actions({ actions }: { actions: RowAction[] }) {
+/** A row's buttons. `onDone` runs after one succeeds (e.g. to close the details panel). */
+export function Actions({ actions, onDone }: { actions: RowAction[]; onDone?: () => void }) {
   const router = useRouter();
   const [asking, setAsking] = useState<RowAction | null>(null);
   const [note, setNote] = useState("");
@@ -114,6 +116,7 @@ function Actions({ actions }: { actions: RowAction[] }) {
       setAsking(null);
       setNote("");
       toast.success("Done");
+      onDone?.();
       router.refresh();
     });
   }
@@ -167,7 +170,7 @@ function Actions({ actions }: { actions: RowAction[] }) {
   );
 }
 
-function Row({ row, index }: { row: DashboardRow; index: number }) {
+function Row({ row, index, onOpen }: { row: DashboardRow; index: number; onOpen: () => void }) {
   const body = (
     <>
       {row.image && (
@@ -189,7 +192,7 @@ function Row({ row, index }: { row: DashboardRow; index: number }) {
       <div className="flex shrink-0 items-center gap-3">
         {row.value && <span className="text-sm font-semibold tabular-nums">{row.value}</span>}
         {row.status && <StatusPill label={row.status} />}
-        {row.href && <ChevronRight aria-hidden className="size-4 text-muted-foreground" />}
+        {(row.href || row.details) && <ChevronRight aria-hidden className="size-4 text-muted-foreground" />}
       </div>
     </>
   );
@@ -201,13 +204,28 @@ function Row({ row, index }: { row: DashboardRow; index: number }) {
     >
       {row.href
         ? <Link href={row.href} className="-mx-2 flex items-center justify-between gap-4 rounded-lg px-2 py-1 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50">{body}</Link>
-        : <div className="flex items-center justify-between gap-4">{body}</div>}
+        : row.details
+          ? (
+            // A div, not a button: the row can hold links (documents, photos), which a button can't contain.
+            <div
+              role="button" tabIndex={0} aria-haspopup="dialog" aria-label={`${row.title}: view details`}
+              onClick={(e) => { if (!(e.target as HTMLElement).closest("a")) onOpen(); }}
+              onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onOpen(); } }}
+              className="-mx-2 flex cursor-pointer items-center justify-between gap-4 rounded-lg px-2 py-1 outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50"
+            >
+              {body}
+            </div>
+          )
+          : <div className="flex items-center justify-between gap-4">{body}</div>}
       {row.actions && row.actions.length > 0 && <div className="mt-2.5"><Actions actions={row.actions} /></div>}
     </motion.li>
   );
 }
 
 export function PanelView({ panel }: { panel: PanelData }) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  // Section and row ids can repeat across sections (a fleet can be both waiting and listed), so key by both.
+  const open = openId === null ? undefined : panel.sections.flatMap((s) => s.rows.map((r) => ({ key: `${s.title}/${r.id}`, r }))).find((x) => x.key === openId)?.r;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
       <div className="mx-auto max-w-6xl space-y-5">
@@ -242,7 +260,7 @@ export function PanelView({ panel }: { panel: PanelData }) {
               <h2 className="text-[15px] font-semibold tracking-tight">{section.title}</h2>
               {section.rows.length > 0 ? (
                 <ul className="mt-2 divide-y">
-                  {section.rows.map((row, i) => <Row key={row.id} row={row} index={i} />)}
+                  {section.rows.map((row, i) => <Row key={row.id} row={row} index={i} onOpen={() => setOpenId(`${section.title}/${row.id}`)} />)}
                 </ul>
               ) : (
                 <p className="py-6 text-sm text-muted-foreground">{section.empty ?? "Nothing here yet."}</p>
@@ -251,6 +269,7 @@ export function PanelView({ panel }: { panel: PanelData }) {
           ))}
         </div>
       </div>
+      <DetailsSheet details={open?.details} actions={open?.actions} onClose={() => setOpenId(null)} />
     </div>
   );
 }

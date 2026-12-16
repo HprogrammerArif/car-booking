@@ -34,7 +34,12 @@ export type DashboardRow = {
   links?: { label: string; href: string }[];
   /** A small photo shown before the title, e.g. a car's cover photo. */
   image?: string;
+  /** Everything about the row, shown in a side panel when the row is clicked. */
+  details?: RowDetails;
 };
+
+/** A row's details panel: the groups of facts, plus photos (the first one large) and files to open. */
+export type RowDetails = WorkDetails & { photos?: string[]; links?: { label: string; href: string }[] };
 export type DashboardSection = { title: string; rows: DashboardRow[]; empty?: string };
 export type DashboardStat = { k: string; v: string };
 export type DashboardChart = { title: string; caption: string; prefix?: string; bars: { label: string; value: number }[] };

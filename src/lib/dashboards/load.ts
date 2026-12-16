@@ -13,7 +13,7 @@ import type { VehicleCategory, VehicleCategoryId } from "@/types";
 import { PAPERS_WARN_DAYS, papersDue } from "./papers";
 import { TRUST_FACTS } from "@/lib/mock/content";
 import { absoluteMediaUrl, getFleet, toVehicleCategory } from "@/lib/catalog";
-import type { DashboardConfig, DashboardRow, PanelData, PapersVehicle, PayoutRole, RowAction, StripeConnectState, WorkDetails, WorkItem, PaymentSettings } from "./types";
+import type { DashboardConfig, DashboardRow, PanelData, PapersVehicle, PayoutRole, RowAction, RowDetails, StripeConnectState, WorkDetails, WorkItem, PaymentSettings } from "./types";
 
 // ── Shared helpers ──
 
@@ -580,6 +580,129 @@ function bookingDetails(b: Booking, tz: string): WorkDetails {
   };
 }
 
+/** "1 Main St, Arlington, VA 22201", or null when nothing is filled in. */
+const address = (a: { addressLine: string | null; city: string | null; state: string | null; postalCode: string | null }) =>
+  [a.addressLine, a.city, [a.state, a.postalCode].filter(Boolean).join(" ")].filter(Boolean).join(", ") || null;
+
+const carName = (v: { year: number; make: string; model: string }) => `${v.year} ${v.make} ${v.model}`;
+
+/** A driver in full, for the admin's details panel. */
+function driverDetails(d: AdminDriver, tz: string): RowDetails {
+  const fleets = d.providers ?? [];
+  const cars = d.assignments ?? [];
+  return {
+    title: d.user.name,
+    subtitle: d.user.email,
+    status: VERIFICATION[d.verificationStatus],
+    groups: [
+      {
+        heading: "Account",
+        rows: rows([
+          ["Email", d.user.email],
+          ["Phone", d.user.phone],
+          ["Account", d.user.status === "SUSPENDED" ? "Suspended (signed out everywhere)" : "Active"],
+          ["Joined", d.user.createdAt && when(d.user.createdAt, tz)],
+        ]),
+      },
+      {
+        heading: "Driver's license",
+        rows: rows([
+          ["Number", d.licenseNumber],
+          ["State", d.licenseState],
+          ["Expires", d.licenseExpiresAt && day(d.licenseExpiresAt)],
+        ]),
+        empty: "No license details yet.",
+      },
+      {
+        heading: "Personal",
+        rows: rows([
+          ["Date of birth", d.dateOfBirth && day(d.dateOfBirth)],
+          ["Address", address(d)],
+          ["Emergency contact", [d.emergencyContactName, d.emergencyContactPhone].filter(Boolean).join(" · ")],
+        ]),
+        empty: "No personal details yet.",
+      },
+      { heading: "Verification", rows: rows([["Status", VERIFICATION[d.verificationStatus]], ["Note", d.verificationNote]]) },
+      { heading: "Fleets", rows: fleets.map((f, i) => [fleets.length > 1 ? `Fleet ${i + 1}` : "Fleet", f.provider.displayName]), empty: "Not with a fleet." },
+      { heading: "Cars they drive", rows: cars.map((a) => [a.vehicle.licensePlate, carName(a.vehicle)]), empty: "No car assigned." },
+    ],
+    links: docLinks(d.documents),
+  };
+}
+
+/** A fleet in full, for the admin's details panel. `cars` are its vehicles from the admin's vehicle list. */
+function fleetDetails(p: AdminProvider, cars: Vehicle[]): RowDetails {
+  const drivers = p.drivers ?? [];
+  return {
+    title: p.displayName,
+    subtitle: p.isPlatform ? "Platform fleet: keeps the full fare" : `${plural(p._count.vehicles, "vehicle")} · ${plural(p._count.drivers, "driver")}`,
+    status: VERIFICATION[p.verificationStatus],
+    groups: [
+      {
+        heading: "Company",
+        rows: rows([
+          ["Legal name", p.legalName],
+          ["EIN", p.ein],
+          ["Address", address(p)],
+          ["Phone", p.phone],
+        ]),
+      },
+      { heading: "Verification", rows: rows([["Status", VERIFICATION[p.verificationStatus]], ["Note", p.verificationNote]]) },
+      {
+        heading: `Vehicles (${p._count.vehicles})`,
+        rows: cars.map((v) => [v.licensePlate, `${carName(v)} · ${VEHICLE_STATUS[v.status]}`]),
+        empty: p._count.vehicles ? "Not in the latest 100 vehicles." : "No vehicles yet.",
+      },
+      {
+        heading: `Drivers (${drivers.length})`,
+        rows: drivers.map(({ driver }) => [driver.user.name, `${driver.user.email} · ${VERIFICATION[driver.verificationStatus]}`]),
+        empty: "No drivers yet.",
+      },
+    ],
+    links: docLinks(p.documents),
+  };
+}
+
+/** A vehicle in full, for the admin's details panel, with all its photos (or its class photo when it has none). */
+function vehicleDetails(v: Vehicle, classPhoto?: string): RowDetails {
+  const own = (v.photos ?? []).map((p) => absoluteMediaUrl(p.url)).filter((u): u is string => !!u);
+  return {
+    title: carName(v),
+    subtitle: `${v.licensePlate} · ${v.provider?.displayName ?? "Unknown fleet"}`,
+    status: VEHICLE_STATUS[v.status],
+    photos: own.length ? own : classPhoto ? [classPhoto] : [],
+    groups: [
+      {
+        heading: "Car",
+        rows: rows([
+          ["Class", v.category?.name ?? v.categoryId],
+          ["Color", v.color],
+          ["Seats", String(v.passengerCapacity)],
+          ["Luggage", String(v.luggageCapacity)],
+          ["Fleet", v.provider?.displayName],
+        ]),
+      },
+      {
+        heading: "Registration",
+        rows: rows([
+          ["Plate", `${v.licensePlate} (${v.registrationState})`],
+          ["VIN", v.vin],
+          ["Expires", day(v.registrationExpiresAt)],
+        ]),
+      },
+      {
+        heading: "Insurance",
+        rows: rows([
+          ["Company", v.insuranceProvider],
+          ["Policy", v.insurancePolicyNumber],
+          ["Expires", day(v.insuranceExpiresAt)],
+        ]),
+      },
+      { heading: "Status", rows: rows([["Status", VEHICLE_STATUS[v.status]], ["Note", v.statusNote], ["Photos", own.length ? `${own.length} of 6` : "None yet (showing the class photo)"]]) },
+    ],
+  };
+}
+
 async function admin(tz: string): Promise<DashboardConfig> {
   const [bookings, pendingDrivers, pendingProviders, pendingVehicles, drivers, providers, vehicles, audit, categories] = await Promise.all([
     api<Page<Booking>>("/admin/bookings", { query: { limit: 100 } }),
@@ -606,6 +729,8 @@ async function admin(tz: string): Promise<DashboardConfig> {
     suspended
       ? [{ label: "Reinstate", op: { kind: "verify", entity, id, decision: "APPROVED" } }]
       : [{ label: "Suspend", tone: "danger", ask: "Reason for suspending", op: { kind: "verify", entity, id, decision: "SUSPENDED" } }];
+
+  const fleetCars = (providerId: string) => vehicles.items.filter((v) => v.providerId === providerId);
 
   const photos = classPhotos(categories.map(toVehicleCategory));
   const items: WorkItem[] = bookings.items.map((b) => ({
@@ -667,9 +792,9 @@ async function admin(tz: string): Promise<DashboardConfig> {
         title: "Verification", text: "Applications waiting for a decision. Approving checks the required details and expiry dates; every decision is audited.",
         stats: [{ k: String(pendingDrivers.items.length), v: "drivers" }, { k: String(pendingProviders.items.length), v: "fleets" }, { k: String(pendingVehicles.items.length), v: "vehicles" }],
         sections: [
-          { title: "Drivers", rows: pendingDrivers.items.map((d) => ({ id: d.id, title: d.user.name, meta: `${d.user.email} · ${d.licenseNumber ? `license ${d.licenseNumber} (${d.licenseState}) expires ${d.licenseExpiresAt ? day(d.licenseExpiresAt) : "—"}` : "no license details yet"}${missingDocsNote(d.documents, ROLE_DOCS.driver)}`, links: docLinks(d.documents), status: "Review", actions: decide("drivers", d.id) })), empty: "No drivers waiting." },
-          { title: "Fleets", rows: pendingProviders.items.map((p) => ({ id: p.id, title: p.displayName, meta: `${p.legalName ?? "No legal name"} · EIN ${p.ein ?? "missing"} · ${p.city ?? "no address"}${missingDocsNote(p.documents, ROLE_DOCS.provider)}`, links: docLinks(p.documents), status: "Review", actions: decide("providers", p.id) })), empty: "No fleets waiting." },
-          { title: "Vehicles", rows: pendingVehicles.items.map((v) => ({ id: v.id, image: coverOf(v), title: `${v.year} ${v.make} ${v.model}`, meta: `${v.provider?.displayName ?? ""} · ${v.licensePlate} · VIN ${v.vin} · insurance to ${day(v.insuranceExpiresAt)} · registration to ${day(v.registrationExpiresAt)}`, status: "Review", actions: decide("vehicles", v.id) })), empty: "No vehicles waiting." },
+          { title: "Drivers", rows: pendingDrivers.items.map((d) => ({ id: d.id, title: d.user.name, meta: `${d.user.email} · ${d.licenseNumber ? `license ${d.licenseNumber} (${d.licenseState}) expires ${d.licenseExpiresAt ? day(d.licenseExpiresAt) : "—"}` : "no license details yet"}${missingDocsNote(d.documents, ROLE_DOCS.driver)}`, links: docLinks(d.documents), status: "Review", actions: decide("drivers", d.id), details: driverDetails(d, tz) })), empty: "No drivers waiting." },
+          { title: "Fleets", rows: pendingProviders.items.map((p) => ({ id: p.id, title: p.displayName, meta: `${p.legalName ?? "No legal name"} · EIN ${p.ein ?? "missing"} · ${p.city ?? "no address"}${missingDocsNote(p.documents, ROLE_DOCS.provider)}`, links: docLinks(p.documents), status: "Review", actions: decide("providers", p.id), details: fleetDetails(p, fleetCars(p.id)) })), empty: "No fleets waiting." },
+          { title: "Vehicles", rows: pendingVehicles.items.map((v) => ({ id: v.id, image: coverOf(v), title: `${v.year} ${v.make} ${v.model}`, meta: `${v.provider?.displayName ?? ""} · ${v.licensePlate} · VIN ${v.vin} · insurance to ${day(v.insuranceExpiresAt)} · registration to ${day(v.registrationExpiresAt)}`, status: "Review", actions: decide("vehicles", v.id), details: vehicleDetails(v, photos.get(v.categoryId)?.src) })), empty: "No vehicles waiting." },
         ],
       },
       people: {
@@ -680,6 +805,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
             title: "Drivers",
             rows: drivers.items.map((d) => ({
               id: d.id, title: d.user.name, meta: `${d.user.email}${d.user.status === "SUSPENDED" ? " · account suspended" : ""}`, status: VERIFICATION[d.verificationStatus],
+              details: driverDetails(d, tz),
               actions: [
                 ...(d.verificationStatus === "PENDING" ? [] : suspendOrRestore("drivers", d.id, d.verificationStatus === "SUSPENDED")),
                 d.user.status === "SUSPENDED"
@@ -691,7 +817,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
           },
           {
             title: "Fleets",
-            rows: providers.items.map((p) => ({ id: p.id, title: p.displayName, meta: `${p.isPlatform ? "Platform fleet · " : ""}${p._count.vehicles} vehicles · ${p._count.drivers} drivers`, status: VERIFICATION[p.verificationStatus], actions: p.verificationStatus === "PENDING" ? undefined : suspendOrRestore("providers", p.id, p.verificationStatus === "SUSPENDED") })),
+            rows: providers.items.map((p) => ({ id: p.id, title: p.displayName, meta: `${p.isPlatform ? "Platform fleet · " : ""}${p._count.vehicles} vehicles · ${p._count.drivers} drivers`, status: VERIFICATION[p.verificationStatus], details: fleetDetails(p, fleetCars(p.id)), actions: p.verificationStatus === "PENDING" ? undefined : suspendOrRestore("providers", p.id, p.verificationStatus === "SUSPENDED") })),
             empty: "No fleets yet.",
           },
         ],
@@ -704,6 +830,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
           rows: vehicles.items.map((v) => ({
             id: v.id, title: `${v.year} ${v.make} ${v.model} · ${v.licensePlate}`, meta: `${v.provider?.displayName ?? ""} · ${v.category?.name ?? v.categoryId} · insurance to ${day(v.insuranceExpiresAt)}`, status: VEHICLE_STATUS[v.status],
             image: coverOf(v),
+            details: vehicleDetails(v, photos.get(v.categoryId)?.src),
             links: (v.photos ?? []).map((p, i) => ({ label: `Photo ${i + 1}`, href: absoluteMediaUrl(p.url)! })),
             actions: [
               ...(v.status === "PENDING_VERIFICATION" || v.status === "DRAFT" ? [] : suspendOrRestore("vehicles", v.id, v.status === "SUSPENDED")),

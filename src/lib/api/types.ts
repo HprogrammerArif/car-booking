@@ -274,8 +274,21 @@ export type Compensation = {
   effectiveAt: string;
 };
 
-export type AdminDriver = DriverProfile & { user: { id: string; name: string; email: string; status: string }; documents?: OnboardingDocument[] };
-export type AdminProvider = Provider & { _count: { vehicles: number; drivers: number }; documents?: OnboardingDocument[] };
+/** A driver in the admin's lists. `providers` and `assignments` are the active links (fleets joined, cars assigned). */
+export type AdminDriver = Omit<DriverProfile, "providers" | "eligibleVehicles" | "canAcceptJobs"> & {
+  user: { id: string; name: string; email: string; phone?: string | null; status: string; createdAt?: string };
+  documents?: OnboardingDocument[];
+  createdAt?: string;
+  providers?: { provider: { id: string; displayName: string } }[];
+  assignments?: { vehicle: { id: string; year: number; make: string; model: string; licensePlate: string } }[];
+};
+/** A fleet in the admin's lists, with its active drivers. */
+export type AdminProvider = Provider & {
+  _count: { vehicles: number; drivers: number };
+  documents?: OnboardingDocument[];
+  createdAt?: string;
+  drivers?: { driver: { id: string; verificationStatus: VerificationStatus; user: { name: string; email: string } } }[];
+};
 
 export type AdminUser = { id: string; email: string; name: string; role: ApiRole; status: "ACTIVE" | "SUSPENDED"; createdAt: string };
 
