@@ -96,6 +96,18 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
   return (await res.json()) as T;
 }
 
+/**
+ * Fetches a file from the API with the signed-in user's token, for streaming
+ * on to the browser. Null when it's missing or not theirs to see.
+ */
+export async function apiFile(path: string): Promise<Response | null> {
+  const token = (await cookies()).get(ACCESS_COOKIE)?.value;
+  const res = await request(path, {}, token);
+  if (res.ok) return res;
+  if (res.status === 401 || res.status === 403 || res.status === 404) return null;
+  throw await toError(res);
+}
+
 /** Turns any thrown value into a message for a form. */
 export function errorMessage(error: unknown) {
   return error instanceof ApiError ? error.message : "Something went wrong. Please try again.";

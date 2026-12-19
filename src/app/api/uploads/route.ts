@@ -1,49 +1,41 @@
-import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
+import { api, ApiError, errorMessage } from "@/lib/api/server";
 import { getSessionUser } from "@/lib/auth/session";
 import { contentTypesFor, MAX_UPLOAD_BYTES, ROLE_DOCUMENTS, type DocumentType } from "@/lib/onboarding/files";
 
 /**
- * Hands the browser a short-lived token to upload one registration document
- * straight to the private Blob store (so large files skip this server). Only a
- * signed-in driver or company owner, only into their own folder, only their
- * role's document types, and only images or PDFs up to 10 MB.
+ * Takes one registration document from the browser (the file is the request
+ * body, its document type in `?type=`) and hands it to the API, which checks
+ * its bytes and stores it privately (R2 in production). Only a signed-in driver
+ * or company owner, only their role's document types, only images or PDFs up
+ * to 10 MB. Answers `{ storageKey }`, which the form then records.
  */
 export async function POST(request: Request): Promise<Response> {
-  // Uploads need the Blob store's read-write token (an OIDC-only Blob connection doesn't set one).
-  // Without it every upload would fail, so say so plainly, and tell the owner in the logs.
-  if (!process.env.BLOB_READ_WRITE_TOKEN) {
-    console.error("Upload token failed: Blob store not connected (BLOB_READ_WRITE_TOKEN missing)");
-    return Response.json({ error: "Document uploads aren't available right now. Please try again later or contact support." }, { status: 503 });
-  }
-  let body: HandleUploadBody;
+  const user = await getSessionUser();
+  const role = user?.role === "driver" && user.driverId ? "driver" : user?.role === "provider" && user.providerId ? "provider" : null;
+  if (!role) return fail("Sign in as a driver or company to upload documents.", 401);
+
+  const type = new URL(request.url).searchParams.get("type")?.toUpperCase() as DocumentType | undefined;
+  const allowed: readonly DocumentType[] = ROLE_DOCUMENTS[role];
+  if (!type || !allowed.includes(type)) return fail("That file can't be uploaded here.", 400);
+
+  const contentType = request.headers.get("content-type") ?? "";
+  if (!contentTypesFor(type).includes(contentType)) return fail("Use a PDF, or a JPG, PNG, WebP or HEIC photo.", 400);
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_UPLOAD_BYTES) return fail("That file is over 10 MB. Try a smaller one.", 413);
+
+  const bytes = await request.arrayBuffer().catch(() => null);
+  if (!bytes?.byteLength) return fail("The upload didn't arrive. Try again.", 400);
+  if (bytes.byteLength > MAX_UPLOAD_BYTES) return fail("That file is over 10 MB. Try a smaller one.", 413);
+
+  const form = new FormData();
+  form.set("type", type);
+  form.set("file", new Blob([bytes], { type: contentType }), "document");
   try {
-    body = (await request.json()) as HandleUploadBody;
-  } catch {
-    return Response.json({ error: "The upload couldn't start. Try again." }, { status: 400 });
-  }
-  try {
-    const json = await handleUpload({
-      body,
-      request,
-      onBeforeGenerateToken: async (pathname) => {
-        const user = await getSessionUser();
-        const folder =
-          user?.role === "driver" && user.driverId ? `drivers/${user.driverId}`
-          : user?.role === "provider" && user.providerId ? `providers/${user.providerId}`
-          : null;
-        if (!user || !folder) throw new UploadError("Sign in as a driver or company to upload documents.");
-        const type = pathname.match(/^(drivers|providers)\/[\w-]+\/([a-z_]+)\.[a-z0-9]{2,5}$/)?.[2]?.toUpperCase() as DocumentType | undefined;
-        const allowed: readonly DocumentType[] = ROLE_DOCUMENTS[user.role as "driver" | "provider"];
-        if (!pathname.startsWith(`${folder}/`) || !type || !allowed.includes(type)) throw new UploadError("That file can't be uploaded here.");
-        return { allowedContentTypes: contentTypesFor(type), maximumSizeInBytes: MAX_UPLOAD_BYTES, addRandomSuffix: true };
-      },
-    });
-    return Response.json(json);
+    const { storageKey } = await api<{ storageKey: string }>(`/${role === "driver" ? "drivers" : "providers"}/me/documents/upload`, { method: "POST", body: form });
+    return Response.json({ storageKey });
   } catch (error) {
-    const message = error instanceof UploadError ? error.message : "The upload couldn't start. Try again.";
-    if (!(error instanceof UploadError)) console.error("Upload token failed:", error);
-    return Response.json({ error: message }, { status: 400 });
+    if (!(error instanceof ApiError) || error.status >= 500) console.error("Document upload failed:", error);
+    return fail(errorMessage(error), error instanceof ApiError && error.status < 500 ? error.status : 502);
   }
 }
 
-class UploadError extends Error {}
+const fail = (error: string, status: number) => Response.json({ error }, { status });

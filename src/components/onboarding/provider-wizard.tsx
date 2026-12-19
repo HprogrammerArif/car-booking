@@ -61,7 +61,6 @@ const docField = (type: DocumentType, apiField: string) => (apiField === "expire
 export function ProviderWizard({ provider, documents }: { provider: Provider; documents: OnboardingDocument[] }) {
   const docs = useDocumentRecorder("provider", documents);
   const insuranceDoc = docs.byType("INSURANCE");
-  const folder = `providers/${provider.id}` as const;
   const form = useForm<Values>({
     resolver: zodResolver(schema),
     mode: "onTouched",
@@ -78,7 +77,7 @@ export function ProviderWizard({ provider, documents }: { provider: Provider; do
   const upload = (name: "businessRegistration" | "einLetter" | "insurance" | "ownerId" | "selfie", type: DocumentType, label: string, hint?: string) => (
     <FormField id={name} label={label} error={e[name] as never} hint={hint}>
       <Controller name={name} control={form.control} render={({ field }) => (
-        <DocumentUpload id={name} folder={folder} type={type} value={field.value} onChange={(file) => { field.onChange(file); field.onBlur(); }} invalid={!!e[name]} selfieHint="We compare it with your ID." />
+        <DocumentUpload id={name} type={type} value={field.value} onChange={(file) => { field.onChange(file); field.onBlur(); }} invalid={!!e[name]} selfieHint="We compare it with your ID." />
       )} />
     </FormField>
   );

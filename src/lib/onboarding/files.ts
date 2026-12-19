@@ -1,7 +1,8 @@
 /** Rules for the registration documents drivers and companies upload, shared by the upload route and the forms. */
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
 export const DOCUMENT_CONTENT_TYPES = [...IMAGE_TYPES, "application/pdf"];
-export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+/** 10 MB, decimal: what people are told, and what the API and the reverse proxy allow. */
+export const MAX_UPLOAD_BYTES = 10_000_000;
 
 export type DocumentType =
   | "SELFIE" | "INSURANCE" | "LICENSE_FRONT" | "LICENSE_BACK" | "VEHICLE_REGISTRATION"
@@ -35,12 +36,3 @@ export const ROLE_DOCUMENTS = {
 } as const satisfies Record<string, readonly DocumentType[]>;
 
 export const contentTypesFor = (type: DocumentType) => (DOCUMENTS[type].imageOnly ? IMAGE_TYPES : DOCUMENT_CONTENT_TYPES);
-
-/** Whose folder a file goes in: `drivers/{driverId}` or `providers/{providerId}`. */
-export type DocumentFolder = `drivers/${string}` | `providers/${string}`;
-
-/** The Blob pathname a file is uploaded to (Blob adds a random suffix before the extension). */
-export function documentPathname(folder: DocumentFolder, type: DocumentType, fileName: string) {
-  const ext = fileName.match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toLowerCase() ?? "bin";
-  return `${folder}/${type.toLowerCase()}.${ext}`;
-}
