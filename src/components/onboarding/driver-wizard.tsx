@@ -88,7 +88,6 @@ export function DriverWizard({ data }: { data: DriverOnboardingData }) {
   const docs = useDocumentRecorder("driver", data.documents);
   const insuranceDoc = docs.byType("INSURANCE");
   const registrationDoc = docs.byType("VEHICLE_REGISTRATION");
-  const folder = `drivers/${data.driverId}` as const;
   const form = useForm<Values>({
     resolver: zodResolver(schema),
     mode: "onTouched",
@@ -109,7 +108,7 @@ export function DriverWizard({ data }: { data: DriverOnboardingData }) {
   const upload = (name: "licenseFront" | "licenseBack" | "insurance" | "vehicleRegistration" | "selfie", type: DocumentType, label: string) => (
     <FormField id={name} label={label} error={e[name] as never}>
       <Controller name={name} control={form.control} render={({ field }) => (
-        <DocumentUpload id={name} folder={folder} type={type} value={field.value} onChange={(file) => { field.onChange(file); field.onBlur(); }} invalid={!!e[name]} selfieHint="We compare it with your license photo." />
+        <DocumentUpload id={name} type={type} value={field.value} onChange={(file) => { field.onChange(file); field.onBlur(); }} invalid={!!e[name]} selfieHint="We compare it with your license photo." />
       )} />
     </FormField>
   );

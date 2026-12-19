@@ -1,12 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { put } from "@vercel/blob/client";
 import { Camera, FileText, ImageUp, Loader2, RefreshCw, UploadCloud } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
-  contentTypesFor, DOCUMENTS, documentPathname, MAX_UPLOAD_BYTES, type DocumentFolder, type DocumentType,
+  contentTypesFor, DOCUMENTS, MAX_UPLOAD_BYTES, type DocumentType,
 } from "@/lib/onboarding/files";
 import { cleanDocumentPhoto } from "@/lib/photo-shrink";
 import { cn } from "@/lib/utils";
@@ -15,35 +14,32 @@ import { cn } from "@/lib/utils";
 export type UploadedFile = { storageKey: string; fileName: string; isImage: boolean; previewUrl: string };
 
 /**
- * Asks our server for a short-lived permission to upload one file to the private Blob store.
- * Done by hand rather than with Blob's `upload()`, which drops the server's reply and shows
- * "Failed to retrieve the client token"; this way the driver or company sees the real reason.
+ * Sends one file to our server, which checks it and stores it privately, and
+ * returns its storage key. XMLHttpRequest rather than fetch, for the progress bar.
  */
-async function uploadToken(pathname: string): Promise<string> {
-  let res: Response;
-  try {
-    res = await fetch("/api/uploads", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ type: "blob.generate-client-token", payload: { pathname, clientPayload: null, multipart: false } }),
-    });
-  } catch {
-    throw new Error("The upload couldn't start. Check your connection and try again.");
-  }
-  const body = (await res.json().catch(() => ({}))) as { clientToken?: string; error?: string };
-  if (!res.ok || !body.clientToken) throw new Error(body.error || "The upload couldn't start. Try again.");
-  return body.clientToken;
+function uploadFile(type: DocumentType, file: File, onProgress: (percentage: number) => void): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `/api/uploads?type=${type}`);
+    xhr.setRequestHeader("content-type", file.type);
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100)); };
+    xhr.onload = () => {
+      let body: { storageKey?: string; error?: string } = {};
+      try { body = JSON.parse(xhr.responseText) as typeof body; } catch { /* not JSON, e.g. a proxy's error page */ }
+      if (xhr.status >= 200 && xhr.status < 300 && body.storageKey) return resolve(body.storageKey);
+      reject(new Error(body.error || (xhr.status === 413 ? "That file is over 10 MB. Try a smaller one." : "The upload failed. Try again.")));
+    };
+    xhr.onerror = () => reject(new Error("The upload failed. Check your connection and try again."));
+    xhr.send(file);
+  });
 }
 
 /**
- * Uploads a registration document straight to the private Blob store and
- * reports its storage key. The selfie can be taken with the camera or picked
+ * Uploads a registration document to private storage and reports its storage key. The selfie can be taken with the camera or picked
  * from the device; other documents can be an image or a PDF.
  */
-export function DocumentUpload({ id, folder, type, value, onChange, invalid, selfieHint }: {
+export function DocumentUpload({ id, type, value, onChange, invalid, selfieHint }: {
   id: string;
-  /** The driver's or company's own folder, e.g. `drivers/{driverId}`. */
-  folder: DocumentFolder;
   type: DocumentType;
   /** Selfie only: what it's compared with. */
   selfieHint?: string;
@@ -69,17 +65,10 @@ export function DocumentUpload({ id, folder, type, value, onChange, invalid, sel
       // Strip location data and convert HEIC before anything leaves the device.
       const file = await cleanDocumentPhoto(picked);
       if (file.size > MAX_UPLOAD_BYTES) throw new Error("That file is over 10 MB. Try a smaller one.");
-      const pathname = documentPathname(folder, type, file.name);
-      const token = await uploadToken(pathname);
-      const blob = await put(pathname, file, {
-        access: "private",
-        token,
-        contentType: file.type,
-        onUploadProgress: ({ percentage }) => setProgress(percentage),
-      });
-      onChange({ storageKey: blob.pathname, fileName: file.name, isImage: file.type.startsWith("image/"), previewUrl: URL.createObjectURL(file) });
+      const storageKey = await uploadFile(type, file, setProgress);
+      onChange({ storageKey, fileName: file.name, isImage: file.type.startsWith("image/"), previewUrl: URL.createObjectURL(file) });
     } catch (e) {
-      setError(e instanceof Error && e.message ? cleanError(e.message) : "The upload failed. Check your connection and try again.");
+      setError(e instanceof Error && e.message ? e.message : "The upload failed. Check your connection and try again.");
     } finally {
       setProgress(null);
       if (input.current) input.current.value = "";
@@ -157,11 +146,6 @@ export function DocumentUpload({ id, folder, type, value, onChange, invalid, sel
       )}
     </div>
   );
-}
-
-/** Strips the Blob SDK's prefix from errors our upload route sends back. */
-function cleanError(message: string) {
-  return message.replace(/^Vercel Blob:\s*/i, "").replace(/^Failed to\s.*?:\s*/i, "") || "The upload failed. Try again.";
 }
 
 /** The front camera in a dialog: preview, take the photo, then use it or retake. */
