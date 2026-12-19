@@ -390,6 +390,7 @@ export const AUDIT_FILTERS: ListFilter[] = [{
   options: [
     { value: "", label: "Everything" }, { value: "driver.", label: "Drivers" }, { value: "provider.", label: "Fleets" }, { value: "vehicle.", label: "Vehicles" },
     { value: "user.", label: "Accounts" }, { value: "category.", label: "Vehicle classes" }, { value: "booking.", label: "Rides" },
+    { value: "document.", label: "Document views" },
   ],
 }];
 

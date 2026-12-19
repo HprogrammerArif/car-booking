@@ -1,6 +1,6 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
-import { ACCESS_COOKIE, ACCESS_MAX_AGE, apiUrl, clientIpFrom, proxyHeaders, REFRESH_COOKIE, REFRESH_MAX_AGE, type TokenPair } from "./tokens";
+import { ACCESS_COOKIE, ACCESS_MAX_AGE, apiServerUrl, clientIpFrom, proxyHeaders, REFRESH_COOKIE, REFRESH_MAX_AGE, type TokenPair } from "./tokens";
 
 /** An error the API answered with. `message` is safe to show to the user. */
 export class ApiError extends Error {
@@ -41,7 +41,7 @@ export async function clearSessionCookies() {
 }
 
 async function request(path: string, opts: Options, token: string | undefined) {
-  const url = new URL(path, apiUrl());
+  const url = new URL(path, apiServerUrl());
   const clientIp = clientIpFrom((await headers()).get("x-forwarded-for"));
   for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
   return fetch(url, {

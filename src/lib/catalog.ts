@@ -1,6 +1,6 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import { apiUrl } from "@/lib/api/tokens";
+import { apiServerUrl, apiUrl } from "@/lib/api/tokens";
 import type { Category } from "@/lib/api/types";
 import { VEHICLE_CATEGORIES } from "@/lib/mock/vehicle-categories";
 import type { VehicleCategory } from "@/types";
@@ -49,7 +49,7 @@ export async function getFleet(): Promise<VehicleCategory[]> {
   cacheTag(CATALOG_TAG);
   cacheLife("hours");
   try {
-    const res = await fetch(new URL("/vehicle-categories", apiUrl()), { headers: { accept: "application/json" } });
+    const res = await fetch(new URL("/vehicle-categories", apiServerUrl()), { headers: { accept: "application/json" } });
     if (!res.ok) return VEHICLE_CATEGORIES;
     const rows = (await res.json()) as Category[];
     return rows.length ? rows.map(toVehicleCategory) : VEHICLE_CATEGORIES;

@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import {
   contentTypesFor, DOCUMENTS, documentPathname, MAX_UPLOAD_BYTES, type DocumentFolder, type DocumentType,
 } from "@/lib/onboarding/files";
+import { cleanDocumentPhoto } from "@/lib/photo-shrink";
 import { cn } from "@/lib/utils";
 
 /** An uploaded file: where it is in storage, and how to show it. */
@@ -60,12 +61,14 @@ export function DocumentUpload({ id, folder, type, value, onChange, invalid, sel
   const [dragging, setDragging] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
 
-  async function send(file: File) {
+  async function send(picked: File) {
     setError(undefined);
-    if (!allowed.includes(file.type)) return setError(info.imageOnly ? "Use a JPG, PNG, WebP or HEIC photo." : "Use a PDF, or a JPG, PNG, WebP or HEIC photo.");
-    if (file.size > MAX_UPLOAD_BYTES) return setError("That file is over 10 MB. Try a smaller one.");
+    if (!allowed.includes(picked.type)) return setError(info.imageOnly ? "Use a JPG, PNG, WebP or HEIC photo." : "Use a PDF, or a JPG, PNG, WebP or HEIC photo.");
     setProgress(0);
     try {
+      // Strip location data and convert HEIC before anything leaves the device.
+      const file = await cleanDocumentPhoto(picked);
+      if (file.size > MAX_UPLOAD_BYTES) throw new Error("That file is over 10 MB. Try a smaller one.");
       const pathname = documentPathname(folder, type, file.name);
       const token = await uploadToken(pathname);
       const blob = await put(pathname, file, {

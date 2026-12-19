@@ -1,6 +1,6 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import { apiUrl } from "@/lib/api/tokens";
+import { apiServerUrl } from "@/lib/api/tokens";
 import { TRUST_FACTS } from "@/lib/mock/content";
 import { SITE_CONTENT_TAG } from "./site-content-tag";
 
@@ -14,7 +14,7 @@ export async function getTrustFacts(): Promise<readonly string[]> {
   cacheTag(SITE_CONTENT_TAG);
   cacheLife("hours");
   try {
-    const res = await fetch(new URL("/site/content", apiUrl()), { headers: { accept: "application/json" } });
+    const res = await fetch(new URL("/site/content", apiServerUrl()), { headers: { accept: "application/json" } });
     if (!res.ok) return TRUST_FACTS;
     const body = (await res.json()) as { trustFacts?: unknown };
     const facts = Array.isArray(body.trustFacts) ? body.trustFacts.filter((f): f is string => typeof f === "string" && f.trim() !== "") : [];

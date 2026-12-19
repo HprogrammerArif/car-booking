@@ -20,10 +20,20 @@ export function proxyHeaders(clientIp: string | undefined): Record<string, strin
   return secret && clientIp ? { "x-proxy-secret": secret, "x-client-ip": clientIp } : {};
 }
 
+/** The API's public address: for URLs that reach the browser (photos, live updates). */
 export function apiUrl() {
   const url = process.env.API_URL;
   if (!url) throw new Error("API_URL is not set. Add it to .env.local, e.g. API_URL=http://localhost:4000");
   return url;
+}
+
+/**
+ * Where this server calls the API. In production that's the private Docker
+ * network (`API_INTERNAL_URL`), skipping the trip out to the internet, TLS and
+ * the reverse proxy; elsewhere it's the public address.
+ */
+export function apiServerUrl() {
+  return process.env.API_INTERNAL_URL || apiUrl();
 }
 
 /**
@@ -42,7 +52,7 @@ export function refreshTokens(refreshToken: string, clientIp?: string): Promise<
 
   const result = (async () => {
     try {
-      const res = await fetch(new URL("/auth/refresh", apiUrl()), {
+      const res = await fetch(new URL("/auth/refresh", apiServerUrl()), {
         method: "POST",
         headers: { "content-type": "application/json", accept: "application/json", ...proxyHeaders(clientIp) },
         body: JSON.stringify({ refreshToken }),
