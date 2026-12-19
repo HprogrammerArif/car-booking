@@ -4,6 +4,7 @@ import { ThemeProvider } from "next-themes";
 import { TimeZoneCookie } from "@/components/common/time-zone-cookie";
 import { Toaster } from "@/components/ui/sonner";
 import { BRAND } from "@/lib/config";
+import { SITE_URL } from "@/lib/site-url";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -13,8 +14,19 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 export const viewport: Viewport = { viewportFit: "cover" };
 
 export const metadata: Metadata = {
+  // Makes relative URLs in metadata (the share image, canonical links) absolute.
+  metadataBase: new URL(SITE_URL),
   title: { default: `${BRAND.name} — Car booking marketplace`, template: `%s | ${BRAND.name}` },
   description: BRAND.tagline,
+  applicationName: BRAND.name,
+  openGraph: {
+    type: "website",
+    siteName: BRAND.name,
+    locale: "en_US",
+    url: "/",
+  },
+  twitter: { card: "summary_large_image" },
+  formatDetection: { telephone: false },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
