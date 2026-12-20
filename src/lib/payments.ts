@@ -5,6 +5,9 @@ const MIN_CHARGE_CENTS = 50;
 
 export const STRIPE_KEY = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? "";
 
+/** A Stripe test key: no real money moves, and the card form says so. Goes away with a live key. */
+export const stripeTestMode = STRIPE_KEY.startsWith("pk_test_");
+
 /** Online payment needs the API connected to Stripe and the browser key. */
 export const paymentsOn = (config: PaymentConfig | null) => !!config?.connected && !!STRIPE_KEY;
 

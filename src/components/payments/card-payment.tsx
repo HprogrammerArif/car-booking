@@ -4,10 +4,10 @@ import { useState } from "react";
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { useTheme } from "next-themes";
-import { Loader2, Lock } from "lucide-react";
+import { FlaskConical, Loader2, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { money } from "@/lib/format";
-import { STRIPE_KEY } from "@/lib/payments";
+import { STRIPE_KEY, stripeTestMode } from "@/lib/payments";
 import { cn } from "@/lib/utils";
 
 let stripePromise: Promise<Stripe | null> | null = null;
@@ -87,6 +87,15 @@ function PayForm({ amountCents, label, returnPath, onPaid, sticky, className }: 
 
   return (
     <form onSubmit={pay} className={cn("space-y-4", className)}>
+      {stripeTestMode && (
+        <p role="note" className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">
+          <FlaskConical aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <span>
+            <span className="font-medium">Test mode: no real charges.</span> Pay with card{" "}
+            <span className="whitespace-nowrap font-mono">4242 4242 4242 4242</span>, any future date and any CVC.
+          </span>
+        </p>
+      )}
       <div className="min-h-[180px]">
         {!ready && <div className="h-[180px] animate-pulse rounded-xl bg-muted" aria-hidden />}
         <PaymentElement onReady={() => setReady(true)} options={{ layout: "tabs" }} />
