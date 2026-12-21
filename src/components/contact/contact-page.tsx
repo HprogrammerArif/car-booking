@@ -74,7 +74,7 @@ export function ContactMain() {
             <ul className="space-y-3">
               <li className="flex gap-3 rounded-2xl border bg-card p-4">
                 <Hash className="mt-0.5 size-5 shrink-0 text-brand-ink" />
-                <span className="text-sm"><span className="font-medium">Add your ride reference.</span><span className="block text-muted-foreground">It starts with DRP- and is at the top of every ride page and receipt.</span></span>
+                <span className="text-sm"><span className="font-medium">Add your ride reference.</span><span className="block text-muted-foreground">It starts with RZV- and is at the top of every ride page and receipt.</span></span>
               </li>
               <li className="flex gap-3 rounded-2xl border bg-card p-4">
                 <UserRound className="mt-0.5 size-5 shrink-0 text-brand-ink" />

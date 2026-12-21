@@ -14,6 +14,7 @@ import { revenueChart, revenueStat, type Revenue } from "./revenue";
 import type {
   DashboardConfig, DashboardRow, DashboardSection, ListFilter, PanelData, PapersVehicle, PaymentSettings, PayoutRole, RowAction, StripeConnectState, WorkItem,
 } from "./types";
+import { pickupWhen } from "@/lib/pickup-time";
 import {
   adminBookingItem, adminRows, art, AUDIT_FILTERS, auditRow, bookingDetails, carName, carPhoto, CLASS_PAINT, classPhotos, coverOf, customerRideRow, DONE, driverPastRow,
   fareOf, fleetBookingRow, LIVE, PAST_STATE_FILTER, STATE_FILTER, monthly, paint, PAYOUT_FILTERS, payoutDetails, payoutRow, plural, route,
@@ -66,9 +67,9 @@ async function customer(tz: string): Promise<DashboardConfig> {
         title: "My rides", text: "Your upcoming and past trips. Open a ride to track it, cancel it or see its receipt.",
         stats: [{ k: String(upcoming.length), v: "upcoming rides" }, { k: `${completed.length}${many}`, v: "completed rides" }, { k: money(spent), v: "spent on completed rides" }],
         sections: [
-          { title: "Upcoming", rows: upcoming.map((b) => customerRideRow(b, tz)), empty: "No upcoming rides. Book one from the Vehicles tab." },
+          { title: "Upcoming", rows: upcoming.map((b) => customerRideRow(b)), empty: "No upcoming rides. Book one from the Vehicles tab." },
           {
-            title: "All rides", rows: recent.items.map((b) => customerRideRow(b, tz)), empty: "Your rides will show here.",
+            title: "All rides", rows: recent.items.map((b) => customerRideRow(b)), empty: "Your rides will show here.",
             list: {
               source: "customer.rides", nextCursor: recent.nextCursor, search: "Search by reference or place", months: true,
               filters: [STATE_FILTER],
@@ -81,7 +82,7 @@ async function customer(tz: string): Promise<DashboardConfig> {
         stats: [{ k: `${completed.length}${many}`, v: "completed rides" }, { k: completed.length ? money(Math.round(spent / completed.length)) : "$0", v: "average fare" }, { k: money(spent), v: "total fares" }],
         chart: completed.length ? { title: "Monthly ride fares", caption: "Last 6 months", prefix: "$", bars: monthly(completed.map((b) => ({ at: b.completedAt ?? b.scheduledAt, value: fareOf(b) / 100 })), tz) } : undefined,
         sections: [{
-          title: "Completed rides", rows: completed.slice(0, 20).map((b) => customerRideRow(b, tz)), empty: "No completed rides yet.",
+          title: "Completed rides", rows: completed.slice(0, 20).map((b) => customerRideRow(b)), empty: "No completed rides yet.",
           list: { source: "customer.receipts", nextCursor: completed.length > 20 ? completed[19].id : donePage.nextCursor, search: "Search by reference or place", months: true },
         }],
       },
@@ -142,7 +143,7 @@ async function driver(tz: string): Promise<DashboardConfig> {
   const items: WorkItem[] = board.jobs.map((j) => ({
     id: j.id,
     title: route(j),
-    subtitle: j.timing === "IMMEDIATE" ? "Now" : when(j.scheduledAt, tz),
+    subtitle: j.timing === "IMMEDIATE" ? "Now" : pickupWhen(j.scheduledAt, j.pickupLat, j.pickupLng),
     vehicle: art(j.categoryId),
     photo: photos.get(j.categoryId),
     tint: CLASS_PAINT[art(j.categoryId)],
@@ -171,7 +172,7 @@ async function driver(tz: string): Promise<DashboardConfig> {
       id: b.id,
       image: coverOf(b.vehicle),
       title: route(b),
-      meta: `${when(b.scheduledAt, tz)} · ${b.vehicle ? `${b.vehicle.make} ${b.vehicle.model} ${b.vehicle.licensePlate}` : b.category.name} · ${plural(b.passengers, "rider")}${b.notes ? ` · Note: ${b.notes}` : ""}`,
+      meta: `${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} · ${b.vehicle ? `${b.vehicle.make} ${b.vehicle.model} ${b.vehicle.licensePlate}` : b.category.name} · ${plural(b.passengers, "rider")}${b.notes ? ` · Note: ${b.notes}` : ""}`,
       value: money(fareOf(b)),
       status: BOOKING_STATUS[b.status],
       actions,

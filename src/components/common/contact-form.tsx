@@ -103,7 +103,7 @@ export function ContactForm({ className, idPrefix = "" }: { className?: string; 
       {WITH_REFERENCE.has(topic) && (
         <div className="space-y-1.5">
           <Label htmlFor={`${idPrefix}reference`}>Ride reference <span className="font-normal text-muted-foreground">(optional)</span></Label>
-          <Input id={`${idPrefix}reference`} placeholder="DRP-XXXXXX" autoCapitalize="characters" className={cn(field, "font-mono uppercase placeholder:normal-case")} {...register("reference")} aria-invalid={!!errors.reference} />
+          <Input id={`${idPrefix}reference`} placeholder="RZV-XXXXXX" autoCapitalize="characters" className={cn(field, "font-mono uppercase placeholder:normal-case")} {...register("reference")} aria-invalid={!!errors.reference} />
           {errors.reference
             ? <p role="alert" className="text-xs text-destructive">{errors.reference.message}</p>
             : <p className="text-xs text-muted-foreground">It&apos;s at the top of your ride page and receipt.</p>}

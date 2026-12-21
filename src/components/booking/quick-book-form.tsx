@@ -10,6 +10,7 @@ import { DatePicker } from "@/components/common/date-picker";
 import { TimePicker } from "@/components/common/time-picker";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { clockAt, pickupZone, zonedInstant, zoneName } from "@/lib/pickup-time";
 import { draftFromParams, draftToParams, MAX_BAGS, MAX_PASSENGERS, TRIP_TYPES } from "@/lib/booking";
 import { AddressInput, addressProblem, type PlaceValue } from "./address-input";
 import { PickupInput, type PickupValue } from "./pickup-input";
@@ -26,13 +27,15 @@ const schema = z.object({
   date: z.string(),
   time: z.string(),
   passengers: z.number().int().min(1, "At least 1 passenger").max(MAX_PASSENGERS, `Up to ${MAX_PASSENGERS} passengers`),
+  pickupLat: z.number().optional(),
+  pickupLng: z.number().optional(),
 }).superRefine((v, ctx) => {
   if (v.tripType === "immediate") return;
   if (!v.date) ctx.addIssue({ code: "custom", path: ["date"], message: "Choose a date" });
   if (!v.time) ctx.addIssue({ code: "custom", path: ["time"], message: "Choose a time" });
   if (!v.date || !v.time) return;
-  // Read as the visitor's local time.
-  const at = new Date(`${v.date}T${v.time}`);
+  // Read on the pickup's clock, wherever the rider is.
+  const at = zonedInstant(v.date, v.time, pickupZone(v.pickupLat, v.pickupLng));
   if (Number.isNaN(at.getTime())) {
     ctx.addIssue({ code: "custom", path: ["date"], message: "Choose a valid date" });
   } else if (at.getTime() < Date.now() + MIN_LEAD_MINUTES * 60_000) {
@@ -48,20 +51,17 @@ const schema = z.object({
 /** Scheduled rides can be booked at most this far ahead (matches the API). */
 const MAX_AHEAD_DAYS = 90;
 
-/** The first bookable 15-minute slot today, as HH:mm ("24:00" once today is over). */
-function earliestSlotToday() {
-  const d = new Date(Date.now() + MIN_LEAD_MINUTES * 60_000);
+/** The first bookable 15-minute slot today on the pickup's clock, as HH:mm ("24:00" once today is over). */
+function earliestSlotToday(zone: string) {
+  const soonest = clockAt(zone, new Date(Date.now() + MIN_LEAD_MINUTES * 60_000));
   // Too close to midnight: the lead time runs into tomorrow, so nothing is left today.
-  if (d.getDate() !== new Date().getDate()) return "24:00";
-  const m = Math.ceil((d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60) / 15) * 15;
+  if (soonest.date !== clockAt(zone).date) return "24:00";
+  const m = Math.ceil(soonest.minutes / 15) * 15;
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }
 
-/** Today in the visitor's timezone, as YYYY-MM-DD. */
-function localToday() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
+/** Today on the pickup's clock, as YYYY-MM-DD. */
+const localToday = (zone: string) => clockAt(zone).date;
 
 export function QuickBookForm({
   initial, submitLabel = "See vehicles and prices", className, layout = "card", draft: controlled, onDraftChange,
@@ -75,7 +75,13 @@ export function QuickBookForm({
   const draft = controlled ?? own;
   const setDraft = onDraftChange ?? setOwn;
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [today, setToday] = useState<string>();
+  // Dates and times are on the pickup's clock (see pickup-time.ts).
+  const zone = pickupZone(draft.pickupLat, draft.pickupLng);
+  // The clock is only read after mount; reading it during prerender fails the build.
+  const [mounted, setMounted] = useState(false);
+  const today = mounted ? localToday(zone) : undefined;
+  // "PST" beside the time, once a pickup is chosen, so a rider elsewhere knows whose clock it is.
+  const zoneLabel = mounted && draft.pickupLat !== undefined ? zoneName(zone) : undefined;
   const set = <K extends keyof BookingDraft>(k: K, v: BookingDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const destinationValue: PlaceValue = { address: draft.destination, lat: draft.destinationLat, lng: draft.destinationLng };
   const pickupValue: PickupValue = { code: draft.pickupCode, address: draft.pickup, lat: draft.pickupLat, lng: draft.pickupLng };
@@ -88,23 +94,23 @@ export function QuickBookForm({
   // placeholder is never seen: the picker can't open before mount, and it re-centres on its range when it does.
   const minDate = parseISO(today ?? "1970-01-01");
   const maxDate = addDays(minDate, MAX_AHEAD_DAYS);
-  const minTime = today && draft.date === today ? earliestSlotToday() : undefined;
+  const minTime = today && draft.date === today ? earliestSlotToday(zone) : undefined;
   // A time picked from the list's Tomorrow section (shown when the date is today) moves the date along with it.
-  const pickTomorrow = (time: string) => setDraft((d) => ({ ...d, date: format(addDays(parseISO(localToday()), 1), "yyyy-MM-dd"), time }));
+  const pickTomorrow = (time: string) => setDraft((d) => ({ ...d, date: format(addDays(parseISO(localToday(zone)), 1), "yyyy-MM-dd"), time }));
   // Moving the date to today can leave the time in the past, so bump it to the first open slot.
   const setDate = (date: string) => setDraft((d) => {
-    const earliest = date === localToday() ? earliestSlotToday() : undefined;
+    const earliest = date === localToday(zone) ? earliestSlotToday(zone) : undefined;
     return { ...d, date, time: earliest && d.time < earliest && earliest < "24:00" ? earliest : d.time };
   });
 
   // Filled after mount so server and client render the same initial HTML.
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
-      setToday(localToday());
-      setDraft((d) => (d.tripType !== "immediate" && !d.date ? { ...d, date: localToday() } : d));
+      setMounted(true);
+      setDraft((d) => (d.tripType !== "immediate" && !d.date ? { ...d, date: localToday(zone) } : d));
     });
     return () => cancelAnimationFrame(frame);
-  }, [setDraft]);
+  }, [setDraft, zone]);
 
   // Never show a time that's already too soon for today: move it to the first open slot,
   // or, when nothing is left today (just before midnight), move the date to tomorrow.
@@ -128,13 +134,13 @@ export function QuickBookForm({
       return;
     }
     setErrors({});
-    const at = draft.tripType === "immediate" ? undefined : new Date(`${draft.date}T${draft.time}`).toISOString();
+    const at = draft.tripType === "immediate" ? undefined : zonedInstant(draft.date, draft.time, zone).toISOString();
     router.push(`/book/vehicles?${draftToParams({ ...draft, at }).toString()}`);
   }
 
   function pickTripType(v: TripType) {
     set("tripType", v);
-    if (v !== "immediate" && !draft.date) set("date", localToday());
+    if (v !== "immediate" && !draft.date) set("date", localToday(zone));
   }
 
   if (layout === "bar") {
@@ -196,7 +202,7 @@ export function QuickBookForm({
                   <DatePicker id="date-bar" variant="bare" popoverClassName="dark" min={minDate} max={maxDate} value={draft.date} onChange={setDate} placeholder="Choose a date" aria-invalid={!!errors.date} />
                 </BarSegment>
                 <span aria-hidden className="mx-4 h-px bg-border md:mx-0 md:my-3 md:h-auto md:w-px" />
-                <BarSegment id="time-bar" label="Time" invalid={!!errors.time} marker={<Clock className="size-4 text-muted-foreground" />} className="md:w-[10.75rem]">
+                <BarSegment id="time-bar" label={zoneLabel ? `Time (${zoneLabel})` : "Time"} invalid={!!errors.time} marker={<Clock className="size-4 text-muted-foreground" />} className="md:w-[10.75rem]">
                   <TimePicker id="time-bar" variant="bare" popoverClassName="dark" value={draft.time} minTime={minTime} onChange={(v) => set("time", v)} onPickTomorrow={pickTomorrow} invalid={!!errors.time} />
                 </BarSegment>
               </motion.div>
@@ -291,7 +297,7 @@ export function QuickBookForm({
               <Field id="date" label="Date" error={errors.date}>
                 <DatePicker id="date" short min={minDate} max={maxDate} value={draft.date} onChange={setDate} placeholder="Choose a date" aria-invalid={!!errors.date} />
               </Field>
-              <Field id="time" label="Time" error={errors.time}>
+              <Field id="time" label={zoneLabel ? `Time (${zoneLabel})` : "Time"} error={errors.time}>
                 <TimePicker id="time" value={draft.time} minTime={minTime} onChange={(v) => set("time", v)} onPickTomorrow={pickTomorrow} invalid={!!errors.time} />
               </Field>
             </div>

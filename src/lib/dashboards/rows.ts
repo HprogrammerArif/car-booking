@@ -8,6 +8,7 @@ import { paymentTotals } from "@/lib/payments";
 import type { VehicleCategory, VehicleCategoryId } from "@/types";
 import { absoluteMediaUrl } from "@/lib/catalog";
 import type { DashboardRow, ListFilter, PayoutRole, RowAction, RowDetails, WorkDetails, WorkItem } from "./types";
+import { pickupWhen } from "@/lib/pickup-time";
 
 /** Building blocks for the dashboards' rows and details panels, shared by the first load (load.ts) and "Show more" (lists.ts). */
 
@@ -88,7 +89,7 @@ export function bookingDetails(b: Booking, tz: string): WorkDetails {
         rows: rows([
           ["Pickup", b.pickupAddress],
           ["Drop-off", b.dropoffAddress],
-          [b.timing === "IMMEDIATE" ? "Requested for" : "Scheduled for", when(b.scheduledAt, tz)],
+          [b.timing === "IMMEDIATE" ? "Requested for" : "Scheduled for", pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)],
           ["Trip", round ? "Round trip" : "One way"],
           ["Distance", `${b.distanceMiles.toFixed(1)} mi · about ${minutes(b.durationMinutes)}${round ? " each way" : ""}`],
           ["Vehicle class", b.category.name],
@@ -319,10 +320,10 @@ export const PAYOUT_STATUS: Record<Payouts["items"][number]["status"], string> =
 };
 
 /** A rider's ride: opens the ride page (track, cancel, receipt). */
-export const customerRideRow = (b: Booking, tz: string): DashboardRow => ({
+export const customerRideRow = (b: Booking): DashboardRow => ({
   id: b.id,
   title: route(b),
-  meta: `${when(b.scheduledAt, tz)} · ${b.category.name} · ${b.reference}`,
+  meta: `${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} · ${b.category.name} · ${b.reference}`,
   value: money(fareOf(b)),
   status: BOOKING_STATUS[b.status],
   href: `/rides/${b.id}`,
@@ -333,7 +334,7 @@ export const driverPastRow = (b: Booking, tz: string): DashboardRow => ({
   id: b.id,
   image: coverOf(b.vehicle),
   title: route(b),
-  meta: `${when(b.scheduledAt, tz)} · ${b.reference}${b.provider ? ` · ${b.provider.displayName}` : ""}${b.tip ? ` · ${money(b.tip.amountCents)} tip` : ""}`,
+  meta: `${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} · ${b.reference}${b.provider ? ` · ${b.provider.displayName}` : ""}${b.tip ? ` · ${money(b.tip.amountCents)} tip` : ""}`,
   value: money(fareOf(b)),
   status: BOOKING_STATUS[b.status],
   details: bookingDetails(b, tz),
@@ -344,7 +345,7 @@ export const fleetBookingRow = (b: Booking, tz: string): DashboardRow => ({
   id: b.id,
   image: coverOf(b.vehicle),
   title: route(b),
-  meta: `${when(b.scheduledAt, tz)} · ${b.reference} · ${b.driver?.user.name ?? "No driver"} · ${b.vehicle ? b.vehicle.licensePlate : b.category.name}`,
+  meta: `${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} · ${b.reference} · ${b.driver?.user.name ?? "No driver"} · ${b.vehicle ? b.vehicle.licensePlate : b.category.name}`,
   value: money(fareOf(b)),
   status: BOOKING_STATUS[b.status],
   details: bookingDetails(b, tz),
@@ -476,7 +477,7 @@ export const adminBookingItem = (b: Booking, tz: string, photos: Map<string, { s
   id: b.id,
   photo: carPhoto(b.vehicle, photos.get(b.category.id)),
   title: b.reference,
-  subtitle: `${route(b)} · ${when(b.scheduledAt, tz)}`,
+  subtitle: `${route(b)} · ${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)}`,
   vehicle: art(b.category.id),
   tint: paint(b.vehicle?.color, b.category.id),
   price: fareOf(b) / 100,

@@ -129,7 +129,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         id: "driver-late",
         q: "My driver is late or I can't find them.",
-        a: "Check your ride page first: it shows the latest status. If your driver still hasn't arrived, call or email support with your ride reference (it starts with DRP-) and we'll help straight away.",
+        a: "Check your ride page first: it shows the latest status. If your driver still hasn't arrived, call or email support with your ride reference (it starts with RZV-) and we'll help straight away.",
         links: [CONTACT],
       },
       {
