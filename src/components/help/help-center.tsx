@@ -358,7 +358,7 @@ function SearchResults({ results, query, terms, onClear }: {
         <div className="p-8 text-center">
           <SearchX className="mx-auto size-8 text-muted-foreground" />
           <p className="mt-3 font-medium">Try different words, or ask us directly.</p>
-          <p className="mt-1 text-sm text-muted-foreground">Have your ride reference ready if it&apos;s about a booking (it starts with DRP-).</p>
+          <p className="mt-1 text-sm text-muted-foreground">Have your ride reference ready if it&apos;s about a booking (it starts with RZV-).</p>
           <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
             <a href={`mailto:${BRAND.supportEmail}`} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground"><Mail className="size-4" />Email support</a>
             <a href={`tel:${tel}`} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border px-5 text-sm font-medium"><Phone className="size-4" />Call {BRAND.supportPhone}</a>

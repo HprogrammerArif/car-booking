@@ -162,6 +162,8 @@ export type Job = {
   tripType: "ONE_WAY" | "ROUND_TRIP";
   passengers: number;
   pickupAddress: string;
+  pickupLat: number;
+  pickupLng: number;
   dropoffAddress: string;
   scheduledAt: string;
   distanceMiles: number;

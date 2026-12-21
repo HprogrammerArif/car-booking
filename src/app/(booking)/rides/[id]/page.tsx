@@ -18,6 +18,7 @@ import { requireRole } from "@/lib/auth/session";
 import { BOOKING_STATUS, money, when } from "@/lib/format";
 import { paymentTotals, refundIfCancelled, STRIPE_KEY } from "@/lib/payments";
 import { viewerTimeZone } from "@/lib/time-zone";
+import { pickupWhen } from "@/lib/pickup-time";
 
 export const metadata: Metadata = { title: "Your ride", robots: { index: false } };
 
@@ -97,7 +98,7 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
       <dl className="space-y-3">
         <div className="flex gap-3"><MapPin className="mt-0.5 size-4 shrink-0 text-brand-ink" /><div><dt className="text-xs text-muted-foreground">Pickup</dt><dd>{booking.pickupAddress}</dd></div></div>
         <div className="flex gap-3"><Navigation className="mt-0.5 size-4 shrink-0 text-brand-ink" /><div><dt className="text-xs text-muted-foreground">Destination</dt><dd>{booking.dropoffAddress}</dd></div></div>
-        <div className="flex gap-3"><CalendarDays className="mt-0.5 size-4 shrink-0 text-brand-ink" /><div><dt className="text-xs text-muted-foreground">{finished ? "Completed" : booking.timing === "IMMEDIATE" ? "Requested" : "Pickup time"}</dt><dd>{when(finished && booking.completedAt ? booking.completedAt : booking.scheduledAt, tz)}</dd></div></div>
+        <div className="flex gap-3"><CalendarDays className="mt-0.5 size-4 shrink-0 text-brand-ink" /><div><dt className="text-xs text-muted-foreground">{finished ? "Completed" : booking.timing === "IMMEDIATE" ? "Requested" : "Pickup time"}</dt><dd>{pickupWhen(finished && booking.completedAt ? booking.completedAt : booking.scheduledAt, booking.pickupLat, booking.pickupLng)}</dd></div></div>
       </dl>
       <dl className="space-y-1.5 border-t pt-3">
         <Row label="Vehicle class" value={`${booking.category.name}${round ? " · round trip" : ""}`} />
@@ -144,7 +145,7 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{cancelled ? "Ride cancelled" : status === "SEARCHING" ? "Booking received" : BOOKING_STATUS[status]}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            <span className="font-mono">{booking.reference}</span> · {booking.category.name} · {when(booking.scheduledAt, tz)}
+            <span className="font-mono">{booking.reference}</span> · {booking.category.name} · {pickupWhen(booking.scheduledAt, booking.pickupLat, booking.pickupLng)}
           </p>
         </div>
       </div>

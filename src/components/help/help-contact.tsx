@@ -20,7 +20,7 @@ export function HelpContact() {
               <Hash className="mt-0.5 size-4 shrink-0 text-brand-ink" />
               <span>
                 <span className="font-medium">Have your ride reference ready.</span>
-                <span className="block text-muted-foreground">It starts with DRP- and is at the top of every ride page and receipt.</span>
+                <span className="block text-muted-foreground">It starts with RZV- and is at the top of every ride page and receipt.</span>
               </span>
             </p>
           </Reveal>
