@@ -19,7 +19,8 @@ export function TripNeeds({ passengers, bags }: { passengers: number; bags: numb
   };
 
   return (
-    <div className="grid gap-3 rounded-2xl border bg-card p-3 sm:grid-cols-2 sm:p-4">
+    // Phones: no box around the counters, and side by side once both fit, so the first car shows sooner.
+    <div className="grid gap-2 min-[400px]:grid-cols-2 sm:gap-3 sm:rounded-2xl sm:border sm:bg-card sm:p-4">
       <Counter
         id="passengers" label="Passengers" icon={<Users className="size-4" />}
         value={counts.passengers} min={1} max={MAX_PASSENGERS}

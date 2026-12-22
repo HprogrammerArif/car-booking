@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 import {
   AnimatePresence, animate, motion, useInView, useMotionValue, useReducedMotion, type MotionValue,
 } from "motion/react";
-import { BadgeCheck, Check, Star } from "lucide-react";
+import { BadgeCheck, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CityBlocks, Highway, Traffic, Water } from "./map-art";
 import { EASE } from "./reveal";
@@ -386,9 +386,6 @@ export function LiveDispatchMap({ className }: { className?: string }) {
                   <p className="flex items-center gap-1.5 text-sm font-medium">
                     Jordan R.
                     <BadgeCheck className="size-3.5 text-primary" aria-label="Verified driver" />
-                    <span className="flex items-center gap-0.5 font-mono text-[11px] font-normal text-muted-foreground">
-                      <Star className="size-3 fill-primary text-primary" />4.97
-                    </span>
                   </p>
                   <p className="truncate text-xs text-muted-foreground">Black Chevrolet Tahoe · 8KZM214</p>
                 </div>

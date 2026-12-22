@@ -217,7 +217,7 @@ export function Row({ row, index, onOpen }: { row: DashboardRow; index: number; 
           <VehiclePhoto src={row.image} alt="" sizes="48px" />
         </span>
       )}
-      <div className="min-w-0 flex-1">
+      <div className="min-w-[12rem] flex-1">
         <p className="truncate text-sm font-medium">{row.title}</p>
         <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{row.meta}</p>
         {row.links && row.links.length > 0 && (
@@ -228,7 +228,7 @@ export function Row({ row, index, onOpen }: { row: DashboardRow; index: number; 
           </p>
         )}
       </div>
-      <div className="flex shrink-0 items-center gap-3">
+      <div className="ml-auto flex shrink-0 items-center gap-3">
         {row.value && <span className="text-sm font-semibold tabular-nums">{row.value}</span>}
         {row.status && <StatusPill label={row.status} />}
         {(row.href || row.details) && <ChevronRight aria-hidden className="size-4 text-muted-foreground" />}
@@ -242,7 +242,7 @@ export function Row({ row, index, onOpen }: { row: DashboardRow; index: number; 
       className="py-3.5"
     >
       {row.href
-        ? <Link href={row.href} className="-mx-2 flex items-center justify-between gap-4 rounded-lg px-2 py-1 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50">{body}</Link>
+        ? <Link href={row.href} className="-mx-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg px-2 py-1 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50">{body}</Link>
         : row.details
           ? (
             // A div, not a button: the row can hold links (documents, photos), which a button can't contain.
@@ -250,12 +250,12 @@ export function Row({ row, index, onOpen }: { row: DashboardRow; index: number; 
               role="button" tabIndex={0} aria-haspopup="dialog" aria-label={`${row.title}: view details`}
               onClick={(e) => { if (!(e.target as HTMLElement).closest("a")) onOpen(); }}
               onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onOpen(); } }}
-              className="-mx-2 flex cursor-pointer items-center justify-between gap-4 rounded-lg px-2 py-1 outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="-mx-2 flex cursor-pointer flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg px-2 py-1 outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50"
             >
               {body}
             </div>
           )
-          : <div className="flex items-center justify-between gap-4">{body}</div>}
+          : <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">{body}</div>}
       {row.actions && row.actions.length > 0 && <div className="mt-2.5"><Actions actions={row.actions} /></div>}
     </motion.li>
   );
@@ -275,16 +275,16 @@ export function PanelView({ panel }: { panel: PanelData }) {
 
         {panel.notice && <Notice text={panel.notice} />}
 
-        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <dl className="grid grid-cols-3 gap-2 sm:gap-3">
           {stats.map((s, i) => (
             <motion.div
               key={s.id ?? s.v}
               initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.5, delay: i * 0.06, ease: EASE }}
-              className="rounded-2xl bg-card p-5 ring-1 ring-foreground/5"
+              className="flex min-w-0 flex-col-reverse justify-end rounded-2xl bg-card p-3 ring-1 ring-foreground/5 sm:p-5"
             >
-              <dt className="text-xs text-muted-foreground">{s.v}</dt>
-              <dd className="mt-1.5 text-2xl font-semibold tracking-tight md:text-3xl"><CountUp value={s.k} /></dd>
+              <dt className="mt-1 text-[11px] leading-snug text-muted-foreground sm:text-xs">{s.v}</dt>
+              <dd className="truncate text-base font-semibold tracking-tight min-[400px]:text-lg sm:text-2xl md:text-3xl"><CountUp value={s.k} /></dd>
             </motion.div>
           ))}
         </dl>
