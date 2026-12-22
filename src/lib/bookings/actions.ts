@@ -13,7 +13,15 @@ export type ActionResult = { ok: true } | { ok: false; error: string };
 /** A booking that waits for payment comes back with what the browser needs to take the card. */
 export type BookResult = { ok: true; bookingId: string; payment: PaymentStart } | { ok: false; error: string };
 
-const bookSchema = z.object({ quoteToken: z.string().min(10).max(4096), notes: z.string().trim().max(500).optional() });
+const bookSchema = z.object({
+  quoteToken: z.string().min(10).max(4096),
+  notes: z.string().trim().max(500).optional(),
+  /** Booking for someone else: who rides, so the driver can reach them. */
+  passenger: z.object({
+    name: z.string().trim().min(2, "Add the passenger's name").max(120),
+    phone: z.string().regex(/^\+[1-9]\d{6,14}$/, "Add the passenger's mobile number"),
+  }).optional(),
+});
 
 /**
  * Books a ride from a signed quote. Without online payment it opens the ride's
@@ -22,8 +30,16 @@ const bookSchema = z.object({ quoteToken: z.string().min(10).max(4096), notes: z
 export async function createBooking(_: BookResult | undefined, formData: FormData): Promise<BookResult> {
   const user = await getSessionUser();
   if (!user || user.role !== "customer") return { ok: false, error: "Sign in with a rider account to book." };
-  const parsed = bookSchema.safeParse({ quoteToken: formData.get("quoteToken"), notes: formData.get("notes") || undefined });
-  if (!parsed.success) return { ok: false, error: "This price is no longer valid. Go back and choose your vehicle again." };
+  const forSomeone = formData.get("forSomeone") === "on";
+  const parsed = bookSchema.safeParse({
+    quoteToken: formData.get("quoteToken"),
+    notes: formData.get("notes") || undefined,
+    passenger: forSomeone ? { name: formData.get("passengerName") ?? "", phone: formData.get("passengerPhone") ?? "" } : undefined,
+  });
+  if (!parsed.success) {
+    const passenger = parsed.error.issues.find((i) => i.path[0] === "passenger");
+    return { ok: false, error: passenger?.message ?? "This price is no longer valid. Go back and choose your vehicle again." };
+  }
   let booking: Booking & { payment: PaymentStart | null };
   try {
     booking = await api<Booking & { payment: PaymentStart | null }>("/bookings", { method: "POST", body: parsed.data });

@@ -4,6 +4,8 @@ import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CreditCard, Loader2, Lock, RefreshCw, Timer } from "lucide-react";
 import { CardPayment } from "@/components/payments/card-payment";
+import { PhoneInput } from "@/components/common/phone-input";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -28,6 +30,8 @@ export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, held
   const left = useCountdown(heldForMs);
   const expired = left === 0;
   const fresh = () => router.refresh();
+  const [forSomeone, setForSomeone] = useState(false);
+  const [passengerPhone, setPassengerPhone] = useState("");
   const dueNow = pay?.nowCents ?? fareCents;
   const caption = pay?.mode === "DEPOSIT" ? `${pay.percent}% deposit now` : fareLabel;
 
@@ -80,6 +84,28 @@ export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, held
       </div>
       {pay && <PayBreakdown pay={pay} fareCents={fareCents} className="md:hidden" />}
       {left !== undefined && <PriceHold left={left} fareCents={fareCents} onRefresh={fresh} />}
+      <div className="space-y-3 rounded-xl border p-3">
+        <label className="flex cursor-pointer items-start gap-3 text-sm">
+          <input type="checkbox" name="forSomeone" checked={forSomeone} onChange={(e) => setForSomeone(e.target.checked)} className="mt-0.5 size-4 accent-primary" />
+          <span>
+            <span className="font-medium">I&apos;m booking for someone else</span>
+            <span className="block text-muted-foreground">Your driver gets their name and number. Booking emails still come to you.</span>
+          </span>
+        </label>
+        {forSomeone && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="passengerName">Passenger&apos;s name</Label>
+              <Input id="passengerName" name="passengerName" autoComplete="off" required maxLength={120} placeholder="e.g. Rosa Diaz" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="passengerPhone">Their mobile</Label>
+              <PhoneInput id="passengerPhone" value={passengerPhone} onChange={setPassengerPhone} />
+              <input type="hidden" name="passengerPhone" value={passengerPhone} />
+            </div>
+          </div>
+        )}
+      </div>
       <div className="space-y-1.5">
         <Label htmlFor="notes">Notes for your driver (optional)</Label>
         <Textarea id="notes" name="notes" rows={3} maxLength={500} placeholder="Gate code, terminal, luggage..." />
