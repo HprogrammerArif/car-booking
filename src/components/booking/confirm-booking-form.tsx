@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CreditCard, Loader2, Lock } from "lucide-react";
+import { CreditCard, Loader2, Lock, RefreshCw, Timer } from "lucide-react";
 import { CardPayment } from "@/components/payments/card-payment";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -18,9 +18,16 @@ import type { PayNow } from "@/lib/payments";
  * On phones the button sits in a bar pinned to the bottom of the screen, with the price
  * beside it, so the rider can read the trip above and confirm without hunting for it.
  */
-export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay }: { quoteToken: string; fareLabel: string; fareCents: number; pay: PayNow | null }) {
+export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, heldForMs }: {
+  quoteToken: string; fareLabel: string; fareCents: number; pay: PayNow | null;
+  /** How long this price is still good for, measured on the server when the page was made. */
+  heldForMs?: number;
+}) {
   const router = useRouter();
   const [state, action, pending] = useActionState(createBooking, undefined);
+  const left = useCountdown(heldForMs);
+  const expired = left === 0;
+  const fresh = () => router.refresh();
   const dueNow = pay?.nowCents ?? fareCents;
   const caption = pay?.mode === "DEPOSIT" ? `${pay.percent}% deposit now` : fareLabel;
 
@@ -72,6 +79,7 @@ export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay }: { 
         {pay && <PayBreakdown pay={pay} fareCents={fareCents} className="mt-2" />}
       </div>
       {pay && <PayBreakdown pay={pay} fareCents={fareCents} className="md:hidden" />}
+      {left !== undefined && <PriceHold left={left} fareCents={fareCents} onRefresh={fresh} />}
       <div className="space-y-1.5">
         <Label htmlFor="notes">Notes for your driver (optional)</Label>
         <Textarea id="notes" name="notes" rows={3} maxLength={500} placeholder="Gate code, terminal, luggage..." />
@@ -83,11 +91,18 @@ export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay }: { 
         <div className="min-w-0 flex-1 md:hidden">
           <p className="truncate text-xs text-muted-foreground">{pay ? (pay.mode === "DEPOSIT" ? `Due now · ${pay.percent}% deposit` : "Due now") : fareLabel}</p>
           <p className="text-lg font-semibold leading-tight">{money(dueNow)}</p>
+          {left !== undefined && !expired && <p className={`text-[11px] tabular-nums ${left <= 60 ? "font-medium text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>Price held {clock(left)}</p>}
         </div>
-        <Button type="submit" size="lg" className="shrink-0 px-6 text-base md:w-full" disabled={pending}>
-          {pending && <Loader2 aria-hidden className="size-4 animate-spin" />}
-          {pending ? "Booking..." : pay ? "Continue to payment" : "Confirm booking"}
-        </Button>
+        {expired ? (
+          <Button type="button" size="lg" onClick={fresh} className="shrink-0 px-6 text-base md:w-full">
+            <RefreshCw aria-hidden className="size-4" /> Get a fresh price
+          </Button>
+        ) : (
+          <Button type="submit" size="lg" className="shrink-0 px-6 text-base md:w-full" disabled={pending}>
+            {pending && <Loader2 aria-hidden className="size-4 animate-spin" />}
+            {pending ? "Booking..." : pay ? "Continue to payment" : "Confirm booking"}
+          </Button>
+        )}
       </div>
     </form>
   );
@@ -102,5 +117,55 @@ function PayBreakdown({ pay, fareCents, className }: { pay: PayNow | null; fareC
       {pay.mode === "DEPOSIT" && <div className="flex justify-between text-muted-foreground"><dt>After the ride, same card</dt><dd>{money(pay.laterCents)}</dd></div>}
       {pay.mode === "DEPOSIT" && <div className="flex justify-between text-muted-foreground"><dt>Total fare</dt><dd>{money(fareCents)}</dd></div>}
     </dl>
+  );
+}
+
+/** Seconds left, counted down from `ms`; undefined until mounted (or without a hold), so server and client render alike. */
+function useCountdown(ms?: number) {
+  const [left, setLeft] = useState<number>();
+  useEffect(() => {
+    if (ms === undefined) return;
+    const end = Date.now() + ms;
+    const tick = () => setLeft(Math.max(0, Math.ceil((end - Date.now()) / 1000)));
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [ms]);
+  return left;
+}
+
+/** "14:05". */
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
+/**
+ * How long the quoted price is held. Prices last 15 minutes; past that the
+ * API refuses the booking, so say so before, and offer a fresh price after.
+ */
+function PriceHold({ left, fareCents, onRefresh }: { left: number; fareCents: number; onRefresh: () => void }) {
+  if (left === 0) {
+    return (
+      <div role="alert" className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">
+        <Timer aria-hidden className="mt-0.5 size-4 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <p className="font-medium">This price has expired</p>
+          <p className="text-muted-foreground">Prices are held for 15 minutes. Get a fresh one to book.</p>
+          <button type="button" onClick={onRefresh} className="mt-2 inline-flex items-center gap-1.5 font-medium text-brand-ink hover:underline">
+            <RefreshCw aria-hidden className="size-3.5" /> Get a fresh price
+          </button>
+        </div>
+      </div>
+    );
+  }
+  const soon = left <= 60;
+  return (
+    <p className={`flex items-center gap-2 text-sm ${soon ? "font-medium text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>
+      <Timer aria-hidden className="size-4 shrink-0" />
+      <span>
+        {soon ? "Book now to keep this price: " : `Your price of ${money(fareCents)} is held for `}
+        {/* Read out once a minute at most, not every second. */}
+        <span className="font-medium tabular-nums text-foreground" aria-hidden>{clock(left)}</span>
+        <span className="sr-only">{Math.ceil(left / 60)} minutes</span>
+      </span>
+    </p>
   );
 }

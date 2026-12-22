@@ -63,12 +63,25 @@ export type Category = {
 
 export type Place = { address: string; lat: number; lng: number };
 
+/** How a fare is made up; the parts add up to the fare. Base and distance cover both legs of a round trip. */
+export type FareBreakdown = {
+  legs: 1 | 2;
+  distanceKm: number;
+  baseCents: number;
+  distanceCents: number;
+  /** What brings a short ride up to the class's minimum fare. */
+  minimumTopUpCents: number;
+  totalCents: number;
+};
+
 export type Quote = {
   categoryId: string;
   categoryName: string;
   passengers: number;
   luggage: number;
   fareCents: number;
+  /** Missing from APIs older than the breakdown. */
+  breakdown?: FareBreakdown;
   quoteToken: string;
 };
 
