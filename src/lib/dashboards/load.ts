@@ -174,7 +174,7 @@ async function driver(tz: string): Promise<DashboardConfig> {
       id: b.id,
       image: coverOf(b.vehicle),
       title: route(b),
-      meta: `${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} · ${b.vehicle ? `${b.vehicle.make} ${b.vehicle.model} ${b.vehicle.licensePlate}` : b.category.name} · ${plural(b.passengers, "rider")}${b.notes ? ` · Note: ${b.notes}` : ""}`,
+      meta: `${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} · ${b.vehicle ? `${b.vehicle.make} ${b.vehicle.model} ${b.vehicle.licensePlate}` : b.category.name} · ${plural(b.passengers, "rider")}${b.passengerName ? ` · Passenger: ${b.passengerName}${b.passengerPhone ? `, ${b.passengerPhone}` : ""}` : ""}${b.notes ? ` · Note: ${b.notes}` : ""}`,
       value: money(fareOf(b)),
       status: BOOKING_STATUS[b.status],
       actions,

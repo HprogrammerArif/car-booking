@@ -139,6 +139,9 @@ export type QuoteResponse = {
 
 export type Booking = {
   id: string;
+  /** Booked for someone else: who rides. Null when the rider rides. */
+  passengerName?: string | null;
+  passengerPhone?: string | null;
   reference: string;
   status: BookingStatus;
   timing: "IMMEDIATE" | "SCHEDULED";

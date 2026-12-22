@@ -99,6 +99,9 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
         <div className="flex gap-3"><MapPin className="mt-0.5 size-4 shrink-0 text-brand-ink" /><div><dt className="text-xs text-muted-foreground">Pickup</dt><dd>{booking.pickupAddress}</dd></div></div>
         <div className="flex gap-3"><Navigation className="mt-0.5 size-4 shrink-0 text-brand-ink" /><div><dt className="text-xs text-muted-foreground">Destination</dt><dd>{booking.dropoffAddress}</dd></div></div>
         <div className="flex gap-3"><CalendarDays className="mt-0.5 size-4 shrink-0 text-brand-ink" /><div><dt className="text-xs text-muted-foreground">{finished ? "Completed" : booking.timing === "IMMEDIATE" ? "Requested" : "Pickup time"}</dt><dd>{pickupWhen(finished && booking.completedAt ? booking.completedAt : booking.scheduledAt, booking.pickupLat, booking.pickupLng)}</dd></div></div>
+        {booking.passengerName && (
+          <div className="flex gap-3"><UserRound className="mt-0.5 size-4 shrink-0 text-brand-ink" /><div><dt className="text-xs text-muted-foreground">Passenger</dt><dd>{booking.passengerName}{booking.passengerPhone && <> · <a href={`tel:${booking.passengerPhone}`} className="underline underline-offset-4">{booking.passengerPhone}</a></>}</dd></div></div>
+        )}
       </dl>
       <dl className="space-y-1.5 border-t pt-3">
         <Row label="Vehicle class" value={`${booking.category.name}${round ? " · round trip" : ""}`} />
