@@ -293,7 +293,7 @@ export function QuickBookForm({
             transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
             className="overflow-hidden"
           >
-            <div className="grid grid-cols-2 gap-3 pt-0.5">
+            <div className="grid grid-cols-1 gap-3 pt-0.5 min-[400px]:grid-cols-2">
               <Field id="date" label="Date" error={errors.date}>
                 <DatePicker id="date" short min={minDate} max={maxDate} value={draft.date} onChange={setDate} placeholder="Choose a date" aria-invalid={!!errors.date} />
               </Field>

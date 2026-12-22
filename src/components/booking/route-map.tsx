@@ -207,6 +207,8 @@ function LiveMap({ geometry, pickup, destination, via = [], editable = false, es
       map = new mapboxgl.Map({
         container: box.current,
         style: styleFor(darkStyle.current),
+        // On phones one finger scrolls the page and two move the map, so the map never traps scrolling.
+        cooperativeGestures: true,
         ...("bounds" in view ? { bounds: view.bounds, fitBoundsOptions: { padding: PADDING } } : view),
       });
       mapRef.current = map;

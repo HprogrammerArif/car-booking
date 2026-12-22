@@ -178,7 +178,7 @@ export function BookingWalkthrough() {
                       transition={{ duration: 0.25 }}
                       className="truncate font-mono text-[11px] text-muted-foreground"
                     >
-                      rezerve.com<span className="text-foreground">{URLS[step]}</span>
+                      rezerve.la<span className="text-foreground">{URLS[step]}</span>
                     </motion.span>
                   </AnimatePresence>
                 </div>

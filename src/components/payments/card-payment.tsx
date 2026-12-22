@@ -91,8 +91,8 @@ function PayForm({ amountCents, label, returnPath, onPaid, sticky, className }: 
         <p role="note" className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">
           <FlaskConical aria-hidden className="mt-0.5 size-4 shrink-0" />
           <span>
-            <span className="font-medium">Test mode: no real charges.</span> Pay with card{" "}
-            <span className="whitespace-nowrap font-mono">4242 4242 4242 4242</span>, any future date and any CVC.
+            <span className="block font-medium">Test mode: no real charges</span>
+            Card <span className="whitespace-nowrap font-mono font-medium">4242 4242 4242 4242</span>, any future date, any CVC.
           </span>
         </p>
       )}
