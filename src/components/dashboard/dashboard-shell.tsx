@@ -112,11 +112,12 @@ export function DashboardFrame({ user, nav, view, onSelect, children }: {
 export function DashboardShell({ user, config }: { user: SessionUser; config: DashboardConfig }) {
   const params = useSearchParams();
   const requested = params.get("view");
-  const view = config.nav.some((n) => n.id === requested) ? requested! : config.nav[0].id;
+  const home = config.home && config.nav.some((n) => n.id === config.home) ? config.home : config.nav[0].id;
+  const view = config.nav.some((n) => n.id === requested) ? requested! : home;
   const isWorkspace = view === config.nav[0].id;
 
   function select(id: string) {
-    if (id !== view) window.history.pushState(null, "", id === config.nav[0].id ? user.path : `${user.path}?view=${id}`);
+    if (id !== view) window.history.pushState(null, "", id === home ? user.path : `${user.path}?view=${id}`);
   }
 
   return (

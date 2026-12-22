@@ -52,6 +52,8 @@ async function customer(tz: string): Promise<DashboardConfig> {
   const many = donePage.nextCursor ? "+" : "";
 
   return {
+    // A rider with a ride coming up opens on it, not on the vehicle catalogue.
+    home: upcoming.length ? "rides" : undefined,
     nav: [
       { id: "vehicles", label: "Vehicles", icon: "car" },
       { id: "rides", label: "My rides", icon: "calendar" },

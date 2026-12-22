@@ -206,6 +206,8 @@ export type DashboardConfig = {
   nav: { id: string; label: string; icon: IconName; short?: string; tab?: boolean }[];
   workspace: WorkspaceData;
   panels: Record<string, PanelData>;
+  /** The view the dashboard opens on (its plain address). Unset: the first, the workspace. */
+  home?: string;
 };
 
 /** How riders pay: the full fare upfront, or a deposit with the balance after the ride. */

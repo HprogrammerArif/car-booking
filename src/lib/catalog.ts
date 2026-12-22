@@ -31,7 +31,8 @@ export function toVehicleCategory(c: Category): VehicleCategory {
     baseFare: c.baseFareCents / 100,
     perKm: (c.perKmBandCents[0] ?? 0) / 100,
     examples: c.examples || builtIn?.examples || "",
-    eta: c.etaLabel || builtIn?.eta || "",
+    // Only an arrival time the admin set: a made-up default would read as a promise.
+    eta: c.etaLabel || "",
     image: uploaded ?? builtIn?.image ?? FALLBACK_IMAGE,
     imageAlt: c.imageAlt || (uploaded ? "" : builtIn?.imageAlt ?? ""),
     // A new photo drops the built-in Unsplash credit unless the admin adds one.

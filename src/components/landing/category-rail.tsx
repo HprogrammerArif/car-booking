@@ -77,7 +77,7 @@ export function CategoryRail({ categories }: { categories: VehicleCategory[] }) 
                       {c.name}
                     </span>
                     <span className="hidden font-mono text-sm text-muted-foreground sm:block">base {usd(c.baseFare)}</span>
-                    <span className={cn("shrink-0 font-mono text-xs transition-colors", selected ? "text-primary" : "text-muted-foreground")}>{c.eta}</span>
+                    <span className={cn("shrink-0 font-mono text-xs transition-colors", selected ? "text-primary" : "text-muted-foreground")}>{c.eta || `${c.passengers} seats`}</span>
                     <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-300 lg:hidden", selected && "rotate-180 text-foreground")} />
                   </button>
 
