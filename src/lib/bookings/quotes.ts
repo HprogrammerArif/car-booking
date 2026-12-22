@@ -4,7 +4,8 @@ import type { QuoteResponse } from "@/lib/api/types";
 import { apiTrip } from "@/lib/booking";
 import type { BookingDraft } from "@/types";
 
-type Routed = BookingDraft & { pickupLat: number; pickupLng: number; destinationLat: number; destinationLng: number };
+/** A draft that can be priced (see canPrice): hourly bookings may have no drop-off. */
+type Routed = BookingDraft & { pickupLat: number; pickupLng: number };
 
 /**
  * Prices a drafted ride on the server: every class that fits, or just `categoryId`.
@@ -18,7 +19,10 @@ export async function getQuotes(draft: Routed, categoryId?: string) {
     auth: false,
     body: {
       pickup: { address: draft.pickup, lat: draft.pickupLat, lng: draft.pickupLng },
-      dropoff: { address: draft.destination, lat: draft.destinationLat, lng: draft.destinationLng },
+      ...(draft.destination && draft.destinationLat !== undefined && draft.destinationLng !== undefined && {
+        dropoff: { address: draft.destination, lat: draft.destinationLat, lng: draft.destinationLng },
+      }),
+      ...(tripType === "HOURLY" && { hours: draft.hours }),
       timing,
       tripType,
       passengers: draft.passengers,

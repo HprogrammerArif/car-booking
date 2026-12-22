@@ -6,18 +6,23 @@ export const TRIP_TYPES: { value: TripType; label: string }[] = [
   { value: "scheduled", label: "Schedule" },
   { value: "immediate", label: "Ride now" },
   { value: "round-trip", label: "Round trip" },
+  // Shown only while admins offer it (see getHourlyOptions).
+  { value: "hourly", label: "Hourly" },
 ];
 
 /** The API's timing and direction for a trip type. */
 export function apiTrip(tripType: TripType) {
   return {
     timing: tripType === "immediate" ? ("IMMEDIATE" as const) : ("SCHEDULED" as const),
-    tripType: tripType === "round-trip" ? ("ROUND_TRIP" as const) : ("ONE_WAY" as const),
+    tripType: tripType === "round-trip" ? ("ROUND_TRIP" as const) : tripType === "hourly" ? ("HOURLY" as const) : ("ONE_WAY" as const),
   };
 }
 
 export const tripLabel = (tripType: TripType) =>
-  tripType === "immediate" ? "Ride now" : tripType === "round-trip" ? "Round trip" : "Scheduled";
+  tripType === "immediate" ? "Ride now" : tripType === "round-trip" ? "Round trip" : tripType === "hourly" ? "By the hour" : "Scheduled";
+
+/** "4 hours". */
+export const hoursLabel = (hours: number) => `${hours} ${hours === 1 ? "hour" : "hours"}`;
 
 /** With an airport pickup, its address and coordinates aren't written: they come from `pickupCode`. */
 const DERIVED = new Set(["pickup", "pickupLat", "pickupLng"]);
@@ -56,7 +61,7 @@ export const MAX_BAGS = 10;
 /** Stops a rider can drag the route through. */
 export const MAX_VIA = 3;
 
-const TRIP_VALUES: TripType[] = ["immediate", "scheduled", "one-way", "round-trip"];
+const TRIP_VALUES: TripType[] = ["immediate", "scheduled", "one-way", "round-trip", "hourly"];
 const isTripType = (v: string | null): v is TripType => TRIP_VALUES.includes(v as TripType);
 const isCategoryId = (v: string | null): v is string => !!v && /^[a-z][a-z0-9-]{1,31}$/.test(v);
 
@@ -76,6 +81,7 @@ export function draftFromParams(p: Params): BookingDraft {
   const time = p.get("time") ?? "";
   const passengers = Math.trunc(Number(p.get("passengers") ?? 1));
   const bags = Math.trunc(Number(p.get("bags") ?? 0));
+  const hours = Math.trunc(Number(p.get("hours") ?? 0));
   // An airport pickup comes from its code (the address and coordinates are ours, not the URL's);
   // any other pickup is an address with its coordinates, read like the destination.
   const airport = airportByCode(p.get("pickupCode"));
@@ -95,12 +101,19 @@ export function draftFromParams(p: Params): BookingDraft {
     bags: Number.isFinite(bags) ? Math.min(Math.max(bags, 0), MAX_BAGS) : 0,
     via: viaFromParam(p.get("via")),
     categoryId: isCategoryId(categoryId) ? categoryId : undefined,
+    hours: Number.isFinite(hours) && hours >= 1 && hours <= 24 ? hours : undefined,
   };
 }
 
 /** Whether a draft has both places with coordinates, so it can be priced. */
 export function hasRoute(d: BookingDraft): d is BookingDraft & { pickupLat: number; pickupLng: number; destinationLat: number; destinationLng: number } {
   return d.pickupLat !== undefined && d.pickupLng !== undefined && d.destinationLat !== undefined && d.destinationLng !== undefined && !!d.pickup && !!d.destination;
+}
+
+/** Whether a draft can be priced: a route, or for hourly bookings a pickup and the hours (the drop-off is optional). */
+export function canPrice(d: BookingDraft): d is BookingDraft & { pickupLat: number; pickupLng: number } {
+  if (d.tripType === "hourly") return d.pickupLat !== undefined && d.pickupLng !== undefined && !!d.pickup && !!d.hours;
+  return hasRoute(d);
 }
 
 /** Adapts Next's `searchParams` record to the `get()` shape `draftFromParams` expects. */

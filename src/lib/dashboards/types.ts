@@ -118,6 +118,8 @@ export type PanelForm =
   | { type: "stripe-connect"; role: PayoutRole; state: StripeConnectState; owedCents: number }
   | { type: "vehicle"; categories: { id: string; name: string; passengers: number }[] }
   | { type: "pricing"; categories: PricingCategory[] }
+  /** Hourly bookings: on or off, and the hours riders may book. */
+  | { type: "hourly"; enabled: boolean; minHours: number; maxHours: number; ratedClasses: number }
   | { type: "fixed-routes"; routes: AdminFixedRoute[]; categories: { id: string; name: string }[] }
   | { type: "payments"; settings: PaymentSettings }
   | { type: "trust-facts"; facts: string[]; defaults: string[]; usingDefaults: boolean };
@@ -125,6 +127,8 @@ export type PanelForm =
 /** A vehicle class's fare settings, in cents. */
 export type PricingCategory = {
   id: string; name: string; active: boolean; baseFareCents: number; minimumFareCents: number; perKmBandCents: number[];
+  /** Hourly bookings: price per hour; null when the class isn't offered by the hour. */
+  hourlyRateCents: number | null;
   /** What the website shows for the class. */
   display: CategoryDisplay;
 };

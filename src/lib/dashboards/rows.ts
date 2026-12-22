@@ -32,7 +32,8 @@ export function paint(color?: string, categoryId = "comfort") {
   return color ? PAINT.graphite : CLASS_PAINT[art(categoryId)];
 }
 
-export const route = (b: { pickupAddress: string; dropoffAddress: string }) => `${shortPlace(b.pickupAddress)} to ${shortPlace(b.dropoffAddress)}`;
+export const route = (b: { pickupAddress: string; dropoffAddress: string; tripType?: string; hours?: number | null }) =>
+  b.tripType === "HOURLY" ? `${shortPlace(b.pickupAddress)} · by the hour${b.hours ? `, ${b.hours} h` : ""}` : `${shortPlace(b.pickupAddress)} to ${shortPlace(b.dropoffAddress)}`;
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const fareOf = (b: Booking) => b.finalFareCents ?? b.quotedFareCents;
 

@@ -59,6 +59,8 @@ export type Category = {
   photoCredit?: string;
   /** Typical wait shown on the website, e.g. "3 min". */
   etaLabel?: string;
+  /** Price per hour for hourly bookings; null: not offered by the hour. */
+  hourlyRateCents?: number | null;
 };
 
 export type Place = { address: string; lat: number; lng: number };
@@ -74,6 +76,10 @@ export type FareBreakdown = {
   /** A fixed airport price: all of the fare, with the route's name. */
   fixedCents?: number;
   fixedRouteName?: string;
+  /** Hourly bookings: the hours, the class's rate, and rate × hours. */
+  hours?: number;
+  hourlyRateCents?: number;
+  hourlyCents?: number;
   totalCents: number;
 };
 
@@ -129,6 +135,8 @@ export type QuoteRoute = {
   geometry: [number, number][];
   /** True when the road route couldn't be loaded and this is a straight-line estimate. */
   estimated?: boolean;
+  /** Hourly bookings: there's no route, just the hours booked. */
+  hours?: number;
 };
 
 export type QuoteResponse = {
@@ -139,13 +147,15 @@ export type QuoteResponse = {
 
 export type Booking = {
   id: string;
+  /** Hourly bookings: the hours booked. */
+  hours?: number | null;
   /** Booked for someone else: who rides. Null when the rider rides. */
   passengerName?: string | null;
   passengerPhone?: string | null;
   reference: string;
   status: BookingStatus;
   timing: "IMMEDIATE" | "SCHEDULED";
-  tripType: "ONE_WAY" | "ROUND_TRIP";
+  tripType: "ONE_WAY" | "ROUND_TRIP" | "HOURLY";
   passengers: number;
   pickupAddress: string;
   dropoffAddress: string;
@@ -208,7 +218,8 @@ export type Job = {
   reference: string;
   categoryId: string;
   timing: "IMMEDIATE" | "SCHEDULED";
-  tripType: "ONE_WAY" | "ROUND_TRIP";
+  tripType: "ONE_WAY" | "ROUND_TRIP" | "HOURLY";
+  hours?: number | null;
   passengers: number;
   pickupAddress: string;
   pickupLat: number;

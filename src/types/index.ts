@@ -27,7 +27,8 @@ export interface VehicleCategory {
   eta: string;
 }
 
-export type TripType = "immediate" | "scheduled" | "one-way" | "round-trip";
+/** "hourly": a car and driver for a number of hours, going where the rider asks. */
+export type TripType = "immediate" | "scheduled" | "one-way" | "round-trip" | "hourly";
 
 /** PRD §4.3 */
 export type BookingStatus =
@@ -67,5 +68,7 @@ export interface BookingDraft {
   /** Points the rider dragged the route through, in order. */
   via?: { lat: number; lng: number }[];
   categoryId?: string;
+  /** Hourly bookings: how many hours. */
+  hours?: number;
 }
 

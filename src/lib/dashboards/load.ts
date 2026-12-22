@@ -152,7 +152,7 @@ async function driver(tz: string): Promise<DashboardConfig> {
     price: (j.estimatedPayCents ?? 0) / 100,
     unit: j.estimatedPayCents === null ? "pay not set" : "est. pay",
     distance: j.distanceKm,
-    meta: `${j.distanceKm} km${j.tripType === "ROUND_TRIP" ? " each way" : ""} · ${plural(j.passengers, "rider")}${j.estimatedPayCents === null ? "" : j.paidOnline === false ? " · Pay from your fleet" : " · Pay to your Stripe"}`,
+    meta: `${j.tripType === "HOURLY" ? `By the hour, ${j.hours ?? "?"} h` : `${j.distanceKm} km${j.tripType === "ROUND_TRIP" ? " each way" : ""}`} · ${plural(j.passengers, "rider")}${j.estimatedPayCents === null ? "" : j.paidOnline === false ? " · Pay from your fleet" : " · Pay to your Stripe"}`,
     status: "New",
     facets: { "Ride type": j.timing === "IMMEDIATE" ? "Now" : j.tripType === "ROUND_TRIP" ? "Round trip" : "Scheduled", Class: j.category.name, Company: j.provider.name },
     action: { label: "Accept", done: "Accepted", op: { kind: "job.accept", id: j.id } },
@@ -581,7 +581,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
     api<Category[]>("/admin/vehicle-categories"),
   ]);
   // Newer API features: the dashboard still works without them.
-  const [paymentSettings, siteContent, payoutTotals, revenue, stats, payoutPage, fixedRoutes] = await Promise.all([
+  const [paymentSettings, siteContent, payoutTotals, revenue, stats, payoutPage, fixedRoutes, hourly] = await Promise.all([
     api<PaymentSettings>("/admin/settings").catch(() => null),
     api<{ trustFacts: string[]; updatedAt: string | null }>("/admin/site-content").catch(() => null),
     api<PayoutTotals>("/admin/payouts").catch(() => null),
@@ -589,6 +589,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
     api<AdminStats>("/admin/stats").catch(() => null),
     api<Page<PayoutItem>>("/admin/payouts/list", { query: { limit: 20 } }).catch(() => null),
     api<AdminFixedRoute[]>("/admin/fixed-routes").catch(() => null),
+    api<{ enabled: boolean; minHours: number; maxHours: number }>("/admin/hourly-settings").catch(() => null),
   ]);
 
   const photos = classPhotos(categories.map(toVehicleCategory));
@@ -728,12 +729,16 @@ async function admin(tz: string): Promise<DashboardConfig> {
           { k: categories.length ? `${money(Math.min(...categories.map((c) => c.perKmBandCents[0])))}/km` : "—", v: "lowest first-band rate" },
           { k: String(audit.items.filter((a) => a.action.startsWith("category.")).length), v: "recent price changes" },
         ],
-        forms: [...(paymentSettings ? [{ type: "payments" as const, settings: paymentSettings }] : []), {
+        forms: [
+          ...(paymentSettings ? [{ type: "payments" as const, settings: paymentSettings }] : []),
+          ...(hourly ? [{ type: "hourly" as const, ...hourly, ratedClasses: categories.filter((c) => c.active && c.hourlyRateCents).length }] : []),
+          {
           type: "pricing",
           categories: categories.map((c) => {
             const shown = toVehicleCategory(c);
             return {
               id: c.id, name: c.name, active: c.active, baseFareCents: c.baseFareCents, minimumFareCents: c.minimumFareCents, perKmBandCents: c.perKmBandCents,
+              hourlyRateCents: c.hourlyRateCents ?? null,
               display: {
                 description: shown.description, examples: shown.examples, etaLabel: shown.eta,
                 passengers: c.passengers, luggage: c.luggage,
