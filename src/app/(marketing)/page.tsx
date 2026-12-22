@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { HeroDriveAction } from "@/components/layout/account-nav";
+import { AirportPrices } from "@/components/landing/airport-prices";
 import { CategoryRail } from "@/components/landing/category-rail";
 import { FactMarquee } from "@/components/landing/fact-marquee";
 import { FinalCta } from "@/components/landing/final-cta";
@@ -16,11 +17,12 @@ import {
 } from "@/lib/mock/content";
 import { getFleet } from "@/lib/catalog";
 import { getTrustFacts } from "@/lib/site-content";
+import { getFixedRoutes } from "@/lib/fixed-routes";
 
 const safetyFeatures = SAFETY_FEATURES.map(({ title, text }) => ({ title, text }));
 
 export default async function HomePage() {
-  const [facts, fleet] = await Promise.all([getTrustFacts(), getFleet()]);
+  const [facts, fleet, fixedRoutes] = await Promise.all([getTrustFacts(), getFleet(), getFixedRoutes()]);
   return (
     <MotionProvider>
       <Hero
@@ -28,6 +30,7 @@ export default async function HomePage() {
         driveAction={<Suspense fallback={<span aria-hidden className="h-12 w-48" />}><HeroDriveAction /></Suspense>}
       />
       <FactMarquee facts={facts} />
+      <AirportPrices routes={fixedRoutes} />
       <RideLifecycle steps={LIFECYCLE_STEPS} />
       <CategoryRail categories={fleet} />
       <BookingSteps />

@@ -51,6 +51,16 @@ export function BookingSummary({ draft, route, fare, editable, onDestinationChan
 /** Where the price comes from: base fare, distance, and any top-up to the minimum fare. */
 function FareParts({ parts }: { parts: FareBreakdown }) {
   const round = parts.legs === 2;
+  if (parts.fixedRouteName && parts.fixedCents) {
+    return (
+      <dl aria-label="Price breakdown" className="text-xs text-muted-foreground">
+        <div className="flex justify-between gap-4">
+          <dt>Fixed price · {parts.fixedRouteName}{round ? ", both ways" : ""}</dt>
+          <dd className="tabular-nums">{money(parts.fixedCents)}</dd>
+        </div>
+      </dl>
+    );
+  }
   const km = `${parts.distanceKm.toLocaleString("en-US", { maximumFractionDigits: 1 })} km`;
   const rows: [string, number][] = [
     [round ? "Base fare, both ways" : "Base fare", parts.baseCents],

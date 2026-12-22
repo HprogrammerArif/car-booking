@@ -402,3 +402,50 @@ export async function setDriverPayOnline(on: boolean): Promise<Result> {
   if (denied) return denied;
   return run(() => api("/providers/me/payouts/settings", { method: "PATCH", body: { payDriversOnline: on === true } }), "provider");
 }
+
+const fixedRouteSchema = z.object({
+  name: z.string().trim().min(3, "Give the route a name, e.g. LAX to Santa Monica").max(80),
+  airportCode: z.string().trim().regex(/^[A-Z]{3}$/, "Choose an airport"),
+  airportLat: z.number(),
+  airportLng: z.number(),
+  areaName: z.string().trim().min(2, "Choose the destination area").max(120),
+  areaLat: z.number({ message: "Choose the destination from the suggestions" }),
+  areaLng: z.number({ message: "Choose the destination from the suggestions" }),
+  areaRadiusKm: z.coerce.number().min(0.3, "The area is at least 0.3 km across").max(50, "Keep the area under 50 km"),
+  pricesCents: z.record(z.string(), dollars(5000)).refine((v) => Object.keys(v).length > 0, "Set a price for at least one vehicle class"),
+  bothWays: z.boolean(),
+  active: z.boolean(),
+});
+
+/** Creates a fixed airport price, or (with an id) changes one. The API audits it. */
+export async function saveFixedRoute(routeId: string | null, values: {
+  name: string; airportCode: string; airportLat: number; airportLng: number;
+  areaName: string; areaLat?: number; areaLng?: number; areaRadiusKm: string;
+  prices: Record<string, string>; bothWays: boolean; active: boolean;
+}): Promise<Result> {
+  const denied = await signedIn("admin");
+  if (denied) return denied;
+  // A blank price means that class keeps normal pricing.
+  const prices = Object.fromEntries(Object.entries(values.prices).filter(([, v]) => v.trim() !== ""));
+  const parsed = fixedRouteSchema.safeParse({ ...values, pricesCents: prices });
+  if (!parsed.success || (routeId !== null && !id.safeParse(routeId).success)) {
+    return { ok: false, error: parsed.error?.issues[0]?.message ?? "Please check the form." };
+  }
+  const result = await run(
+    () => routeId
+      ? api(`/admin/fixed-routes/${path(routeId)}`, { method: "PATCH", body: parsed.data })
+      : api("/admin/fixed-routes", { method: "POST", body: parsed.data }),
+    "admin",
+  );
+  if (result.ok) updateTag(CATALOG_TAG);
+  return result;
+}
+
+export async function deleteFixedRoute(routeId: string): Promise<Result> {
+  const denied = await signedIn("admin");
+  if (denied) return denied;
+  if (!id.safeParse(routeId).success) return { ok: false, error: "Unknown route" };
+  const result = await run(() => api(`/admin/fixed-routes/${path(routeId)}`, { method: "DELETE" }), "admin");
+  if (result.ok) updateTag(CATALOG_TAG);
+  return result;
+}

@@ -13,6 +13,7 @@ import type { CategoryDisplay, CompanyValues, PanelForm, PapersVehicle, PaymentS
 import { isLocalUrl } from "@/lib/catalog-shared";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { FixedRoutesForm } from "./fixed-routes-form";
 import { PHOTO_MAX_BYTES, PHOTO_TYPES, shrinkPhoto } from "@/lib/photo-shrink";
 
 const card = "rounded-2xl bg-card p-5 ring-1 ring-foreground/5";
@@ -824,6 +825,7 @@ export function PanelForms({ forms }: { forms: PanelForm[] }) {
           case "compensation": return <CompensationForm key="compensation" percent={f.percent} online={f.online} />;
           case "vehicle": return <VehicleForm key="vehicle" categories={f.categories} />;
           case "pricing": return <PricingForm key="pricing" categories={f.categories} />;
+          case "fixed-routes": return <FixedRoutesForm key="fixed-routes" routes={f.routes} categories={f.categories} />;
           case "payments": return <PaymentsForm key="payments" settings={f.settings} />;
           case "trust-facts": return <TrustFactsForm key="trust-facts" facts={f.facts} defaults={f.defaults} usingDefaults={f.usingDefaults} />;
           case "company": return <CompanyForm key="company" values={f.values} status={f.status} />;

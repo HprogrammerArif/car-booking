@@ -2,7 +2,7 @@ import "server-only";
 import { api } from "@/lib/api/server";
 import type {
   AdminDriver, AdminProvider, AdminStats, Assignment, AuditEntry, Booking, BookingStatus, Category, Compensation, DriverEarnings, DriverHistory,
-  DriverInvitation, DriverProfile, FleetEarnings, FleetHistory, Invitation, Job, Page, Payouts, PayoutItem, PayoutTotals, Provider, ProviderDriver, Vehicle,
+  DriverInvitation, DriverProfile, FleetEarnings, FleetHistory, Invitation, Job, Page, Payouts, PayoutItem, PayoutTotals, Provider, ProviderDriver, Vehicle, AdminFixedRoute,
 } from "@/lib/api/types";
 import type { Role, SessionUser } from "@/lib/auth/roles";
 import { BOOKING_STATUS, day, money, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
@@ -581,13 +581,14 @@ async function admin(tz: string): Promise<DashboardConfig> {
     api<Category[]>("/admin/vehicle-categories"),
   ]);
   // Newer API features: the dashboard still works without them.
-  const [paymentSettings, siteContent, payoutTotals, revenue, stats, payoutPage] = await Promise.all([
+  const [paymentSettings, siteContent, payoutTotals, revenue, stats, payoutPage, fixedRoutes] = await Promise.all([
     api<PaymentSettings>("/admin/settings").catch(() => null),
     api<{ trustFacts: string[]; updatedAt: string | null }>("/admin/site-content").catch(() => null),
     api<PayoutTotals>("/admin/payouts").catch(() => null),
     api<Revenue>("/admin/revenue", { query: { range: "year", tz } }).catch(() => null),
     api<AdminStats>("/admin/stats").catch(() => null),
     api<Page<PayoutItem>>("/admin/payouts/list", { query: { limit: 20 } }).catch(() => null),
+    api<AdminFixedRoute[]>("/admin/fixed-routes").catch(() => null),
   ]);
 
   const photos = classPhotos(categories.map(toVehicleCategory));
@@ -620,6 +621,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
       { id: "vehicles", label: "Vehicles", icon: "car" },
       { id: "payouts", label: "Payouts", icon: "wallet" },
       { id: "pricing", label: "Vehicle classes", short: "Classes", icon: "car" },
+      ...(fixedRoutes ? [{ id: "fixed", label: "Fixed prices", short: "Fixed", icon: "plane" as const }] : []),
       { id: "site", label: "Site content", icon: "text" },
       { id: "audit", label: "Audit log", icon: "scroll" },
     ],
@@ -743,6 +745,19 @@ async function admin(tz: string): Promise<DashboardConfig> {
         }],
         sections: [],
       },
+      ...(fixedRoutes && {
+        fixed: {
+          title: "Fixed airport prices",
+          text: "A set price between an airport and an area, such as LAX to Santa Monica, per vehicle class. Riders see the routes on the homepage, and a trip straight between the two ends gets the fixed price instead of the distance price. Trips with a stop, and classes without a price here, are priced by distance.",
+          stats: [
+            { k: String(fixedRoutes.filter((r) => r.active).length), v: "active routes" },
+            { k: String(fixedRoutes.filter((r) => r.active && r.bothWays).length), v: "go both ways" },
+            { k: String(audit.items.filter((a) => a.action.startsWith("fixed-route.")).length), v: "recent changes" },
+          ],
+          forms: [{ type: "fixed-routes" as const, routes: fixedRoutes, categories: categories.filter((c) => c.active).map((c) => ({ id: c.id, name: c.name })) }],
+          sections: [],
+        },
+      }),
       site: {
         title: "Site content",
         text: "Text on the public website that you can change without a release. Changes show on the next page load.",
