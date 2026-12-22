@@ -71,7 +71,40 @@ export type FareBreakdown = {
   distanceCents: number;
   /** What brings a short ride up to the class's minimum fare. */
   minimumTopUpCents: number;
+  /** A fixed airport price: all of the fare, with the route's name. */
+  fixedCents?: number;
+  fixedRouteName?: string;
   totalCents: number;
+};
+
+/** A fixed airport price as riders see it: each priced class's fare. */
+export type FixedRoute = {
+  id: string;
+  name: string;
+  airportCode: string;
+  airport: { lat: number; lng: number };
+  areaName: string;
+  area: { lat: number; lng: number };
+  bothWays: boolean;
+  prices: { categoryId: string; categoryName: string; fareCents: number }[];
+};
+
+/** A fixed airport price as admins edit it. */
+export type AdminFixedRoute = {
+  id: string;
+  name: string;
+  airportCode: string;
+  airportLat: number;
+  airportLng: number;
+  airportRadiusKm: number;
+  areaName: string;
+  areaLat: number;
+  areaLng: number;
+  areaRadiusKm: number;
+  pricesCents: Record<string, number>;
+  bothWays: boolean;
+  active: boolean;
+  sortOrder: number;
 };
 
 export type Quote = {

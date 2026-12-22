@@ -1,9 +1,10 @@
+import type { AdminFixedRoute } from "@/lib/api/types";
 import type { VehicleCategoryId } from "@/types";
 import type { RevenueRange } from "./revenue";
 
 /** What each dashboard shows, built on the server from the API for the signed-in user. */
 export type IconName =
-  | "car" | "calendar" | "card" | "receipt" | "briefcase" | "list" | "wallet" | "file" | "clock" | "users" | "chart" | "shield" | "scroll" | "overview" | "plus" | "mail" | "building" | "text";
+  | "car" | "calendar" | "card" | "receipt" | "briefcase" | "list" | "wallet" | "file" | "clock" | "users" | "chart" | "shield" | "scroll" | "overview" | "plus" | "mail" | "building" | "text" | "plane";
 
 /** A change the dashboard can ask the server to make. See lib/dashboards/actions.ts. */
 export type Op =
@@ -117,6 +118,7 @@ export type PanelForm =
   | { type: "stripe-connect"; role: PayoutRole; state: StripeConnectState; owedCents: number }
   | { type: "vehicle"; categories: { id: string; name: string; passengers: number }[] }
   | { type: "pricing"; categories: PricingCategory[] }
+  | { type: "fixed-routes"; routes: AdminFixedRoute[]; categories: { id: string; name: string }[] }
   | { type: "payments"; settings: PaymentSettings }
   | { type: "trust-facts"; facts: string[]; defaults: string[]; usingDefaults: boolean };
 
