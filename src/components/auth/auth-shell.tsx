@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 const FACTS = {
   rider: [
-    { k: "$0", v: "charged before drop-off" },
+    { k: "Free", v: "cancellation before a driver accepts" },
     { k: "100%", v: "of tips go to your driver" },
     { k: "6", v: "vehicle classes, economy to van" },
   ],

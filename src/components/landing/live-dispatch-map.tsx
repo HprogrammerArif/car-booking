@@ -11,7 +11,7 @@ import { EASE } from "./reveal";
 
 /*
  * A looping story of one Rezerve ride (PRD §4.1):
- * request → verified driver matched → trip → charged after drop-off.
+ * request (paid when booked) → verified driver matched → trip → receipt.
  * Map coordinates live inside a city grid rotated -14° around (300,150);
  * every route coordinate sits on a street centreline from XS / YS.
  */
@@ -61,14 +61,14 @@ const PHASES = [
   { label: "Finding a verified driver…", ms: 2600 },
   { label: "Driver matched · 3 min", ms: 2800 },
   { label: "On trip · arriving 6:52 PM", ms: 4000 },
-  { label: "Arrived · charged after drop-off", ms: 3000 },
+  { label: "Arrived · receipt sent", ms: 3000 },
 ] as const;
 
 const STEPS = [
-  { title: "Requested", sub: "Pickup set · 1 passenger" },
+  { title: "Booked", sub: "Paid upfront · 1 passenger" },
   { title: "Driver matched", sub: "Verified · 3 min away" },
   { title: "On trip", sub: "Arriving 6:52 PM" },
-  { title: "Paid", sub: "Charged after drop-off" },
+  { title: "Arrived", sub: "Receipt sent" },
 ] as const;
 
 const XL = "(min-width: 1280px)";

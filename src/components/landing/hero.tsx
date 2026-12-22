@@ -9,7 +9,7 @@ import { EASE, MaskLines } from "./reveal";
 import { LiveDispatchMap } from "./live-dispatch-map";
 
 const STATS = [
-  { k: "$0", v: "kept if you cancel before a driver accepts" },
+  { k: "Free", v: "cancellation before a driver accepts" },
   { k: "100%", v: "of tips go to your driver" },
   { k: "6", v: "vehicle classes, economy to van" },
 ];
@@ -23,9 +23,9 @@ export function Hero({ brand, driveAction }: { brand: string; driveAction?: Reac
         <div className="grain absolute inset-0 opacity-[0.06]" />
       </div>
 
-      <div className="mx-auto max-w-site px-4 pb-16 pt-12 text-center lg:pb-24 lg:pt-14">
+      <div className="mx-auto max-w-site px-4 pb-16 pt-6 text-center sm:pt-12 lg:pb-24 lg:pt-14">
         <motion.p
-          className="eyebrow mb-6 inline-flex items-center gap-3"
+          className="eyebrow mb-6 hidden items-center gap-3 sm:inline-flex"
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6 }}
         >
           <span className="h-px w-8 bg-primary" />
@@ -38,14 +38,14 @@ export function Hero({ brand, driveAction }: { brand: string; driveAction?: Reac
         </h1>
 
         <motion.p
-          className="mx-auto mt-5 max-w-3xl text-lg leading-relaxed text-muted-foreground md:whitespace-nowrap"
+          className="mx-auto mt-3 max-w-3xl text-base leading-relaxed text-muted-foreground sm:mt-5 sm:text-lg md:whitespace-nowrap"
           initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.45, ease: EASE }}
         >
           {brand} matches you with background-checked drivers in approved, insured vehicles.
         </motion.p>
 
         <motion.div
-          className="mx-auto mt-8 max-w-5xl"
+          className="mx-auto mt-5 max-w-5xl sm:mt-8"
           initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.9, delay: 0.6, ease: EASE }}
         >
           <QuickBookForm layout="bar" submitLabel="Search" />

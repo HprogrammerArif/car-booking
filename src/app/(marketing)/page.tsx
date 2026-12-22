@@ -9,12 +9,10 @@ import { WhyDropoff } from "@/components/landing/why-dropoff";
 import { MotionProvider } from "@/components/landing/motion-provider";
 import { RideLifecycle } from "@/components/landing/ride-lifecycle";
 import { SafetyChecklist } from "@/components/landing/safety-checklist";
-import { Testimonials } from "@/components/landing/testimonials";
 import { ContactSupport } from "@/components/landing/contact-support";
-import { ReadyToBook } from "@/components/landing/ready-to-book";
 import { BRAND } from "@/lib/config";
 import {
-  LIFECYCLE_STEPS, SAFETY_FEATURES, TESTIMONIALS, VERIFICATION_CHECKS,
+  LIFECYCLE_STEPS, SAFETY_FEATURES, VERIFICATION_CHECKS,
 } from "@/lib/mock/content";
 import { getFleet } from "@/lib/catalog";
 import { getTrustFacts } from "@/lib/site-content";
@@ -35,9 +33,11 @@ export default async function HomePage() {
       <BookingSteps />
       <WhyDropoff />
       <SafetyChecklist groups={VERIFICATION_CHECKS} features={safetyFeatures} />
-
-      <Testimonials items={TESTIMONIALS} />
-      <ReadyToBook />
+      {/*
+        Reviews come back once real riders have rated completed rides (the sample
+        ones were placeholders). The second booking form ("Ready to book") was
+        dropped: the hero and the closing "Where to?" bar are the two ways to book.
+      */}
       <ContactSupport />
       <FinalCta />
     </MotionProvider>

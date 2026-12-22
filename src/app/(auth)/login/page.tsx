@@ -14,7 +14,7 @@ export default function Page({ searchParams }: PageProps<"/login">) {
       eyebrow="Welcome back"
       headline="Your next ride"
       accent="starts here."
-      text="Verified drivers, approved vehicles, and no charge until your ride is complete."
+      text="Verified drivers, approved vehicles, and upfront prices. Cancel before a driver accepts for a full refund."
       title="Log in"
       subtitle="Sign in to book rides, take jobs or manage your fleet."
     >
