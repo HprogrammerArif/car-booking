@@ -6,10 +6,14 @@ import type { BookingDraft } from "@/types";
 
 type Routed = BookingDraft & { pickupLat: number; pickupLng: number; destinationLat: number; destinationLng: number };
 
-/** Prices a drafted ride on the server: every class that fits, or just `categoryId`. */
-export function getQuotes(draft: Routed, categoryId?: string) {
+/**
+ * Prices a drafted ride on the server: every class that fits, or just `categoryId`.
+ * `heldForMs` is how long the prices last, measured on the server's clock, so a
+ * phone with the wrong time still counts down right.
+ */
+export async function getQuotes(draft: Routed, categoryId?: string) {
   const { timing, tripType } = apiTrip(draft.tripType);
-  return api<QuoteResponse>("/quotes", {
+  const priced = await api<QuoteResponse>("/quotes", {
     method: "POST",
     auth: false,
     body: {
@@ -24,5 +28,6 @@ export function getQuotes(draft: Routed, categoryId?: string) {
       ...(categoryId && { categoryId }),
     },
   });
+  return { ...priced, heldForMs: Math.max(0, Date.parse(priced.expiresAt) - Date.now()) };
 }
 

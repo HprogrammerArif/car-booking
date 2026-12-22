@@ -24,12 +24,13 @@ async function ReviewPageContent({ searchParams }: Pick<PageProps<"/book/review"
   await requireRole("customer", `/book/review?${query}`);
 
   // A fresh price for the chosen class: quotes only last 15 minutes.
-  let quote, route, problem: string | null = null;
+  let quote, route, heldForMs: number | undefined, problem: string | null = null;
   const config = await getPaymentConfig();
   try {
     const priced = await getQuotes(draft, draft.categoryId);
     quote = priced.quotes[0];
     route = priced.route;
+    heldForMs = priced.heldForMs;
     if (!quote) problem = "That vehicle class can't take this ride. Please choose another.";
   } catch (error) {
     problem = error instanceof ApiError && error.status < 500 ? error.message : "We couldn't price this ride right now. Please try again in a moment.";
@@ -48,8 +49,8 @@ async function ReviewPageContent({ searchParams }: Pick<PageProps<"/book/review"
             <Link href={`/book/vehicles?${query}`} className={buttonVariants({ variant: "outline" })}>Choose another vehicle</Link>
           </div>
         )}
-        <BookingSummary draft={draft} route={route} fare={quote ? { label: quote.categoryName, cents: quote.fareCents } : undefined} />
-        {quote && <ConfirmBookingForm quoteToken={quote.quoteToken} fareLabel={`${quote.categoryName}${draft.tripType === "round-trip" ? " · round trip" : ""}`} fareCents={quote.fareCents} pay={paymentsOn(config) ? payNowFor(quote.fareCents, config!) : null} />}
+        <BookingSummary draft={draft} route={route} fare={quote ? { label: quote.categoryName, cents: quote.fareCents, breakdown: quote.breakdown } : undefined} />
+        {quote && <ConfirmBookingForm key={quote.quoteToken} heldForMs={heldForMs} quoteToken={quote.quoteToken} fareLabel={`${quote.categoryName}${draft.tripType === "round-trip" ? " · round trip" : ""}`} fareCents={quote.fareCents} pay={paymentsOn(config) ? payNowFor(quote.fareCents, config!) : null} />}
       </div>
     </div>
   );

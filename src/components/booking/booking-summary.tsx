@@ -1,5 +1,5 @@
 import { CalendarDays, MapPin, Navigation, Users } from "lucide-react";
-import type { QuoteRoute } from "@/lib/api/types";
+import type { FareBreakdown, QuoteRoute } from "@/lib/api/types";
 import { tripLabel } from "@/lib/booking";
 import { tripWhen } from "./trip-strip";
 import { money } from "@/lib/format";
@@ -12,7 +12,7 @@ const point = (lat?: number, lng?: number) => (lat !== undefined && lng !== unde
 export function BookingSummary({ draft, route, fare, editable, onDestinationChange }: {
   draft: BookingDraft;
   route?: QuoteRoute;
-  fare?: { label: string; cents: number };
+  fare?: { label: string; cents: number; breakdown?: FareBreakdown };
   /** Let the rider drag the route on the map (the vehicles step). */
   editable?: boolean;
   /** Set the drop-off from the map without leaving the page (the ride details step). */
@@ -40,9 +40,28 @@ export function BookingSummary({ draft, route, fare, editable, onDestinationChan
       {fare && (
         <div className="space-y-1 border-t pt-3 text-sm">
           <div className="flex justify-between"><span>{fare.label}{round ? " (round trip)" : ""}</span><span className="font-semibold">{money(fare.cents)}</span></div>
+          {fare.breakdown && <FareParts parts={fare.breakdown} />}
           <p className="text-xs text-muted-foreground">Upfront price from Rezerve. It won&apos;t change after you book.</p>
         </div>
       )}
     </aside>
+  );
+}
+
+/** Where the price comes from: base fare, distance, and any top-up to the minimum fare. */
+function FareParts({ parts }: { parts: FareBreakdown }) {
+  const round = parts.legs === 2;
+  const km = `${parts.distanceKm.toLocaleString("en-US", { maximumFractionDigits: 1 })} km`;
+  const rows: [string, number][] = [
+    [round ? "Base fare, both ways" : "Base fare", parts.baseCents],
+    [round ? `Distance, ${km} each way` : `Distance, ${km}`, parts.distanceCents],
+    ...(parts.minimumTopUpCents > 0 ? [["Minimum fare top-up", parts.minimumTopUpCents] as [string, number]] : []),
+  ];
+  return (
+    <dl aria-label="Price breakdown" className="space-y-0.5 text-xs text-muted-foreground">
+      {rows.map(([label, cents]) => (
+        <div key={label} className="flex justify-between gap-4"><dt>{label}</dt><dd className="tabular-nums">{money(cents)}</dd></div>
+      ))}
+    </dl>
   );
 }
