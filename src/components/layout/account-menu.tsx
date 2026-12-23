@@ -18,7 +18,7 @@ export function AccountMenu({ user }: { user: SessionUser }) {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         aria-label={`Account menu, ${user.name}, ${user.label}`}
-        className="flex h-11 items-center gap-2 rounded-full border bg-background pl-1.5 pr-3 outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex h-10 items-center gap-2 rounded-full border bg-background pl-1.5 pr-3 outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <span aria-hidden className="grid size-8 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{initialsOf(user.name)}</span>
         <span className="hidden text-sm font-medium lg:inline">{user.label}</span>
