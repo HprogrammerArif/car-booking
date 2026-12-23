@@ -20,12 +20,12 @@ function useTick(active: boolean, ms = 2600) {
 type VisualProps = { tick: number; still: boolean };
 
 const BENEFITS: { title: string; text: string; Visual: (p: VisualProps) => React.ReactNode }[] = [
-  { title: "Pay securely, upfront", text: "Pay by card when you book, in full or as a deposit. Cancel before a driver accepts for a full refund.", Visual: PayVisual },
+  { title: "Fixed price, paid upfront", text: "See the price for every class before you book, and pay by card. Cancel before a driver accepts for a full refund.", Visual: EstimateVisual },
   { title: "Verified, every ride", text: "License, insurance and a selfie, reviewed by our team before anyone drives.", Visual: VerifyVisual },
-  { title: "Upfront prices", text: "See the price for every vehicle class before you book.", Visual: EstimateVisual },
-  { title: "Real choice of rides", text: "Six vehicle classes from independent drivers, local fleets and our own cars.", Visual: ChoiceVisual },
-  { title: "Now or later", text: "Ride now or schedule ahead, one-way or round-trip.", Visual: ToggleVisual },
-  { title: "Fair to drivers", text: "Partner fleets keep 80% of each fare, before processing fees and adjustments. Tips go 100% to the driver.", Visual: SplitVisual },
+  { title: "Real choice of rides", text: "Six classes, from economy to van, from independent drivers, local fleets and our own cars.", Visual: ChoiceVisual },
+  { title: "Now or later", text: "Ride as soon as possible, or schedule ahead, one-way or round trip.", Visual: ToggleVisual },
+  { title: "Book for someone else", text: "Booking for family or a guest? Your driver gets their name and number. Updates still come to you.", Visual: PassengerVisual },
+  { title: "Fair to drivers", text: "Drivers and fleets keep 80% of each fare (before card fees), and 100% of your tip.", Visual: SplitVisual },
 ];
 
 export function WhyDropoff() {
@@ -45,13 +45,13 @@ export function WhyDropoff() {
             </h2>
           </div>
           <p className="hidden max-w-lg text-muted-foreground md:block">
-            One marketplace for independent drivers, local fleets and our own cars, with the same rules for every ride: verified
-            people, approved vehicles and nothing to pay until you arrive.
+            One marketplace for independent drivers, local fleets and our own cars. Every ride follows the same rules: verified
+            people, approved vehicles and a fixed price you see before you book.
           </p>
         </div>
 
-        {/* hairlines between cells only: the 1px gap shows the border colour behind */}
-        <div ref={ref} className="grid gap-px bg-border sm:grid-cols-2 lg:grid-cols-3">
+        {/* Even cards: every picture sits in the same-sized panel, so titles and text line up across a row. */}
+        <div ref={ref} className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
           {BENEFITS.map(({ title, text, Visual }, i) => (
             <motion.div
               key={title}
@@ -59,18 +59,13 @@ export function WhyDropoff() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-60px" }}
               transition={{ duration: 0.7, delay: (i % 3) * 0.08, ease: EASE }}
-              className="group bg-background px-1 py-5 sm:p-8 lg:p-10"
+              className="flex flex-col rounded-2xl border bg-card/40 p-4 transition-colors duration-300 hover:border-primary/40 sm:p-5"
             >
-              <span className="hidden font-mono text-[11px] text-muted-foreground sm:block">0{i + 1}</span>
-              <div className="flex min-h-10 items-center sm:mt-5 sm:h-16">
+              <div className="flex h-24 items-center justify-center overflow-hidden rounded-xl border border-white/5 bg-white/[0.03] px-4">
                 <Visual tick={tick} still={still} />
               </div>
-              <h3 className="relative mt-3 inline-block text-lg font-semibold tracking-tight sm:mt-6 sm:text-xl">
-                <span className="mr-2 font-mono text-[11px] font-normal text-muted-foreground sm:hidden">0{i + 1}</span>
-                {title}
-                <span className="absolute -bottom-1 left-0 h-px w-full origin-left scale-x-0 bg-primary transition-transform duration-500 group-hover:scale-x-100" />
-              </h3>
-              <p className="mt-1 max-w-sm text-sm leading-relaxed sm:mt-2 text-muted-foreground">{text}</p>
+              <h3 className="mt-5 text-lg font-semibold tracking-tight sm:text-xl">{title}</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{text}</p>
             </motion.div>
           ))}
         </div>
@@ -81,31 +76,25 @@ export function WhyDropoff() {
 
 /* ───────────── micro-visuals ───────────── */
 
-function PayVisual({ tick, still }: VisualProps) {
-  const paid = still || tick % 2 === 1;
+/** A passenger booked by someone else: the driver sees them; updates go to whoever booked. */
+function PassengerVisual({ tick, still }: VisualProps) {
+  const toYou = !still && tick % 2 === 1;
   return (
-    <div className="w-full max-w-[260px]">
-      <div className="flex items-baseline justify-between">
+    <div className="flex w-full max-w-[280px] items-center gap-3">
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary font-semibold text-primary-foreground">RD</span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">Rosa Diaz <span className="font-normal text-muted-foreground">· passenger</span></p>
         <AnimatePresence mode="wait" initial={false}>
-          <motion.span
-            key={paid ? "paid" : "trip"}
-            initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.3 }}
-            className={cn("font-mono text-2xl font-semibold tracking-tight", !paid && "text-muted-foreground")}
+          <motion.p
+            key={toYou ? "you" : "driver"}
+            initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.25 }}
+            className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground"
           >
-            {paid ? "$40.00" : "$10.00"}
-          </motion.span>
+            <Check className="size-3 text-primary" strokeWidth={3} />
+            {toYou ? "Ride updates go to you" : "Driver has her name and number"}
+          </motion.p>
         </AnimatePresence>
-        <span className="text-[11px] text-muted-foreground">{paid ? "paid in full" : "25% deposit"}</span>
-      </div>
-      <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted">
-        <motion.div
-          key={tick}
-          className="h-full rounded-full bg-primary"
-          initial={{ width: still ? "100%" : paid ? "100%" : "0%" }}
-          animate={{ width: "100%" }}
-          transition={{ duration: paid ? 0 : 2.2, ease: "easeInOut" }}
-        />
       </div>
     </div>
   );
@@ -149,7 +138,7 @@ function EstimateVisual({ tick, still }: VisualProps) {
           />
         )}
       </span>
-      <span className="text-xs leading-tight text-muted-foreground">SUV · price<br />before you book</span>
+      <span className="text-xs leading-tight text-muted-foreground">SUV · fixed price<br />paid when you book</span>
     </div>
   );
 }
@@ -195,7 +184,7 @@ function ToggleVisual({ tick, still }: VisualProps) {
           transition={{ duration: 0.25 }}
           className="font-mono text-[11px] text-muted-foreground"
         >
-          {sel ? "Fri · 6:30 PM" : "~4 min away"}
+          {sel ? "Fri · 6:30 PM" : "As soon as possible"}
         </motion.span>
       </AnimatePresence>
     </div>
