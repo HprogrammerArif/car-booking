@@ -9,7 +9,7 @@ export function BookingSteps() {
       <div className="mx-auto max-w-site px-4">
         <div className="mb-8 grid gap-6 md:mb-14 lg:grid-cols-2 lg:items-end lg:gap-16">
           <div>
-            <p className="eyebrow mb-4 md:mb-5">03 — How to book</p>
+            <p className="eyebrow mb-4 md:mb-5">How to book</p>
             <h2 className="display text-[2.5rem] md:text-6xl">
               <MaskLines lines={["Book a ride", <span key="b" className="text-muted-foreground">in four simple steps.</span>]} />
             </h2>

@@ -20,12 +20,12 @@ function useTick(active: boolean, ms = 2600) {
 type VisualProps = { tick: number; still: boolean };
 
 const BENEFITS: { title: string; text: string; Visual: (p: VisualProps) => React.ReactNode }[] = [
-  { title: "Pay securely, upfront", text: "Pay by card when you book, in full or as a deposit. Cancel before a driver accepts for a full refund.", Visual: PayVisual },
-  { title: "Verified, every ride", text: "License, insurance and a selfie, reviewed by our team before anyone drives.", Visual: VerifyVisual },
+  { title: "Pay securely, upfront", text: "Pay by card when you book. Cancel before a driver accepts for a full refund.", Visual: PayVisual },
+  { title: "Verified, every ride", text: "Our team checks every driver and car before their first ride.", Visual: VerifyVisual },
   { title: "Upfront prices", text: "See the price for every vehicle class before you book.", Visual: EstimateVisual },
-  { title: "Real choice of rides", text: "Six vehicle classes from independent drivers, local fleets and our own cars.", Visual: ChoiceVisual },
+  { title: "Real choice of rides", text: "Six classes, from an everyday sedan to a van for eight.", Visual: ChoiceVisual },
   { title: "Now or later", text: "Ride now or schedule ahead, one-way or round-trip.", Visual: ToggleVisual },
-  { title: "Fair to drivers", text: "Partner fleets keep 80% of each fare, before processing fees and adjustments. Tips go 100% to the driver.", Visual: SplitVisual },
+  { title: "Fair to drivers", text: "Drivers are paid fairly, and every cent of your tip goes to them.", Visual: SplitVisual },
 ];
 
 export function WhyDropoff() {
@@ -39,14 +39,13 @@ export function WhyDropoff() {
       <div className="mx-auto max-w-site px-4">
         <div className="mb-8 grid gap-6 md:mb-14 lg:grid-cols-2 lg:items-end lg:gap-16">
           <div>
-            <p className="eyebrow mb-4 md:mb-5">04 — Why Rezerve</p>
+            <p className="eyebrow mb-4 md:mb-5">Why Rezerve</p>
             <h2 className="display text-[2.5rem] md:text-6xl">
-              <MaskLines lines={["Why users", <span key="b" className="text-muted-foreground">choose Rezerve.</span>]} />
+              <MaskLines lines={["Why riders", <span key="b" className="text-muted-foreground">choose Rezerve.</span>]} />
             </h2>
           </div>
           <p className="hidden max-w-lg text-muted-foreground md:block">
-            One marketplace for independent drivers, local fleets and our own cars, with the same rules for every ride: verified
-            people, approved vehicles and nothing to pay until you arrive.
+            One standard for every ride: a driver we&apos;ve checked, an approved car, and a price you know before you book.
           </p>
         </div>
 

@@ -11,7 +11,7 @@ export function SafetyChecklist({ groups, features }: { groups: readonly Group[]
     <section className="border-t py-12 md:py-24 lg:py-32">
       <div className="mx-auto grid max-w-site gap-10 px-4 lg:grid-cols-[1fr_1.1fr] lg:gap-16">
         <div className="lg:sticky lg:top-32 lg:self-start">
-          <p className="eyebrow mb-5">05 — Safety</p>
+          <p className="eyebrow mb-5">Safety</p>
           <h2 className="display text-4xl md:text-6xl">
             <MaskLines lines={["Nobody drives", "until every", "check passes."]} />
           </h2>
@@ -71,7 +71,7 @@ export function SafetyChecklist({ groups, features }: { groups: readonly Group[]
             </div>
           ))}
           <p className="text-sm text-muted-foreground">
-            Expiring documents are tracked automatically. A lapsed license, registration or insurance policy removes the driver or vehicle from dispatch until it&apos;s renewed.
+            If a license, registration or insurance expires, that driver or car stops taking rides until it&apos;s renewed.
           </p>
         </div>
       </div>

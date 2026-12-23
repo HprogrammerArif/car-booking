@@ -22,7 +22,7 @@ export function RideLifecycle({ steps }: { steps: readonly Step[] }) {
       <div className="mx-auto max-w-site px-4">
         <div className="mb-8 grid gap-6 md:mb-14 lg:grid-cols-2 lg:items-end lg:gap-16">
           <div>
-            <p className="eyebrow mb-4 md:mb-5">01 — For riders</p>
+            <p className="eyebrow mb-4 md:mb-5">For riders</p>
             <h2 className="display text-[2.5rem] md:text-6xl">
               <MaskLines lines={["From request", "to receipt."]} />
             </h2>
@@ -87,7 +87,7 @@ function PhoneMock({ steps, active }: { steps: readonly Step[]; active: number }
         <div className="overflow-hidden rounded-[1.75rem] border bg-card ring-1 ring-inset ring-white/5">
           {/* header */}
           <div className="flex items-center justify-between px-6 pt-6">
-            <span className="eyebrow">Booking #DO-20481</span>
+            <span className="eyebrow">Booking RZV-7K2Q9M</span>
             <span
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[11px] transition-colors duration-500",

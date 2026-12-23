@@ -65,10 +65,8 @@ function earliestSlotToday(zone: string) {
 const localToday = (zone: string) => clockAt(zone).date;
 
 export function QuickBookForm({
-  initial, submitLabel = "See vehicles and prices", className, layout = "card", draft: controlled, onDraftChange, hourly, quiet,
+  initial, submitLabel = "See vehicles and prices", className, layout = "card", draft: controlled, onDraftChange, hourly,
 }: {
-  /** Bar layout: leave out the payment note under the form (the page says it already); errors still show. */
-  quiet?: boolean;
   initial?: BookingDraft; submitLabel?: string; className?: string; layout?: "card" | "bar";
   /** Hourly bookings as admins set them up; null or missing: not offered. */
   hourly?: HourlyOptions | null;
@@ -252,7 +250,7 @@ export function QuickBookForm({
         <div className="mt-3 h-5 text-center text-xs">
           {firstError ? (
             <p role="alert" className="text-destructive">{firstError}</p>
-          ) : !quiet && (
+          ) : (
             <p className="text-muted-foreground">Pay when you book. Full refund before a driver accepts.</p>
           )}
         </div>

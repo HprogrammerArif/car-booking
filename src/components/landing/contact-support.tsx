@@ -20,13 +20,13 @@ export function ContactSupport() {
       <div className="mx-auto max-w-site px-4">
         <div className="mb-8 grid gap-6 md:mb-14 lg:grid-cols-2 lg:items-end lg:gap-16">
           <div>
-            <p className="eyebrow mb-5">08 — Contact &amp; support</p>
+            <p className="eyebrow mb-5">Contact &amp; support</p>
             <h2 className="display text-4xl md:text-6xl">
               <MaskLines lines={["Need a hand?", <span key="b" className="text-muted-foreground">We&apos;re here.</span>]} />
             </h2>
           </div>
           <p className="max-w-lg text-muted-foreground">
-            Questions about a booking, a payment, driving or your fleet? Reach the team directly or send us a message.
+            Questions about a ride or a payment? Email us, call, or send a message.
           </p>
         </div>
 

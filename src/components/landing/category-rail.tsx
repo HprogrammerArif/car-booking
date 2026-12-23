@@ -11,7 +11,6 @@ import { isLocalUrl } from "@/lib/catalog-shared";
 import { PhotoCredit } from "@/components/common/photo-credit";
 import { EASE, MaskLines } from "./reveal";
 
-const usd = (n: number) => `$${n.toFixed(2)}`;
 
 /** Desktop shows a separate detail card; below this width the picked row opens in place. */
 const wide = () => typeof window !== "undefined" && window.matchMedia("(min-width: 64rem)").matches;
@@ -37,7 +36,7 @@ export function CategoryRail({ categories }: { categories: VehicleCategory[] }) 
       <div className="mx-auto max-w-site px-4">
         <div className="mb-8 flex flex-wrap md:mb-14 items-end justify-between gap-6">
           <div>
-            <p className="eyebrow mb-5">02 — The fleet</p>
+            <p className="eyebrow mb-5">The fleet</p>
             <h2 className="display text-4xl md:text-6xl">
               <MaskLines lines={["Six classes.", "One standard."]} />
             </h2>
@@ -76,7 +75,6 @@ export function CategoryRail({ categories }: { categories: VehicleCategory[] }) 
                     <span className={cn("min-w-0 flex-1 truncate text-2xl font-semibold tracking-tight transition-colors sm:text-3xl md:text-4xl", selected ? "text-foreground" : "text-muted-foreground/60")}>
                       {c.name}
                     </span>
-                    <span className="hidden font-mono text-sm text-muted-foreground sm:block">base {usd(c.baseFare)}</span>
                     <span className={cn("shrink-0 font-mono text-xs transition-colors", selected ? "text-primary" : "text-muted-foreground")}>{c.eta || `${c.passengers} seats`}</span>
                     <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-300 lg:hidden", selected && "rotate-180 text-foreground")} />
                   </button>
@@ -153,7 +151,7 @@ export function CategoryRail({ categories }: { categories: VehicleCategory[] }) 
   );
 }
 
-const NOTE = "Estimates only. Your price is quoted when you book and confirmed when the ride is completed.";
+const NOTE = "You see the exact price for your trip before you book, and it doesn't change.";
 
 /** One class's photo, for the in-place view on phones. */
 function ClassPhoto({ category: c, sizes }: { category: VehicleCategory; sizes: string }) {
@@ -182,12 +180,6 @@ function ClassDetails({ category: c, compact = false }: { category: VehicleCateg
       Book {c.name}
     </Link>
   );
-  const prices = (
-    <dl className={cn("grid grid-cols-2 font-mono text-sm", compact ? "gap-6" : "mt-6 gap-4 border-t pt-5")}>
-      <div><dt className="text-xs text-muted-foreground">Base</dt><dd className="mt-1">{usd(c.baseFare)}</dd></div>
-      <div><dt className="text-xs text-muted-foreground">Per km, first 50 km</dt><dd className="mt-1">{usd(c.perKm)}</dd></div>
-    </dl>
-  );
   return (
     <>
       <div className="flex items-baseline justify-between gap-4">
@@ -203,16 +195,8 @@ function ClassDetails({ category: c, compact = false }: { category: VehicleCateg
       </div>
 
       {compact ? (
-        <div className="mt-5 flex items-end justify-between gap-6 border-t pt-5">
-          {prices}
-          {book}
-        </div>
-      ) : (
-        <>
-          {prices}
-          {book}
-        </>
-      )}
+        <div className="mt-5 flex justify-end border-t pt-5">{book}</div>
+      ) : book}
     </>
   );
 }
