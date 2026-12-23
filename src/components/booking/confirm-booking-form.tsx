@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { CreditCard, Loader2, Lock, RefreshCw, Timer } from "lucide-react";
 import { CardPayment } from "@/components/payments/card-payment";
@@ -20,18 +20,40 @@ import type { PayNow } from "@/lib/payments";
  * On phones the button sits in a bar pinned to the bottom of the screen, with the price
  * beside it, so the rider can read the trip above and confirm without hunting for it.
  */
-export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, heldForMs }: {
+export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, heldForMs, tripKey, loginHref }: {
   quoteToken: string; fareLabel: string; fareCents: number; pay: PayNow | null;
   /** How long this price is still good for, measured on the server when the page was made. */
   heldForMs?: number;
+  /** Identifies this trip, so details saved before logging in are only restored for the same one. */
+  tripKey: string;
+  /** Set for guests: the button saves what they typed and sends them here to log in or sign up. */
+  loginHref?: string;
 }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(createBooking, undefined);
   const left = useCountdown(heldForMs);
   const expired = left === 0;
   const fresh = () => router.refresh();
-  const [forSomeone, setForSomeone] = useState(false);
-  const [passengerPhone, setPassengerPhone] = useState("");
+  const [leaving, setLeaving] = useState(false);
+  // Back from logging in: what the rider typed before they left (null on the server).
+  const saved = useSyncExternalStore(noSubscribe, () => readSavedDetails(tripKey), () => null);
+
+  const toLogin = (e: React.FormEvent<HTMLFormElement>) => {
+    if (!loginHref) return;
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const text = (name: string) => String(form.get(name) ?? "");
+    saveDetails({
+      tripKey,
+      forSomeone: form.get("forSomeone") === "on",
+      passengerName: text("passengerName"),
+      passengerPhone: text("passengerPhone"),
+      notes: text("notes"),
+    });
+    setLeaving(true);
+    router.push(loginHref);
+  };
+  const busy = pending || leaving;
   const dueNow = pay?.nowCents ?? fareCents;
   const caption = pay?.mode === "DEPOSIT" ? `${pay.percent}% deposit now` : fareLabel;
 
@@ -62,7 +84,7 @@ export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, held
   }
 
   return (
-    <form action={action} className="h-fit space-y-4 rounded-2xl border bg-card p-5 md:sticky md:top-24 md:p-6">
+    <form action={action} onSubmit={toLogin} className="h-fit space-y-4 rounded-2xl border bg-card p-5 md:sticky md:top-24 md:p-6">
       <input type="hidden" name="quoteToken" value={quoteToken} />
       <div>
         <h2 className="text-lg font-semibold">Confirm your booking</h2>
@@ -84,32 +106,8 @@ export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, held
       </div>
       {pay && <PayBreakdown pay={pay} fareCents={fareCents} className="md:hidden" />}
       {left !== undefined && <PriceHold left={left} fareCents={fareCents} onRefresh={fresh} />}
-      <div className="space-y-3 rounded-xl border p-3">
-        <label className="flex cursor-pointer items-start gap-3 text-sm">
-          <input type="checkbox" name="forSomeone" checked={forSomeone} onChange={(e) => setForSomeone(e.target.checked)} className="mt-0.5 size-4 accent-primary" />
-          <span>
-            <span className="font-medium">I&apos;m booking for someone else</span>
-            <span className="block text-muted-foreground">Your driver gets their name and number. Booking emails still come to you.</span>
-          </span>
-        </label>
-        {forSomeone && (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="passengerName">Passenger&apos;s name</Label>
-              <Input id="passengerName" name="passengerName" autoComplete="off" required maxLength={120} placeholder="e.g. Rosa Diaz" />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="passengerPhone">Their mobile</Label>
-              <PhoneInput id="passengerPhone" value={passengerPhone} onChange={setPassengerPhone} />
-              <input type="hidden" name="passengerPhone" value={passengerPhone} />
-            </div>
-          </div>
-        )}
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="notes">Notes for your driver (optional)</Label>
-        <Textarea id="notes" name="notes" rows={3} maxLength={500} placeholder="Gate code, terminal, luggage..." />
-      </div>
+      {/* Remounts with the saved details once they're read in the browser. */}
+      <TripDetails key={saved ? "saved" : "new"} initial={saved} />
       {state && !state.ok && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{state.error}</p>}
       <p className="text-xs text-muted-foreground">By booking you agree to the <a href="/terms" target="_blank" className="underline underline-offset-4">terms</a>. You can cancel from the ride page before your ride starts.</p>
 
@@ -124,14 +122,90 @@ export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, held
             <RefreshCw aria-hidden className="size-4" /> Get a fresh price
           </Button>
         ) : (
-          <Button type="submit" size="lg" className="shrink-0 px-6 text-base md:w-full" disabled={pending}>
-            {pending && <Loader2 aria-hidden className="size-4 animate-spin" />}
+          <Button type="submit" size="lg" className="shrink-0 px-6 text-base md:w-full" disabled={busy}>
+            {busy && <Loader2 aria-hidden className="size-4 animate-spin" />}
             {pending ? "Booking..." : pay ? "Continue to payment" : "Confirm booking"}
           </Button>
         )}
       </div>
+      {loginHref && (
+        <p className="text-center text-xs text-muted-foreground">
+          Next, log in or create a free account. We&apos;ll bring you straight back here.
+        </p>
+      )}
     </form>
   );
+}
+
+/** Booking for someone else, and notes for the driver. */
+function TripDetails({ initial }: { initial: SavedDetails | null }) {
+  const [forSomeone, setForSomeone] = useState(initial?.forSomeone ?? false);
+  const [passengerPhone, setPassengerPhone] = useState(initial?.passengerPhone ?? "");
+  return (
+    <>
+      <div className="space-y-3 rounded-xl border p-3">
+        <label className="flex cursor-pointer items-start gap-3 text-sm">
+          <input type="checkbox" name="forSomeone" checked={forSomeone} onChange={(e) => setForSomeone(e.target.checked)} className="mt-0.5 size-4 accent-primary" />
+          <span>
+            <span className="font-medium">I&apos;m booking for someone else</span>
+            <span className="block text-muted-foreground">Your driver gets their name and number. Booking emails still come to you.</span>
+          </span>
+        </label>
+        {forSomeone && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="passengerName">Passenger&apos;s name</Label>
+              <Input id="passengerName" name="passengerName" autoComplete="off" required maxLength={120} placeholder="e.g. Rosa Diaz" defaultValue={initial?.passengerName} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="passengerPhone">Their mobile</Label>
+              <PhoneInput id="passengerPhone" value={passengerPhone} onChange={setPassengerPhone} />
+              <input type="hidden" name="passengerPhone" value={passengerPhone} />
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="notes">Notes for your driver (optional)</Label>
+        <Textarea id="notes" name="notes" rows={3} maxLength={500} placeholder="Gate code, terminal, luggage..." defaultValue={initial?.notes} />
+      </div>
+    </>
+  );
+}
+
+/** What a guest typed, kept for the trip in this tab while they log in or sign up. */
+type SavedDetails = { tripKey: string; forSomeone: boolean; passengerName: string; passengerPhone: string; notes: string };
+const SAVED_KEY = "rezerve:checkout-details";
+const noSubscribe = () => () => {};
+
+/** Read once per trip and kept, so every render sees the same object. */
+let savedRead: { tripKey: string; value: SavedDetails | null } | undefined;
+
+function saveDetails(details: SavedDetails) {
+  savedRead = undefined;
+  try {
+    sessionStorage.setItem(SAVED_KEY, JSON.stringify(details));
+  } catch {
+    // Storage blocked (private mode): they just type it again.
+  }
+}
+
+/** The details saved for this trip, if any. Taken out of storage on first read. */
+function readSavedDetails(tripKey: string): SavedDetails | null {
+  if (savedRead?.tripKey === tripKey) return savedRead.value;
+  let value: SavedDetails | null = null;
+  try {
+    const raw = sessionStorage.getItem(SAVED_KEY);
+    const parsed = raw ? (JSON.parse(raw) as SavedDetails) : null;
+    if (parsed?.tripKey === tripKey) {
+      value = parsed;
+      sessionStorage.removeItem(SAVED_KEY);
+    }
+  } catch {
+    value = null;
+  }
+  savedRead = { tripKey, value };
+  return value;
 }
 
 /** Due now, and (deposit) what's charged after the ride. */
