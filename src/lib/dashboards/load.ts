@@ -2,7 +2,7 @@ import "server-only";
 import { api } from "@/lib/api/server";
 import type {
   AdminDriver, AdminProvider, AdminStats, Assignment, AuditEntry, Booking, BookingStatus, Category, Compensation, DriverEarnings, DriverHistory,
-  DriverInvitation, DriverProfile, FleetEarnings, FleetHistory, Invitation, Job, Page, Payouts, PayoutItem, PayoutTotals, Provider, ProviderDriver, Vehicle, AdminFixedRoute,
+  DriverInvitation, DriverProfile, FleetEarnings, FleetHistory, Invitation, Job, Me, Page, Payouts, PayoutItem, PayoutTotals, Provider, ProviderDriver, Vehicle, AdminFixedRoute,
 } from "@/lib/api/types";
 import type { Role, SessionUser } from "@/lib/auth/roles";
 import { BOOKING_STATUS, day, miles, money, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
@@ -12,7 +12,7 @@ import { TRUST_FACTS } from "@/lib/mock/content";
 import { getFleet, toVehicleCategory } from "@/lib/catalog";
 import { revenueChart, revenueStat, type Revenue } from "./revenue";
 import type {
-  DashboardConfig, DashboardRow, DashboardSection, ListFilter, PanelData, PapersVehicle, PaymentSettings, PayoutRole, RowAction, StripeConnectState, WorkItem,
+  AccountSettings, DashboardConfig, DashboardRow, DashboardSection, ListFilter, PanelData, PapersVehicle, PaymentSettings, PayoutRole, RowAction, StripeConnectState, WorkItem,
 } from "./types";
 import { pickupWhen } from "@/lib/pickup-time";
 import {
@@ -60,7 +60,7 @@ async function customer(tz: string): Promise<DashboardConfig> {
       { id: "receipts", label: "Receipts", icon: "receipt" },
     ],
     workspace: {
-      noun: "vehicle classes", priceLabel: "Minimum fare", items, favourites: true, closestLabel: "Recommended",
+      noun: "vehicle classes", nounOne: "vehicle class", priceLabel: "Minimum fare", items, favourites: true, closestLabel: "Recommended",
       filters: [{ key: "Class", label: "Vehicle class", kind: "checks" }, { key: "Seats", label: "Seats", kind: "pills" }, { key: "Luggage", label: "Luggage", kind: "pills" }],
       empty: { title: "No vehicle classes yet", text: "Check back soon." },
     },
@@ -200,8 +200,10 @@ async function driver(tz: string): Promise<DashboardConfig> {
     ],
     workspace: {
       // The empty state already lists the blockers, so the notice would repeat them.
-      noun: "jobs available", priceLabel: "Estimated pay", closestLabel: "Shortest trip", items, notice: blockers.length ? undefined : notice,
+      noun: "jobs available", nounOne: "job available", priceLabel: "Estimated pay", closestLabel: "Shortest trip", items, notice: blockers.length ? undefined : notice,
       filters: [{ key: "Ride type", label: "Ride type", kind: "checks" }, { key: "Class", label: "Vehicle class", kind: "checks" }, { key: "Company", label: "Fleet", kind: "checks" }],
+      // Jobs go to the first driver who accepts: keep the list fresh without a reload.
+      refreshEvery: board.canAcceptJobs ? 30_000 : undefined,
       empty: board.canAcceptJobs
         ? {
             title: classList ? `No open ${classList} rides right now` : "No open jobs right now",
@@ -401,7 +403,7 @@ async function provider(tz: string): Promise<DashboardConfig> {
   return {
     nav: PROVIDER_NAV,
     workspace: {
-      noun: "vehicles in your fleet", priceLabel: "Completed fares", closestLabel: "Top earners", items, notice,
+      noun: "vehicles in your fleet", nounOne: "vehicle in your fleet", priceLabel: "Completed fares", closestLabel: "Top earners", items, notice,
       filters: [{ key: "Status", label: "Status", kind: "checks" }, { key: "Class", label: "Vehicle class", kind: "checks" }],
       empty: { title: "No vehicles yet", text: "Add your first vehicle with its registration and insurance details. We review each one before it can take rides.", href: "/dashboard/provider?view=add-vehicle", cta: "Add a vehicle" },
     },
@@ -627,7 +629,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
       { id: "audit", label: "Audit log", icon: "scroll" },
     ],
     workspace: {
-      noun: "recent bookings", priceLabel: "Fare", closestLabel: "Highest fare", items,
+      noun: "recent bookings", nounOne: "recent booking", priceLabel: "Fare", closestLabel: "Highest fare", items,
       filters: [{ key: "Status", label: "Status", kind: "checks" }, { key: "Class", label: "Vehicle class", kind: "checks" }],
       empty: { title: "No bookings yet", text: "Bookings appear here as riders make them." },
       server: { nextCursor: bookings.nextCursor, search: "Search by reference, rider, driver, fleet or place" },
@@ -794,7 +796,33 @@ async function admin(tz: string): Promise<DashboardConfig> {
 
 const LOADERS: Record<Role, (tz: string) => Promise<DashboardConfig>> = { customer, driver, provider, admin };
 
+/** Every dashboard ends with Account: details, password, job alerts (drivers) and deleting the account. */
+function withAccount(config: DashboardConfig, me: Me, role: Role): DashboardConfig {
+  const account: AccountSettings = {
+    role, name: me.name, email: me.email, phone: me.phone ?? "", hasPassword: me.hasPassword,
+    ...(role === "driver" ? { jobAlerts: me.newJobEmails } : {}),
+    canDelete: role === "customer" || role === "driver",
+  };
+  return {
+    ...config,
+    nav: [...config.nav, { id: "account", label: "Account", icon: "user" }],
+    panels: {
+      ...config.panels,
+      account: {
+        title: "Account",
+        text: role === "driver"
+          ? "Your name, phone, password and job alerts. Your license and documents are under Profile."
+          : "Your name, phone and password.",
+        stats: [],
+        forms: [{ type: "account", account }],
+        sections: [],
+      },
+    },
+  };
+}
+
 /** Builds the signed-in user's dashboard from the API. */
 export async function loadDashboard(user: SessionUser): Promise<DashboardConfig> {
-  return LOADERS[user.role](await viewerTimeZone());
+  const [config, me] = await Promise.all([LOADERS[user.role](await viewerTimeZone()), api<Me>("/me")]);
+  return withAccount(config, me, user.role);
 }
