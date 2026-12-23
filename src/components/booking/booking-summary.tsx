@@ -2,7 +2,7 @@ import { CalendarDays, MapPin, Navigation, Users } from "lucide-react";
 import type { FareBreakdown, QuoteRoute } from "@/lib/api/types";
 import { hoursLabel, tripLabel } from "@/lib/booking";
 import { tripWhen } from "./trip-strip";
-import { money } from "@/lib/format";
+import { duration, miles, money } from "@/lib/format";
 import type { BookingDraft } from "@/types";
 import { RouteMap, type DroppedPlace } from "./route-map";
 
@@ -36,7 +36,7 @@ export function BookingSummary({ draft, route, fare, editable, onDestinationChan
         <div className="flex gap-3"><CalendarDays className="mt-0.5 size-4 shrink-0 text-brand-ink" /><div><dt className="text-xs text-muted-foreground">{tripLabel(draft.tripType)}</dt><dd>{tripWhen(draft) ?? "Choose a date and time"}</dd></div></div>
         <div className="flex gap-3"><Users className="mt-0.5 size-4 shrink-0 text-brand-ink" /><div><dt className="text-xs text-muted-foreground">Group</dt><dd>{draft.passengers} {draft.passengers === 1 ? "passenger" : "passengers"} · {draft.bags ?? 0} {draft.bags === 1 ? "bag" : "bags"}</dd></div></div>
       </dl>
-      {route?.hours ? <div className="border-t pt-3 text-sm text-muted-foreground">By the hour · {hoursLabel(route.hours)}, going wherever you ask</div> : route && <div className="border-t pt-3 text-sm text-muted-foreground">{route.distanceKm} km · about {route.durationMinutes} min{round ? " each way" : ""}{route.via?.length ? ` · via ${route.via.length} ${route.via.length === 1 ? "stop" : "stops"}` : ""}</div>}
+      {route?.hours ? <div className="border-t pt-3 text-sm text-muted-foreground">By the hour · {hoursLabel(route.hours)}, going wherever you ask</div> : route && <div className="border-t pt-3 text-sm text-muted-foreground">{miles(route.distanceKm)} · about {duration(route.durationMinutes)}{round ? " each way" : ""}{route.via?.length ? ` · via ${route.via.length} ${route.via.length === 1 ? "stop" : "stops"}` : ""}</div>}
       {fare && (
         <div className="space-y-1 border-t pt-3 text-sm">
           <div className="flex justify-between"><span>{fare.label}{round ? " (round trip)" : ""}</span><span className="font-semibold">{money(fare.cents)}</span></div>
@@ -71,7 +71,7 @@ function FareParts({ parts }: { parts: FareBreakdown }) {
       </dl>
     );
   }
-  const km = `${parts.distanceKm.toLocaleString("en-US", { maximumFractionDigits: 1 })} km`;
+  const km = miles(parts.distanceKm);
   const rows: [string, number][] = [
     [round ? "Base fare, both ways" : "Base fare", parts.baseCents],
     [round ? `Distance, ${km} each way` : `Distance, ${km}`, parts.distanceCents],

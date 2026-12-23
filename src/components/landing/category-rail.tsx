@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowUpRight, Briefcase, ChevronDown, User } from "lucide-react";
 import type { VehicleCategory } from "@/types";
 import { cn } from "@/lib/utils";
+import { KM_PER_MILE } from "@/lib/format";
 import { isLocalUrl } from "@/lib/catalog-shared";
 import { PhotoCredit } from "@/components/common/photo-credit";
 import { EASE, MaskLines } from "./reveal";
@@ -185,7 +186,7 @@ function ClassDetails({ category: c, compact = false }: { category: VehicleCateg
   const prices = (
     <dl className={cn("grid grid-cols-2 font-mono text-sm", compact ? "gap-6" : "mt-6 gap-4 border-t pt-5")}>
       <div><dt className="text-xs text-muted-foreground">Base</dt><dd className="mt-1">{usd(c.baseFare)}</dd></div>
-      <div><dt className="text-xs text-muted-foreground">Per km, first 50 km</dt><dd className="mt-1">{usd(c.perKm)}</dd></div>
+      <div><dt className="text-xs text-muted-foreground">Per mile</dt><dd className="mt-1">{usd(c.perKm * KM_PER_MILE)}</dd></div>
     </dl>
   );
   return (

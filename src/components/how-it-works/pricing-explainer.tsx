@@ -1,17 +1,19 @@
 import { BadgeDollarSign, CalendarClock, CreditCard, HandCoins, RotateCcw } from "lucide-react";
 import { Reveal } from "@/components/landing/reveal";
+import { KM_PER_MILE } from "@/lib/format";
 import { SectionHead } from "./section-head";
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
-const EXAMPLE_KM = 27;
+const EXAMPLE_MILES = 17;
 
 /** How a fare is made, when the card is charged, refunds and tips. */
 type Fare = { id: string; name: string; baseFare: number; perKm: number };
 
 export function PricingExplainer({ example, classes }: { example: Fare; classes: Fare[] }) {
-  const priced = classes.map((c) => ({ ...c, total: c.baseFare + EXAMPLE_KM * c.perKm }));
+  const priced = classes.map((c) => ({ ...c, total: c.baseFare + EXAMPLE_MILES * c.perKm * KM_PER_MILE }));
   const max = Math.max(...priced.map((c) => c.total));
-  const distance = EXAMPLE_KM * example.perKm;
+  const perMile = example.perKm * KM_PER_MILE;
+  const distance = EXAMPLE_MILES * perMile;
   const total = example.baseFare + distance;
 
   return (
@@ -31,11 +33,11 @@ export function PricingExplainer({ example, classes }: { example: Fare; classes:
               <span className="rounded-full border px-2.5 py-1 font-mono text-[11px] text-muted-foreground">Example estimate</span>
             </div>
             <p className="mt-5 text-sm text-muted-foreground">
-              {example.name} · LAX → Santa Monica Pier · {EXAMPLE_KM} km
+              {example.name} · LAX → Santa Monica Pier · {EXAMPLE_MILES} mi
             </p>
             <dl className="mt-6 space-y-3 font-mono text-sm">
               <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Base fare</dt><dd>{usd(example.baseFare)}</dd></div>
-              <div className="flex justify-between gap-4"><dt className="text-muted-foreground">{EXAMPLE_KM} km × {usd(example.perKm)}/km</dt><dd>{usd(distance)}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-muted-foreground">{EXAMPLE_MILES} mi × {usd(perMile)}/mi</dt><dd>{usd(distance)}</dd></div>
               <div className="flex items-baseline justify-between gap-4 border-t pt-4 text-base font-semibold"><dt>Your price</dt><dd className="text-2xl">{usd(total)}</dd></div>
             </dl>
             <div className="mt-8 border-t pt-6">
@@ -53,7 +55,7 @@ export function PricingExplainer({ example, classes }: { example: Fare; classes:
               </ul>
             </div>
             <p className="mt-auto pt-6 text-xs leading-relaxed text-muted-foreground">
-              Each vehicle class has a base fare and a per-km rate, set per 50 km band so long trips are priced fairly. A
+              Each vehicle class has a base fare and a rate per mile. A
               minimum fare applies to very short trips. The price you see before booking is the price you pay.
             </p>
           </Reveal>

@@ -16,7 +16,8 @@ export type Op =
   | { kind: "assignment.end"; id: string }
   | { kind: "verify"; entity: "drivers" | "providers" | "vehicles"; id: string; decision: "APPROVED" | "REJECTED" | "SUSPENDED" }
   | { kind: "user.status"; id: string; status: "ACTIVE" | "SUSPENDED" }
-  | { kind: "vehicle.clearPhotos"; id: string };
+  | { kind: "vehicle.clearPhotos"; id: string }
+  | { kind: "booking.cancel"; id: string };
 
 export type RowAction = {
   label: string;
@@ -171,6 +172,8 @@ export type WorkItem = {
   /** Label of the link strip shown when the card has an `href`. */
   cta?: string;
   action?: { label: string; done: string; op: Op };
+  /** Buttons at the bottom of the details panel, e.g. an admin cancelling a ride. */
+  actions?: RowAction[];
   /** A real photo of the vehicle class; without one the card draws the car. */
   photo?: { src: string; alt: string };
   /** Everything about the item, shown in a side panel when the card is opened (cards without an `href`). */

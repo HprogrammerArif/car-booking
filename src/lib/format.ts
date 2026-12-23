@@ -4,6 +4,15 @@ import type { BookingStatus, VehicleStatus, VerificationStatus } from "@/lib/api
 export const money = (cents: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
 
+export const KM_PER_MILE = 1.609344;
+
+/** A distance for riders and drivers, e.g. 14.6 (km) → "9.1 mi". */
+export const miles = (km: number) =>
+  `${(km / KM_PER_MILE).toLocaleString("en-US", { maximumFractionDigits: 1 })} mi`;
+
+/** A trip's length in time, e.g. 28 → "28 min", 95 → "1 h 35 min". */
+export const duration = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`);
+
 export const BOOKING_STATUS: Record<BookingStatus, string> = {
   PENDING: "Waiting for payment",
   SEARCHING: "Finding a driver",
