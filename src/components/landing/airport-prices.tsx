@@ -22,20 +22,10 @@ function bookHref(r: FixedRoute, categoryId: string) {
   return `/book?${q.toString()}`;
 }
 
-/**
- * "Fixed airport prices": popular routes at a set price, so a rider knows
- * the cost before typing an address. Hidden until an admin adds a route.
- */
-export function AirportPrices({ routes }: { routes: FixedRoute[] }) {
+/** Popular routes at a set price, each with a button that starts booking it. Admins set them. */
+export function FixedPriceCards({ routes }: { routes: FixedRoute[] }) {
   if (!routes.length) return null;
   return (
-    <section aria-labelledby="airport-prices" className="border-b bg-background py-12 md:py-20">
-      <div className="mx-auto max-w-site px-4">
-        <div className="mb-8 max-w-2xl md:mb-10">
-          <p className="eyebrow mb-4">Airport rides</p>
-          <h2 id="airport-prices" className="display text-3xl md:text-5xl">Fixed airport prices.</h2>
-          <p className="mt-3 text-muted-foreground">The price you see is the price you pay, whatever the traffic.</p>
-        </div>
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {routes.map((r) => {
             const from = r.prices.reduce((a, b) => (b.fareCents < a.fareCents ? b : a));
@@ -60,7 +50,5 @@ export function AirportPrices({ routes }: { routes: FixedRoute[] }) {
             );
           })}
         </ul>
-      </div>
-    </section>
   );
 }
