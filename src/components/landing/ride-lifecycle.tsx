@@ -1,64 +1,108 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { AnimatePresence, motion, useMotionValueEvent, useScroll } from "motion/react";
+import { AnimatePresence, motion, useInView, useReducedMotion } from "motion/react";
 import { Check, CreditCard, Star } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EASE, MaskLines } from "./reveal";
 
 type Step = { status: string; title: string; text: string };
 
+/** How long each step stays on screen while the walkthrough plays by itself. */
+const STEP_MS = 3800;
+
 export function RideLifecycle({ steps }: { steps: readonly Step[] }) {
   const ref = useRef<HTMLDivElement>(null);
+  const inView = useInView(ref, { amount: 0.4 });
+  const reduceMotion = useReducedMotion();
   const [active, setActive] = useState(0);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start 60%", "end 60%"] });
-  useMotionValueEvent(scrollYProgress, "change", (p) => {
-    setActive(Math.min(steps.length - 1, Math.max(0, Math.floor(p * steps.length))));
-  });
+  const [paused, setPaused] = useState(false);
+  const playing = inView && !paused && !reduceMotion;
+
+  // Plays through the steps on its own while the section is on screen.
+  // Hovering or focusing the list pauses it; picking a step jumps there.
+  useEffect(() => {
+    if (!playing) return;
+    const t = setTimeout(() => setActive((a) => (a + 1) % steps.length), STEP_MS);
+    return () => clearTimeout(t);
+  }, [playing, active, steps.length]);
 
   return (
-    <section className="py-12 md:py-24 lg:py-32">
+    <section className="py-12 md:py-24 lg:py-28">
       <div className="mx-auto max-w-site px-4">
-        <div className="mb-8 grid gap-6 md:mb-14 lg:grid-cols-2 lg:items-end lg:gap-16">
+        <div className="mb-8 grid gap-6 md:mb-12 lg:grid-cols-2 lg:items-end lg:gap-16">
           <div>
             <p className="eyebrow mb-4 md:mb-5">01 — For riders</p>
             <h2 className="display text-[2.5rem] md:text-6xl">
               <MaskLines lines={["From request", "to receipt."]} />
             </h2>
           </div>
-          <p className="hidden max-w-lg text-muted-foreground md:block">
-            Every booking moves through the same clear set of states. You always know who is coming, in what car, and when you&apos;ll be charged.
+          <p className="max-w-lg text-muted-foreground">
+            You always know who&apos;s coming, in what car, and what you&apos;ll pay. The price is fixed when you book.
           </p>
         </div>
 
-        <div ref={ref} className="grid gap-12 lg:grid-cols-2 lg:gap-16">
+        <div ref={ref} className="grid gap-12 lg:grid-cols-2 lg:items-start lg:gap-16">
           <div className="hidden lg:block">
-            <div className="sticky top-32 w-full">
-              <PhoneMock steps={steps} active={active} />
-            </div>
+            <PhoneMock steps={steps} active={active} />
           </div>
 
-          <ol className="relative">
-            <span aria-hidden className="absolute left-[11px] top-2 h-[calc(100%-1.5rem)] w-px bg-border" />
-            {steps.map((s, i) => (
-              <li key={s.status} className="relative flex gap-4 pb-5 last:pb-0 md:gap-6 md:pb-14 lg:min-h-[36vh]">
-                <span
-                  className={cn(
-                    "relative z-10 mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border bg-background font-mono text-[10px] transition-colors duration-500 md:mt-1",
-                    // Phones show every step as done-able; the scroll-linked highlight is for desktop.
-                    i <= active && "lg:border-primary lg:bg-primary lg:text-primary-foreground",
-                  )}
-                >
-                  {i < active ? <><Check className="hidden size-3 lg:block" /><span className="lg:hidden">{i + 1}</span></> : i + 1}
-                </span>
-                <div className={cn("transition-opacity duration-500 lg:opacity-30", i === active && "lg:opacity-100")}>
-                  <p className="font-mono text-[11px] text-brand-ink md:text-xs">{s.status}</p>
-                  <h3 className="mt-1 text-lg font-semibold tracking-tight md:mt-2 md:text-3xl">{s.title}</h3>
-                  <p className="mt-1 max-w-xl text-sm text-muted-foreground md:mt-3 md:text-base">{s.text}</p>
-                </div>
-              </li>
-            ))}
+          <ol
+            className="relative"
+            onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
+            onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}
+          >
+            <span aria-hidden className="absolute left-[11px] top-3 h-[calc(100%-1.5rem)] w-px bg-border lg:left-[27px] lg:top-7 lg:h-[calc(100%-3.5rem)]" />
+            {steps.map((s, i) => {
+              const on = i === active;
+              return (
+                <li key={s.status} className="relative pb-5 last:pb-0 lg:pb-1">
+                  <button
+                    type="button"
+                    onClick={() => setActive(i)}
+                    aria-current={on ? "step" : undefined}
+                    className={cn(
+                      "flex w-full gap-4 rounded-2xl text-left transition-colors duration-300 md:gap-6 lg:px-4 lg:py-4",
+                      "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                      on ? "lg:bg-muted/70" : "lg:hover:bg-muted/40",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "relative z-10 mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border bg-background font-mono text-[10px] transition-colors duration-500 md:mt-1",
+                        // Phones show every step at once; the highlight is for desktop.
+                        i <= active && "lg:border-primary lg:bg-primary lg:text-primary-foreground",
+                      )}
+                    >
+                      {i < active ? <><Check className="hidden size-3 lg:block" /><span className="lg:hidden">{i + 1}</span></> : i + 1}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-mono text-[11px] text-muted-foreground md:text-xs">{s.status}</span>
+                      <span className={cn("mt-1 block text-lg font-semibold tracking-tight transition-colors md:text-2xl", !on && "lg:text-muted-foreground")}>
+                        {s.title}
+                      </span>
+                      {/* On desktop only the current step opens; phones show every step's text. */}
+                      <span className={cn("grid transition-[grid-template-rows] duration-500 ease-out", on ? "grid-rows-[1fr]" : "grid-rows-[1fr] lg:grid-rows-[0fr]")}>
+                        <span className="overflow-hidden">
+                          <span className="mt-1 block max-w-xl text-sm text-muted-foreground md:mt-2 md:text-base">{s.text}</span>
+                        </span>
+                      </span>
+                      {on && playing && (
+                        <span aria-hidden className="mt-4 hidden h-0.5 overflow-hidden rounded-full bg-border lg:block">
+                          <motion.span
+                            key={active}
+                            className="block h-full origin-left rounded-full bg-primary"
+                            initial={{ scaleX: 0 }} animate={{ scaleX: 1 }}
+                            transition={{ duration: STEP_MS / 1000, ease: "linear" }}
+                          />
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ol>
         </div>
       </div>
@@ -68,10 +112,10 @@ export function RideLifecycle({ steps }: { steps: readonly Step[] }) {
 
 /** One line of live detail under the status, per lifecycle step (by index). */
 const STEP_DETAIL = [
-  "Matching nearby SUVs…",
-  "Jordan accepted · arriving in 6 min",
-  "4 min away · 1.2 mi",
-  "Heading to Santa Monica Pier · 18 min left",
+  "Sending your trip to SUV drivers…",
+  "Jordan accepted your ride",
+  "Jordan is driving to LAX",
+  "Look for a black Tahoe, plate 8KZM214",
   "Dropped off at 9:42 PM",
 ];
 
@@ -87,7 +131,7 @@ function PhoneMock({ steps, active }: { steps: readonly Step[]; active: number }
         <div className="overflow-hidden rounded-[1.75rem] border bg-card ring-1 ring-inset ring-white/5">
           {/* header */}
           <div className="flex items-center justify-between px-6 pt-6">
-            <span className="eyebrow">Booking #DO-20481</span>
+            <span className="eyebrow">Ride RZV-K7M4QX</span>
             <span
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[11px] transition-colors duration-500",
@@ -203,12 +247,12 @@ function PhoneMock({ steps, active }: { steps: readonly Step[]; active: number }
           {/* fare */}
           <div className="mt-5 flex items-center justify-between border-t bg-white/[0.03] px-6 py-5">
             <div>
-              <p className="text-sm text-muted-foreground">{last ? "Total paid" : "Estimated fare"}</p>
+              <p className="text-sm text-muted-foreground">{last ? "Total paid" : "Paid upfront"}</p>
               <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground/80">
-                {last ? <><Check className="size-3 text-primary" />Receipt sent</> : <><CreditCard className="size-3" />Visa •• 4242</>}
+                {last ? <><Check className="size-3 text-primary" />Receipt on your ride page</> : <><CreditCard className="size-3" />Visa •• 1881 · fixed price</>}
               </p>
             </div>
-            <span className="font-mono text-2xl font-semibold tabular-nums">{last ? "$38.40" : "$34–39"}</span>
+            <span className="font-mono text-2xl font-semibold tabular-nums">$38.40</span>
           </div>
         </div>
       </div>

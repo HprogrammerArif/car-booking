@@ -52,11 +52,11 @@ export const TRUST_FACTS = [
 
 /** Mirrors the customer-visible subset of booking statuses (PRD §4.3). */
 export const LIFECYCLE_STEPS = [
-  { status: "Searching for a driver", title: "You request, we match", text: "Your trip goes out to verified drivers with an approved car in the class you chose." },
-  { status: "Driver assigned", title: "A real person confirms", text: "See your driver's name, car and plate as soon as they accept." },
-  { status: "Driver on the way", title: "Follow every step", text: "Your ride page shows each update, from on the way to arrived." },
-  { status: "Ride in progress", title: "Get in the right car", text: "Check the plate and car match before you get in." },
-  { status: "Completed", title: "Receipt, and a tip if you like", text: "Your receipt is on the ride page, where you can tip your driver. Every cent of it goes to them." },
+  { status: "Searching for a driver", title: "We find your driver", text: "Your trip goes to verified drivers with an approved car in the class you chose." },
+  { status: "Driver assigned", title: "A real person accepts", text: "You see their name, photo, car and plate as soon as they accept." },
+  { status: "Driver on the way", title: "They head to you", text: "Your ride page updates by itself, so you always know where things stand." },
+  { status: "Driver arrived", title: "Check the plate, then get in", text: "We let you know when they're there. Match the car and plate before you get in." },
+  { status: "Completed", title: "No surprise at the end", text: "You paid upfront, so there's nothing more to pay. Your receipt is on the ride page, and every cent of a tip goes to your driver." },
 ] as const;
 
 export const VERIFICATION_CHECKS = [
