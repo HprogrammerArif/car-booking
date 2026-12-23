@@ -21,17 +21,14 @@ export const FOOTER_NAV = {
     { href: "/contact", label: "Contact" },
     { href: "/help", label: "Help center" },
   ],
-  Ride: [
+  Riders: [
     { href: "/book", label: "Book a ride" },
+    { href: "/how-it-works", label: "How it works" },
     { href: "/categories", label: "Vehicle categories" },
     { href: "/safety", label: "Safety" },
   ],
-  Partner: [
+  "Drivers & fleets": [
     { href: "/drivers/register", label: "Drive with us" },
     { href: "/providers/register", label: "Register your fleet" },
-  ],
-  Legal: [
-    { href: "/terms", label: "Terms & conditions" },
-    { href: "/privacy", label: "Privacy policy" },
   ],
 } as const;

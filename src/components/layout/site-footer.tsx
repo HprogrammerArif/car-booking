@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Mail, MapPin, Phone } from "lucide-react";
+import { ArrowUpRight, Lock, Mail, MapPin, Phone } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { BRAND, FOOTER_NAV } from "@/lib/config";
 import { cn } from "@/lib/utils";
@@ -12,9 +12,8 @@ async function CurrentYear() {
 }
 
 const LEGAL = [
-  { href: "/terms", label: "Terms" },
-  { href: "/privacy", label: "Privacy" },
-  { href: "/contact", label: "Contact" },
+  { href: "/terms", label: "Terms & conditions" },
+  { href: "/privacy", label: "Privacy policy" },
 ] as const;
 
 /** Follows the site theme: white in light mode, black in dark mode. */
@@ -31,8 +30,8 @@ export function SiteFooter() {
         <div className="grain absolute inset-0 opacity-[0.05]" />
       </div>
 
-      <div className="mx-auto max-w-site px-4 pt-16 md:pt-20">
-        <div className="grid gap-12 lg:grid-cols-[1.4fr_2fr] lg:gap-20">
+      <div className="mx-auto max-w-site px-4 py-14 md:py-16">
+        <div className="grid gap-12 lg:grid-cols-[1.2fr_2fr] lg:gap-20">
           {/* brand */}
           <div className="max-w-sm">
             <Logo />
@@ -62,7 +61,7 @@ export function SiteFooter() {
           </div>
 
           {/* links */}
-          <nav aria-label="Footer" className="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-4">
+          <nav aria-label="Footer" className="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-3">
             {Object.entries(FOOTER_NAV).map(([title, links]) => (
               <div key={title}>
                 <h3 className="eyebrow mb-5">{title}</h3>
@@ -79,17 +78,13 @@ export function SiteFooter() {
             ))}
           </nav>
         </div>
-
-        {/* oversized wordmark, echoing the ribbon on the crest */}
-        <p aria-hidden className="pointer-events-none mt-16 select-none whitespace-nowrap text-center text-[clamp(3.5rem,14vw,12.5rem)] font-semibold uppercase leading-[0.8] tracking-[0.12em] text-foreground/[0.06] md:mt-20">
-          {BRAND.name}
-        </p>
       </div>
 
       <div className="border-t">
-        <div className="mx-auto flex max-w-site flex-col gap-3 px-4 py-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+        <div className="mx-auto flex max-w-site flex-col gap-3 px-4 py-6 text-xs text-muted-foreground md:flex-row md:items-center md:justify-between">
           <p>© <Suspense fallback={null}><CurrentYear /></Suspense> {BRAND.name}. All rights reserved.</p>
-          <ul className="flex gap-6">
+          <ul className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <li className="inline-flex w-full items-center gap-1.5 md:w-auto"><Lock aria-hidden className="size-3.5" />Payments secured by Stripe</li>
             {LEGAL.map((l) => (
               <li key={l.href}><Link href={l.href} className="transition-colors hover:text-foreground">{l.label}</Link></li>
             ))}
