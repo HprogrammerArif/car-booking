@@ -34,8 +34,8 @@ export function AboutHero() {
           </h1>
           <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.35, ease: EASE }}>
             <p className="mt-6 max-w-xl text-muted-foreground md:text-lg">
-              Rezerve connects travellers landing in Southern California with verified drivers, car owners and fleet companies,
-              plus our own fleet. You know the price before you book, and who&apos;s picking you up as soon as a driver accepts.
+              Rides from Southern California airports with drivers and cars we&apos;ve checked. You know the price before you book,
+              and who&apos;s picking you up as soon as they accept.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Link href="/book" className={buttonVariants({ size: "lg", className: "h-12 rounded-full px-7 text-[15px]" })}>

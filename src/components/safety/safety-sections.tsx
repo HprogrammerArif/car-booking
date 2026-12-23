@@ -25,9 +25,9 @@ export function VerificationColumns() {
     <section id="checks" className={SECTION}>
       <div className="mx-auto max-w-site px-4">
         <SectionHead
-          eyebrow="01 — Before anyone drives"
+          eyebrow="Before anyone drives"
           lines={["Checked by people,", "not just a form."]}
-          intro="Drivers, vehicles and fleets each upload their documents. Our team reviews every one before anything goes live, and turns back anything that doesn't pass."
+          intro="Drivers, cars and fleets upload their documents, and our team reviews every one before they go live."
         />
         <div className="grid gap-4 md:grid-cols-3">
           {VERIFICATION_CHECKS.map((g, i) => {
@@ -82,9 +82,9 @@ export function ExpiryWatch() {
     <section id="ongoing" className={cn(SECTION, "overflow-x-clip border-y bg-muted/40")}>
       <div className="mx-auto max-w-site px-4">
         <SectionHead
-          eyebrow="02 — Checks that keep running"
+          eyebrow="Checks that keep running"
           lines={["Approved once", "isn't approved forever."]}
-          intro="Licenses, insurance, registration and inspections all expire. We track every date, so a lapsed document can't slip through on a busy day."
+          intro="Licenses, insurance and inspections expire. We track every date, so nothing lapses unnoticed."
         />
         <div className="grid gap-8 lg:grid-cols-[1.4fr_1fr] lg:items-center lg:gap-12">
           <ol className="grid gap-3 sm:grid-cols-2">
@@ -142,10 +142,10 @@ function Alert({ dot, title, text, tag, tagClass }: { dot: string; title: string
 /* ---------- 03: On every ride ---------- */
 
 const PROTECTIONS: { icon: LucideIcon; title: string; text: string }[] = [
-  { icon: UserRoundCheck, title: "Know who's coming", text: "Your driver's name, car and plate are on your ride page as soon as they accept, before pickup." },
+  { icon: UserRoundCheck, title: "Know who's coming", text: "Your driver's name, car and plate are on your ride page as soon as they accept." },
   { icon: Radio, title: "Live ride status", text: "Follow every step, from driver assigned to arrived, as it happens. No refreshing." },
   { icon: Tag, title: "Upfront price", text: "You see the fare before you book. No surge and no meter running." },
-  { icon: CreditCard, title: "No cash in the car", text: "You pay by card when you book, so there's nothing to hand over or argue about." },
+  { icon: CreditCard, title: "No cash in the car", text: "You pay by card when you book. Nothing to hand over in the car." },
   { icon: ReceiptText, title: "A record of every ride", text: "Driver, vehicle, route, times and fare are kept on a receipt you can print or save." },
   { icon: LifeBuoy, title: "Help when you need it", text: "Our support team is a message or a call away, before, during and after your ride." },
 ];
@@ -155,7 +155,7 @@ export function RideProtections() {
     <section id="every-ride" className={cn(SECTION, "dark bg-background text-foreground")}>
       <div className="mx-auto max-w-site px-4">
         <SectionHead
-          eyebrow="03 — On every ride"
+          eyebrow="On every ride"
           lines={["Protection that", "rides with you."]}
           intro="The checks happen before you book. These are the things you'll notice on the day."
         />
@@ -190,11 +190,10 @@ export function RideSmart() {
   return (
     <section id="tips" className={SECTION}>
       <div className="mx-auto max-w-site px-4">
-        <SectionHead eyebrow="04 — Ride smart" lines={["A few habits", "worth keeping."]} intro="Simple checks that take seconds and make every pickup safer." />
+        <SectionHead eyebrow="Ride smart" lines={["A few habits", "worth keeping."]} intro="Quick checks that make every pickup safer." />
         <ol className="grid gap-x-10 gap-y-2 md:grid-cols-2">
           {TIPS.map((t, i) => (
             <Reveal key={t.title} delay={(i % 2) * 0.06} className="flex gap-4 border-t py-5">
-              <span className="font-mono text-sm text-muted-foreground">0{i + 1}</span>
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted"><t.icon className="size-5" /></span>
               <div className="min-w-0">
                 <h3 className="font-semibold">{t.title}</h3>

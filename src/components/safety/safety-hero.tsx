@@ -35,8 +35,8 @@ export function SafetyHero() {
             initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.35, ease: EASE }}
             className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground sm:mt-6 sm:text-lg"
           >
-            No driver, vehicle or fleet takes a ride on Rezerve until our team has checked their documents. And the checks don&apos;t
-            stop at approval: anything that expires takes them off the road until it&apos;s renewed.
+            Our team checks every driver, car and fleet before their first ride. If anything expires, they stop taking rides until
+            it&apos;s renewed.
           </motion.p>
           <ul className="mt-8 flex flex-wrap gap-2 sm:mt-10">
             {PROOF.map((p, i) => (

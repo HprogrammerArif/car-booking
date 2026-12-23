@@ -24,18 +24,15 @@ export function Mission() {
       <div className="mx-auto max-w-site px-4">
         <div className="grid gap-8 lg:grid-cols-2 lg:gap-16">
           <Reveal>
-            <p className="eyebrow mb-4 md:mb-5">01 — Why we exist</p>
+            <p className="eyebrow mb-4 md:mb-5">Why we exist</p>
             <h2 className="display text-[2.25rem] md:text-5xl lg:text-6xl">
               <MaskLines lines={["Landing shouldn't", <span key="b" className="text-muted-foreground">be a gamble.</span>]} />
             </h2>
           </Reveal>
           <Reveal delay={0.08} className="space-y-4 text-muted-foreground md:text-lg lg:pt-12">
             <p>
-              After a long flight, the last thing you need is a price that changes, a driver you know nothing about,
-              or guessing where to meet.
-            </p>
-            <p>
-              Rezerve was built to take the guesswork out of the ride from the airport. Every ride on Rezerve comes with three things:
+              After a long flight, you shouldn&apos;t have to guess the price, the driver or where to meet. Every Rezerve ride comes with
+              three things:
             </p>
           </Reveal>
         </div>
@@ -44,8 +41,7 @@ export function Mission() {
             <li key={p.title}><Reveal delay={i * 0.06} className="flex h-full gap-4 rounded-2xl border bg-card p-5 md:flex-col md:p-7">
               <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary/15 text-brand-ink"><p.icon className="size-5" /></span>
               <div>
-                <p className="font-mono text-xs text-muted-foreground">0{i + 1}</p>
-                <h3 className="mt-1 text-lg font-semibold md:text-xl">{p.title}</h3>
+                <h3 className="text-lg font-semibold md:text-xl">{p.title}</h3>
                 <p className="mt-1.5 text-sm text-muted-foreground md:text-base">{p.text}</p>
               </div>
             </Reveal></li>
@@ -81,9 +77,9 @@ export function Model() {
     <section className={cn(SECTION, "border-t bg-muted/40")}>
       <div className="mx-auto max-w-site px-4">
         <SectionHead
-          eyebrow="02 — How Rezerve works"
+          eyebrow="How Rezerve works"
           lines={["A marketplace,", "and a fleet."]}
-          intro="Rides come from three kinds of partner. Whoever picks you up, they've been through the same checks, and every vehicle's registration, insurance and inspection are watched for expiry."
+          intro="Rides come from independent drivers, fleet companies and our own cars. Every one goes through the same checks."
         />
         <div className="grid gap-3 md:grid-cols-3 md:gap-4">
           {PARTNERS.map((p, i) => (
@@ -124,7 +120,7 @@ export function Principles() {
   return (
     <section className={cn(SECTION, "dark bg-background text-foreground")}>
       <div className="mx-auto max-w-site px-4">
-        <SectionHead eyebrow="03 — What we stand for" lines={["Six promises", "we build around."]} />
+        <SectionHead eyebrow="What we stand for" lines={["Six promises", "we build around."]} />
         <ul className="grid gap-px overflow-hidden rounded-3xl border bg-border sm:grid-cols-2 lg:grid-cols-3">
           {PRINCIPLES.map((p, i) => (
             <li key={p.title} className="bg-background">
@@ -150,9 +146,9 @@ export function Coverage() {
     <section className={SECTION}>
       <div className="mx-auto max-w-site px-4">
         <SectionHead
-          eyebrow="04 — Where we ride"
+          eyebrow="Where we ride"
           lines={["Picked up in SoCal.", "Dropped off anywhere."]}
-          intro={`Rides start from ${AIRPORTS.length} Southern California airports, or from any address in the US. Your drop-off can be any address too: home, a hotel, the office or the next city.`}
+          intro={`Pickups at ${AIRPORTS.length} Southern California airports, or any address in the US. Drop-off can be anywhere.`}
         />
         <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
           {AIRPORTS.map((a, i) => (
