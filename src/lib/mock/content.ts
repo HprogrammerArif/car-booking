@@ -66,9 +66,9 @@ export const VERIFICATION_CHECKS = [
 ] as const;
 
 export const DRIVER_JOBS = [
-  { from: "SFO Terminal 2", to: "Union Square", miles: 13.8, mins: 28, pay: 41.2, type: "Scheduled · 6:40 PM" },
-  { from: "Mission Bay", to: "Palo Alto", miles: 31.5, mins: 44, pay: 68.5, type: "Immediate" },
-  { from: "Oakland Coliseum", to: "Berkeley", miles: 9.2, mins: 19, pay: 24.8, type: "Round-trip" },
+  { from: "LAX Terminal 4", to: "Santa Monica Pier", km: 14.6, mins: 28, pay: 41.2, type: "Scheduled · 6:40 PM" },
+  { from: "John Wayne Airport (SNA)", to: "Irvine Spectrum", km: 12.4, mins: 18, pay: 32.5, type: "Immediate" },
+  { from: "Burbank Airport (BUR)", to: "Universal City", km: 9.8, mins: 16, pay: 24.8, type: "Round-trip" },
 ] as const;
 
 export const FLEET_ROWS = [

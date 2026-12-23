@@ -28,11 +28,7 @@ export function HowHero() {
             initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.35, ease: EASE }}
             className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground sm:mt-6 sm:text-lg"
           >
-            <span className="sm:hidden">Riders book upfront-priced rides. Verified drivers and fleets carry them out. Rezerve checks everyone and handles payment.</span>
-            <span className="hidden sm:inline">
-              Riders book airport pickups at an upfront price. Verified drivers and fleets carry them out. Rezerve checks everyone before
-              they drive, matches every trip and handles the payment, so each side knows exactly what happens next.
-            </span>
+            Riders book at an upfront price. Checked drivers and fleets do the driving. Rezerve checks everyone and handles the payment.
           </motion.p>
 
           <div className="mt-8 grid grid-cols-3 gap-2 sm:mt-10 sm:gap-3">

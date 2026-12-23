@@ -18,9 +18,9 @@ export function PricingExplainer({ example, classes }: { example: Fare; classes:
     <section id="pricing" className="dark scroll-mt-32 bg-background py-14 sm:py-16 text-foreground md:py-24 lg:py-32">
       <div className="mx-auto max-w-site px-4">
         <SectionHead
-          eyebrow="03 — Pricing & payment"
+          eyebrow="Pricing"
           lines={["You see the price.", "Then you book."]}
-          intro="No surge, no meter running. The fare is fixed before you confirm, you pay by card when you book, and the rules for refunds are the same for everyone."
+          intro="No surge and no meter. You see the full price before you book, and pay by card when you do."
         />
 
         <div className="grid gap-4 lg:grid-cols-[1.1fr_1fr] lg:gap-6">

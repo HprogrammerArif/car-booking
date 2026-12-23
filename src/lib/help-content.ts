@@ -55,7 +55,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         id: "how-price-works",
         q: "How is the price worked out?",
-        a: "Each vehicle class has a base fare plus a rate per kilometre, by distance band, and a minimum fare for short trips. The price you see before you book is the price you pay. There's no surge and no meter running.",
+        a: "Each vehicle class has a base fare plus a rate per kilometre, with a minimum fare for short trips. The price you see before you book is the price you pay: no surge, no meter.",
         links: [{ label: "How pricing works", href: "/how-it-works#pricing" }],
       },
     ],
@@ -161,7 +161,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         id: "create-account",
         q: "Do I need an account to book?",
-        a: "You can see prices without one. To book, create a free rider account with your name, email, phone and a password. It takes about a minute, and you'll go straight back to the ride you were booking.",
+        a: "You can see prices without one. To book, create a free rider account in about a minute, then you go straight back to your ride.",
         links: [{ label: "Create an account", href: "/register" }],
       },
       {
@@ -187,7 +187,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         id: "driver-checks",
         q: "How are drivers checked?",
-        a: "Every driver uploads their license (both sides), proof of insurance and a selfie, and our team reviews their driving record and background check before they can take rides. Expired documents take them off the road until renewed.",
+        a: "Every driver uploads their license, insurance and a selfie, and our team checks their driving record and background before their first ride. If a document expires, they stop taking rides until it's renewed.",
         links: [SAFETY],
       },
       {
@@ -219,13 +219,13 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         id: "register-fleet",
         q: "How do I register my fleet?",
-        a: "Register your company with its business registration, tax documents and commercial insurance. After approval, add vehicles with their registration, insurance and inspection, invite your drivers, and connect a Stripe account under Payouts so you can be paid.",
+        a: "Register your company with its business registration, tax documents and commercial insurance. Once approved, add your vehicles and drivers, and connect Stripe under Payouts to get paid.",
         links: [{ label: "Register your fleet", href: "/providers/register" }],
       },
       {
         id: "driver-pay",
         q: "How do drivers and fleets get paid?",
-        a: "Riders pay Rezerve when they book. When a ride is completed, Rezerve keeps 20% and the fleet's 80% is split: the driver's percentage, set by the fleet, goes to the driver's Stripe account and the rest to the fleet's. A fleet can instead pay its drivers itself, for example in cash. Drivers see their pay on each job before accepting it. Tips always go 100% to the driver's Stripe account; the fleet and Rezerve take none of them. Drivers and fleets connect Stripe under Payouts in their dashboard.",
+        a: "When a ride is completed, the fleet gets 80% of the fare and shares it with the driver at the percentage the fleet sets (or pays the driver itself). Drivers see their pay before accepting a job, and every tip goes to them in full. Payments go to the Stripe account you connect under Payouts.",
         links: [{ label: "How it works", href: "/how-it-works#drivers" }],
       },
     ],

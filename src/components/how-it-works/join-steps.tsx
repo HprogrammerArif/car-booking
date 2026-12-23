@@ -91,7 +91,7 @@ export function DriverJobMock() {
                 <p className="font-medium">{job.to}</p>
               </div>
               <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-1"><Navigation className="size-3" />{job.miles} mi</span>
+                <span className="inline-flex items-center gap-1"><Navigation className="size-3" />{job.km} km</span>
                 <span className="inline-flex items-center gap-1"><Clock className="size-3" />{job.mins} min</span>
                 <span className="inline-flex items-center gap-1"><MapPin className="size-3" />{job.type}</span>
               </div>
@@ -105,7 +105,7 @@ export function DriverJobMock() {
             </div>
 
             <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-              {[["Today", "$186.40"], ["Tips", "$32.00"], ["Rating", "4.9 ★"]].map(([k, v]) => (
+              {[["Today", "$186.40"], ["Tips", "$32.00"], ["Rides", "5"]].map(([k, v]) => (
                 <div key={k} className="rounded-xl bg-muted/60 px-2 py-3">
                   <p className="font-mono text-sm font-semibold">{v}</p>
                   <p className="mt-0.5 text-[11px] text-muted-foreground">{k}</p>

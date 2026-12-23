@@ -31,9 +31,9 @@ export default async function Page() {
       <section id="riders" className="scroll-mt-32 py-14 sm:py-16 md:py-24 lg:py-32">
         <div className="mx-auto max-w-site px-4">
           <SectionHead
-            eyebrow="01 — For riders"
+            eyebrow="For riders"
             lines={["Book a ride", "in four simple steps."]}
-            intro="Tell us where you're going, pick a vehicle class at an upfront price, and pay by card. A verified driver accepts, and you see who's coming before pickup."
+            intro="Choose where and when, pick a car at an upfront price, and pay by card. You see your driver before pickup."
           />
           <BookingWalkthrough />
         </div>
@@ -42,9 +42,9 @@ export default async function Page() {
       <section id="after" className="scroll-mt-32 border-t bg-muted/40 py-14 sm:py-16 md:py-24 lg:py-32">
         <div className="mx-auto max-w-site px-4">
           <SectionHead
-            eyebrow="02 — After you book"
+            eyebrow="After you book"
             lines={["Always know", "what's happening."]}
-            intro="Every booking moves through the same clear statuses. Your ride page updates at each one, so you're never guessing who's coming or when."
+            intro="Your ride page updates at every step, so you always know who's coming and when."
           />
           <RideTimeline />
         </div>
@@ -57,14 +57,14 @@ export default async function Page() {
 
       <JoinSteps
         id="drivers"
-        eyebrow="04 — For drivers"
+        eyebrow="For drivers"
         lines={["Drive on your terms.", "Verified first."]}
-        intro="Drive a vehicle from a fleet, an individual owner or our own fleet. Once you're approved, you choose the jobs that suit you and keep every tip."
+        intro="Get approved once, then choose the jobs that suit you. Every tip goes to you."
         steps={[
-          { title: "Create your driver account", text: "Your name, email, phone and a password. It takes about a minute." },
-          { title: "Upload your documents", text: "Photos of both sides of your license, your insurance and a selfie, so we know it's you." },
-          { title: "Get approved and assigned a vehicle", text: "We review your license, driving record and background check. A fleet or owner then assigns you an approved car." },
-          { title: "Accept jobs and get paid", text: "See the route, time and your pay before you accept. Tips go to you in full and are shown separately." },
+          { title: "Create your driver account", text: "Name, email, phone and a password. About a minute." },
+          { title: "Upload your documents", text: "Your license (both sides), insurance and a selfie." },
+          { title: "Get approved", text: "We check your documents, then a fleet or owner assigns you an approved car." },
+          { title: "Accept jobs and get paid", text: "See the route, time and your pay before you accept. All tips are yours." },
         ]}
         cta={{ href: "/drivers/register", label: "Drive with us", note: "Takes a minute to start" }}
         visual={<DriverJobMock />}
@@ -74,14 +74,14 @@ export default async function Page() {
         id="fleets"
         muted
         flip
-        eyebrow="05 — For fleets"
+        eyebrow="For fleets"
         lines={["Put your fleet", "to work."]}
-        intro="List your vehicles, bring your own drivers and run everything from one dashboard: assignments, pay, rides and the papers that keep you compliant."
+        intro="Add your cars and drivers, then run rides, pay and paperwork from one dashboard."
         steps={[
-          { title: "Register your company", text: "Add your business details with business registration, tax documents and commercial insurance." },
-          { title: "Add your vehicles", text: "Each vehicle needs its registration, insurance and inspection. We track every expiry date for you." },
-          { title: "Invite drivers and set their pay", text: "Send an invite, assign a vehicle and choose each driver's share of the fare." },
-          { title: "Track rides and earnings", text: "See every trip and your share as rides complete, plus a heads-up before any document lapses." },
+          { title: "Register your company", text: "Business registration, tax documents and commercial insurance." },
+          { title: "Add your vehicles", text: "Registration, insurance and inspection for each car. We track the expiry dates." },
+          { title: "Invite drivers and set their pay", text: "Invite a driver, assign a car and choose their share of the fare." },
+          { title: "Track rides and earnings", text: "See every ride and your share, with a heads-up before papers expire." },
         ]}
         cta={{ href: "/providers/register", label: "Register your fleet", note: "Every fleet is reviewed before its first ride" }}
         visual={<FleetTableMock />}
