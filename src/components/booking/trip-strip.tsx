@@ -40,12 +40,12 @@ export function TripStrip({ draft, editHref, vehicleHref, className = "md:hidden
         </div>
         <dl className="min-w-0 flex-1 space-y-2 text-sm">
           <div><dt className="sr-only">Pickup</dt><dd className="line-clamp-2 font-medium">{draft.pickup || "—"}</dd></div>
-          <div><dt className="sr-only">Destination</dt><dd className="line-clamp-2 font-medium">{draft.destination || "—"}</dd></div>
+          <div><dt className="sr-only">Destination</dt><dd className="line-clamp-2 font-medium">{draft.destination || (draft.tripType === "hourly" ? "Wherever you ask" : "—")}</dd></div>
         </dl>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
         {when && <span className="inline-flex items-center gap-1.5"><CalendarDays aria-hidden className="size-3.5" />{when}</span>}
-        <span className="inline-flex items-center gap-1.5"><Users aria-hidden className="size-3.5" />{draft.passengers} {draft.passengers === 1 ? "passenger" : "passengers"} · {draft.bags ?? 0} {draft.bags === 1 ? "bag" : "bags"}</span>
+        <span className="inline-flex items-center gap-1.5"><Users aria-hidden className="size-3.5" />{draft.passengers} {draft.passengers === 1 ? "passenger" : "passengers"} · {draft.bags ?? 0} {draft.bags === 1 ? "bag" : "bags"}{draft.tripType === "hourly" && draft.hours ? ` · ${draft.hours} h` : ""}</span>
         <span className="ml-auto flex gap-3">
           {vehicleHref && <Link href={vehicleHref} className="font-medium text-foreground underline underline-offset-4">Change vehicle</Link>}
           <Link href={editHref} className="font-medium text-foreground underline underline-offset-4">Edit</Link>

@@ -262,14 +262,16 @@ export async function updateTrustFacts(facts: string[]): Promise<Result> {
 const pricingSchema = z.object({
   baseFareCents: dollars(500),
   minimumFareCents: dollars(500),
+  /** Blank: the class isn't offered by the hour. */
+  hourlyRateCents: z.union([z.literal("").transform(() => null), dollars(1000).refine((c) => c >= 100, "An hourly rate is at least $1")]),
   perKmBandCents: z.array(dollars(20)).min(1, "Add at least one band").max(20, "Up to 20 bands"),
 });
 
 /** Sets a vehicle class's base fare, minimum fare and per-km band rates. The API audits every change. */
-export async function updatePricing(categoryId: string, values: { baseFare: string; minimumFare: string; bands: string[] }): Promise<Result> {
+export async function updatePricing(categoryId: string, values: { baseFare: string; minimumFare: string; bands: string[]; hourlyRate: string }): Promise<Result> {
   const denied = await signedIn("admin");
   if (denied) return denied;
-  const parsed = pricingSchema.safeParse({ baseFareCents: values.baseFare, minimumFareCents: values.minimumFare, perKmBandCents: values.bands });
+  const parsed = pricingSchema.safeParse({ baseFareCents: values.baseFare, minimumFareCents: values.minimumFare, perKmBandCents: values.bands, hourlyRateCents: values.hourlyRate.trim() });
   if (!id.safeParse(categoryId).success || !parsed.success) {
     return { ok: false, error: parsed.error?.issues[0]?.message ?? "Please check the rates." };
   }
@@ -446,6 +448,21 @@ export async function deleteFixedRoute(routeId: string): Promise<Result> {
   if (denied) return denied;
   if (!id.safeParse(routeId).success) return { ok: false, error: "Unknown route" };
   const result = await run(() => api(`/admin/fixed-routes/${path(routeId)}`, { method: "DELETE" }), "admin");
+  if (result.ok) updateTag(CATALOG_TAG);
+  return result;
+}
+
+/** Hourly bookings: on or off, and the hours riders may book. The API audits it. */
+export async function updateHourlySettings(values: { enabled: boolean; minHours: number; maxHours: number }): Promise<Result> {
+  const denied = await signedIn("admin");
+  if (denied) return denied;
+  const parsed = z.object({
+    enabled: z.boolean(),
+    minHours: z.number().int().min(1, "At least 1 hour").max(24, "At most 24 hours"),
+    maxHours: z.number().int().min(1, "At least 1 hour").max(24, "At most 24 hours"),
+  }).refine((v) => v.minHours <= v.maxHours, "The minimum can't be more than the maximum").safeParse(values);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const result = await run(() => api("/admin/hourly-settings", { method: "PATCH", body: parsed.data }), "admin");
   if (result.ok) updateTag(CATALOG_TAG);
   return result;
 }

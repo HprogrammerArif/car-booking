@@ -10,7 +10,7 @@ import { TripStrip } from "@/components/booking/trip-strip";
 import { buttonVariants } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/server";
 import { requireRole } from "@/lib/auth/session";
-import { draftFromParams, draftToParams, hasRoute, paramsFromRecord } from "@/lib/booking";
+import { canPrice, draftFromParams, draftToParams, paramsFromRecord } from "@/lib/booking";
 import { getQuotes } from "@/lib/bookings/quotes";
 import { payNowFor, paymentsOn } from "@/lib/payments";
 import { getPaymentConfig } from "@/lib/payments-server";
@@ -20,7 +20,7 @@ export const metadata: Metadata = { title: "Review & confirm" };
 async function ReviewPageContent({ searchParams }: Pick<PageProps<"/book/review">, "searchParams">) {
   const draft = draftFromParams(paramsFromRecord(await searchParams));
   const query = draftToParams(draft).toString();
-  if (!hasRoute(draft) || !draft.categoryId) redirect(`/book?${query}`);
+  if (!canPrice(draft) || !draft.categoryId) redirect(`/book?${query}`);
   await requireRole("customer", `/book/review?${query}`);
 
   // A fresh price for the chosen class: quotes only last 15 minutes.

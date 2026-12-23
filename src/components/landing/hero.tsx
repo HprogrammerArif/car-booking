@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { motion } from "motion/react";
 import { QuickBookForm } from "@/components/booking/quick-book-form";
+import type { HourlyOptions } from "@/lib/booking-options";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { EASE, MaskLines } from "./reveal";
@@ -14,7 +15,7 @@ const STATS = [
   { k: "6", v: "vehicle classes, economy to van" },
 ];
 
-export function Hero({ brand, driveAction }: { brand: string; driveAction?: React.ReactNode }) {
+export function Hero({ brand, driveAction, hourly }: { brand: string; driveAction?: React.ReactNode; hourly?: HourlyOptions | null }) {
   return (
     <section className="dark relative isolate overflow-hidden border-b bg-background text-foreground">
       {/* Minimal backdrop: soft neutral light from the top + faint film grain. */}
@@ -48,7 +49,7 @@ export function Hero({ brand, driveAction }: { brand: string; driveAction?: Reac
           className="mx-auto mt-5 max-w-5xl sm:mt-8"
           initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.9, delay: 0.6, ease: EASE }}
         >
-          <QuickBookForm layout="bar" submitLabel="Search" />
+          <QuickBookForm layout="bar" submitLabel="Search" hourly={hourly} />
         </motion.div>
 
         <motion.div

@@ -107,7 +107,9 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
         <Row label="Vehicle class" value={`${booking.category.name}${round ? " · round trip" : ""}`} />
         {finished && booking.driver && <Row label="Driver" value={booking.driver.user.name} />}
         {finished && booking.vehicle && <Row label="Vehicle" value={`${booking.vehicle.color} ${booking.vehicle.make} ${booking.vehicle.model} · ${booking.vehicle.licensePlate}`} />}
-        <Row label="Distance" value={`${booking.distanceKm} km · about ${booking.durationMinutes} min${round ? " each way" : ""}`} />
+        {booking.tripType === "HOURLY" && booking.hours
+          ? <Row label="Booked for" value={`${booking.hours} ${booking.hours === 1 ? "hour" : "hours"}, by the hour`} />
+          : <Row label="Distance" value={`${booking.distanceKm} km · about ${booking.durationMinutes} min${round ? " each way" : ""}`} />}
         <Row label="Passengers" value={String(booking.passengers)} />
       </dl>
       <dl className="space-y-1.5 border-t pt-3">

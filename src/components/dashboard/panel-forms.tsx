@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { acceptInvitation, addVehicle, assignVehicle, inviteDriver, renewPapers, updateCompany, updateVehicle, setDriverPay, updateLicense, updatePaymentSettings, updatePricing, updateTrustFacts, updateCategoryDisplay, uploadCategoryImage, removeCategoryImage, stripeLink, refreshPayouts, setDriverPayOnline, type Result } from "@/lib/dashboards/actions";
+import { acceptInvitation, addVehicle, updateHourlySettings, assignVehicle, inviteDriver, renewPapers, updateCompany, updateVehicle, setDriverPay, updateLicense, updatePaymentSettings, updatePricing, updateTrustFacts, updateCategoryDisplay, uploadCategoryImage, removeCategoryImage, stripeLink, refreshPayouts, setDriverPayOnline, type Result } from "@/lib/dashboards/actions";
 import type { CategoryDisplay, CompanyValues, PanelForm, PapersVehicle, PaymentSettings, PayoutRole, PricingCategory, StripeConnectState } from "@/lib/dashboards/types";
 import { isLocalUrl } from "@/lib/catalog-shared";
 import { money } from "@/lib/format";
@@ -407,6 +407,7 @@ function PricingCard({ category }: { category: PricingCategory }) {
   const [baseFare, setBaseFare] = useState(toDollars(category.baseFareCents));
   const [minimumFare, setMinimumFare] = useState(toDollars(category.minimumFareCents));
   const [bands, setBands] = useState(category.perKmBandCents.map(toDollars));
+  const [hourlyRate, setHourlyRate] = useState(category.hourlyRateCents ? toDollars(category.hourlyRateCents) : "");
   const example = exampleFareCents(toCents(baseFare), toCents(minimumFare), bands.map(toCents), EXAMPLE_KM);
   const field = `${category.id}-`;
 
@@ -420,7 +421,7 @@ function PricingCard({ category }: { category: PricingCategory }) {
       <h3 className="mt-6 border-t pt-5 text-sm font-semibold">Prices</h3>
       <form
         className="mt-3 space-y-4"
-        onSubmit={(e) => { e.preventDefault(); submit(() => updatePricing(category.id, { baseFare, minimumFare, bands }), `${category.name} prices saved`); }}
+        onSubmit={(e) => { e.preventDefault(); submit(() => updatePricing(category.id, { baseFare, minimumFare, bands, hourlyRate }), `${category.name} prices saved`); }}
       >
         <div className="grid grid-cols-2 gap-3">
           <MoneyInput id={`${field}base`} label="Base fare" value={baseFare} onChange={setBaseFare} max={500} />
@@ -460,6 +461,16 @@ function PricingCard({ category }: { category: PricingCategory }) {
             The last rate applies to every km beyond {(bands.length - 1) * BAND_KM} km.
           </p>
         </fieldset>
+
+        <div className="space-y-1.5 border-t pt-4">
+          <Label htmlFor={`${field}hourly`}>By the hour</Label>
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-muted-foreground">$</span>
+            <Input id={`${field}hourly`} type="number" inputMode="decimal" min={1} max={1000} step={0.01} value={hourlyRate} onChange={(e) => setHourlyRate(e.target.value)} placeholder="Not offered" className="h-9 w-28" />
+            <span className="text-sm text-muted-foreground">/hour</span>
+          </div>
+          <p className="text-xs text-muted-foreground">{hourlyRate ? `4 hours: ${money(Math.round(Number(hourlyRate) * 100) * 4)}.` : "Leave blank to not offer this class by the hour."}</p>
+        </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
           <p className="text-sm text-muted-foreground">
@@ -825,6 +836,7 @@ export function PanelForms({ forms }: { forms: PanelForm[] }) {
           case "compensation": return <CompensationForm key="compensation" percent={f.percent} online={f.online} />;
           case "vehicle": return <VehicleForm key="vehicle" categories={f.categories} />;
           case "pricing": return <PricingForm key="pricing" categories={f.categories} />;
+          case "hourly": return <HourlyForm key="hourly" enabled={f.enabled} minHours={f.minHours} maxHours={f.maxHours} ratedClasses={f.ratedClasses} />;
           case "fixed-routes": return <FixedRoutesForm key="fixed-routes" routes={f.routes} categories={f.categories} />;
           case "payments": return <PaymentsForm key="payments" settings={f.settings} />;
           case "trust-facts": return <TrustFactsForm key="trust-facts" facts={f.facts} defaults={f.defaults} usingDefaults={f.usingDefaults} />;
@@ -835,5 +847,52 @@ export function PanelForms({ forms }: { forms: PanelForm[] }) {
         }
       })}
     </div>
+  );
+}
+
+/** Hourly bookings: whether riders can book a car by the hour, and for how long. */
+function HourlyForm({ enabled, minHours, maxHours, ratedClasses }: { enabled: boolean; minHours: number; maxHours: number; ratedClasses: number }) {
+  const { pending, error, submit } = useSubmit();
+  const [on, setOn] = useState(enabled);
+  const [min, setMin] = useState(String(minHours));
+  const [max, setMax] = useState(String(maxHours));
+  const changed = on !== enabled || Number(min) !== minHours || Number(max) !== maxHours;
+  return (
+    <section className={card}>
+      <h2 className="text-[15px] font-semibold tracking-tight">Hourly bookings</h2>
+      <p className="mt-1 text-sm text-muted-foreground">A car and driver for a number of hours, going wherever the rider asks. Priced at each class&apos;s hourly rate (set below, under &ldquo;By the hour&rdquo;).</p>
+      {on && ratedClasses === 0 && (
+        <p className="mt-3 flex items-start gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+          <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
+          No vehicle class has an hourly rate yet, so riders won&apos;t see it. Add a rate to at least one class below.
+        </p>
+      )}
+      <form className="mt-4 space-y-4" onSubmit={(e) => { e.preventDefault(); submit(() => updateHourlySettings({ enabled: on, minHours: Number(min), maxHours: Number(max) }), "Hourly bookings saved"); }}>
+        <label className="flex cursor-pointer items-start gap-3">
+          <button
+            type="button" role="switch" aria-checked={on} onClick={() => setOn(!on)}
+            className={cn("relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors", on ? "bg-primary" : "bg-muted-foreground/30")}
+          >
+            <span className={cn("absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform", on && "translate-x-5")} />
+          </button>
+          <span className="text-sm">
+            <span className="font-medium">Offer hourly bookings</span>
+            <span className="block text-muted-foreground">{on ? "Riders see an \"Hourly\" option when booking." : "Off: riders book point to point only."}</span>
+          </span>
+        </label>
+        <div className="flex flex-wrap items-end gap-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="hourly-min">Shortest booking</Label>
+            <div className="flex items-center gap-2"><Input id="hourly-min" type="number" inputMode="numeric" min={1} max={24} step={1} required value={min} onChange={(e) => setMin(e.target.value)} className="h-9 w-20" /><span className="text-sm text-muted-foreground">hours</span></div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="hourly-max">Longest booking</Label>
+            <div className="flex items-center gap-2"><Input id="hourly-max" type="number" inputMode="numeric" min={1} max={24} step={1} required value={max} onChange={(e) => setMax(e.target.value)} className="h-9 w-20" /><span className="text-sm text-muted-foreground">hours</span></div>
+          </div>
+          <Button type="submit" disabled={pending || !changed}>{pending && <Loader2 aria-hidden className="size-4 animate-spin" />}Save</Button>
+        </div>
+        <Problem text={error} />
+      </form>
+    </section>
   );
 }

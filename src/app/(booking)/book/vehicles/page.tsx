@@ -13,7 +13,7 @@ import { TripStrip } from "@/components/booking/trip-strip";
 import { buttonVariants } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/server";
 import type { QuoteResponse } from "@/lib/api/types";
-import { draftFromParams, draftToParams, hasRoute, paramsFromRecord } from "@/lib/booking";
+import { draftFromParams, draftToParams, canPrice, paramsFromRecord } from "@/lib/booking";
 import { getQuotes } from "@/lib/bookings/quotes";
 import { VEHICLE_CATEGORIES } from "@/lib/mock/vehicle-categories";
 import { money } from "@/lib/format";
@@ -24,7 +24,7 @@ export const metadata: Metadata = { title: "Choose your vehicle" };
 async function VehiclesPageContent({ searchParams }: Pick<PageProps<"/book/vehicles">, "searchParams">) {
   const draft = draftFromParams(paramsFromRecord(await searchParams));
   const edit = `/book?${draftToParams(draft).toString()}`;
-  if (!hasRoute(draft)) redirect(edit);
+  if (!canPrice(draft)) redirect(edit);
 
   let priced: QuoteResponse | null = null;
   let problem: string | null = null;

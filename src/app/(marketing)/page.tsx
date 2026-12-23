@@ -18,15 +18,17 @@ import {
 import { getFleet } from "@/lib/catalog";
 import { getTrustFacts } from "@/lib/site-content";
 import { getFixedRoutes } from "@/lib/fixed-routes";
+import { getHourlyOptions } from "@/lib/booking-options";
 
 const safetyFeatures = SAFETY_FEATURES.map(({ title, text }) => ({ title, text }));
 
 export default async function HomePage() {
-  const [facts, fleet, fixedRoutes] = await Promise.all([getTrustFacts(), getFleet(), getFixedRoutes()]);
+  const [facts, fleet, fixedRoutes, hourly] = await Promise.all([getTrustFacts(), getFleet(), getFixedRoutes(), getHourlyOptions()]);
   return (
     <MotionProvider>
       <Hero
         brand={BRAND.name}
+        hourly={hourly}
         driveAction={<Suspense fallback={<span aria-hidden className="h-12 w-48" />}><HeroDriveAction /></Suspense>}
       />
       <FactMarquee facts={facts} />

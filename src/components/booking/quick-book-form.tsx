@@ -4,14 +4,15 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { addDays, format, parseISO } from "date-fns";
-import { ArrowRight, Briefcase, CalendarDays, Clock, Search, Users } from "lucide-react";
+import { ArrowRight, Briefcase, CalendarDays, Clock, Hourglass, Search, Users } from "lucide-react";
 import { z } from "zod";
 import { DatePicker } from "@/components/common/date-picker";
 import { TimePicker } from "@/components/common/time-picker";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { clockAt, pickupZone, zonedInstant, zoneName } from "@/lib/pickup-time";
-import { draftFromParams, draftToParams, MAX_BAGS, MAX_PASSENGERS, TRIP_TYPES } from "@/lib/booking";
+import { draftFromParams, draftToParams, hoursLabel, MAX_BAGS, MAX_PASSENGERS, TRIP_TYPES } from "@/lib/booking";
+import type { HourlyOptions } from "@/lib/booking-options";
 import { AddressInput, addressProblem, type PlaceValue } from "./address-input";
 import { PickupInput, type PickupValue } from "./pickup-input";
 import { Counter } from "./trip-needs";
@@ -64,9 +65,11 @@ function earliestSlotToday(zone: string) {
 const localToday = (zone: string) => clockAt(zone).date;
 
 export function QuickBookForm({
-  initial, submitLabel = "See vehicles and prices", className, layout = "card", draft: controlled, onDraftChange,
+  initial, submitLabel = "See vehicles and prices", className, layout = "card", draft: controlled, onDraftChange, hourly,
 }: {
   initial?: BookingDraft; submitLabel?: string; className?: string; layout?: "card" | "bar";
+  /** Hourly bookings as admins set them up; null or missing: not offered. */
+  hourly?: HourlyOptions | null;
   /** Pass both to keep the ride outside the form, e.g. so a map beside it can follow and change it. */
   draft?: BookingDraft; onDraftChange?: React.Dispatch<React.SetStateAction<BookingDraft>>;
 }) {
@@ -89,6 +92,12 @@ export function QuickBookForm({
     setDraft((d) => ({ ...d, pickupCode: v.code, pickup: v.address, pickupLat: v.lat, pickupLng: v.lng }));
   const setDestination = (v: PlaceValue) => setDraft((d) => ({ ...d, destination: v.address, destinationLat: v.lat, destinationLng: v.lng }));
   const scheduled = draft.tripType !== "immediate";
+  // "Hourly" only while admins offer it; an old link asking for it falls back to scheduling.
+  const tripTypes = TRIP_TYPES.filter((t) => t.value !== "hourly" || hourly);
+  const isHourly = draft.tripType === "hourly" && !!hourly;
+  const hourChoices = hourly ? Array.from({ length: hourly.maxHours - hourly.minHours + 1 }, (_, i) => hourly.minHours + i) : [];
+  const dropoffLabel = isHourly ? "Ends at (optional)" : "Drop-off";
+  const dropoffPlaceholder = isHourly ? "Where it ends, if you know" : "Where to?";
   const locationError = errors.pickup ?? errors.destination;
   // `today` is only known after mount; reading the clock during prerender fails the build. The fixed
   // placeholder is never seen: the picker can't open before mount, and it re-centres on its range when it does.
@@ -126,7 +135,9 @@ export function QuickBookForm({
     const pickupError = draft.pickupCode || (draft.pickupLat !== undefined && draft.pickupLng !== undefined && draft.pickup)
       ? null
       : draft.pickup.trim() ? "Choose the pickup from the suggestions" : "Enter a pickup airport or address";
-    const destinationError = addressProblem(destinationValue, "destination");
+    // By the hour, the drop-off may be left out; one that's typed must still be picked.
+    const destinationError = isHourly && !draft.destination.trim() ? null : addressProblem(destinationValue, "destination");
+    if (isHourly && !draft.hours) found.hours = "Choose how many hours";
     if (pickupError) found.pickup = pickupError;
     if (destinationError) found.destination = destinationError;
     if (Object.keys(found).length) {
@@ -141,21 +152,28 @@ export function QuickBookForm({
   function pickTripType(v: TripType) {
     set("tripType", v);
     if (v !== "immediate" && !draft.date) set("date", localToday(zone));
+    // Start hourly at the shortest booking allowed, or keep a choice that still fits.
+    if (v === "hourly" && hourly && !(draft.hours && draft.hours >= hourly.minHours && draft.hours <= hourly.maxHours)) set("hours", hourly.minHours);
   }
 
+  // A link asking for "hourly" while it isn't offered books a scheduled ride instead.
+  useEffect(() => {
+    if (draft.tripType === "hourly" && !hourly) setDraft((d) => ({ ...d, tripType: "scheduled" }));
+  }, [draft.tripType, hourly, setDraft]);
+
   if (layout === "bar") {
-    const firstError = errors.pickup ?? errors.destination ?? errors.date ?? errors.time;
+    const firstError = errors.pickup ?? errors.destination ?? errors.hours ?? errors.date ?? errors.time;
     return (
       <form onSubmit={onSubmit} noValidate className={cn("w-full", className)}>
         {/* trip type */}
-        <div role="tablist" aria-label="Trip type" className="mx-auto mb-4 flex w-fit gap-1 rounded-full border bg-card/60 p-1.5 backdrop-blur">
-          {TRIP_TYPES.map((t) => {
+        <div role="tablist" aria-label="Trip type" className="mx-auto mb-4 flex w-fit max-w-full gap-0.5 rounded-full border bg-card/60 p-1 backdrop-blur min-[380px]:gap-1 min-[380px]:p-1.5">
+          {tripTypes.map((t) => {
             const selected = draft.tripType === t.value;
             return (
               <button
                 key={t.value} type="button" role="tab" aria-selected={selected}
                 onClick={() => pickTripType(t.value as TripType)}
-                className={cn("relative h-10 rounded-full px-3 text-[13px] font-medium transition-colors sm:h-11 sm:px-5 sm:text-sm",
+                className={cn("relative h-10 rounded-full px-2.5 text-[13px] font-medium transition-colors min-[380px]:px-3 sm:h-11 sm:px-5 sm:text-sm",
                   selected ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
               >
                 {selected && (
@@ -179,10 +197,10 @@ export function QuickBookForm({
 
           <span aria-hidden className="mx-4 h-px bg-border md:mx-0 md:my-3 md:h-auto md:w-px" />
 
-          <BarSegment id="destination-bar" label="Drop-off" invalid={!!errors.destination} marker={<span className="size-2.5 rounded-[3px] bg-foreground" />} className="md:flex-[1.1]">
+          <BarSegment id="destination-bar" label={dropoffLabel} invalid={!!errors.destination} marker={<span className="size-2.5 rounded-[3px] bg-foreground" />} className="md:flex-[1.1]">
             <AddressInput
               id="destination-bar" value={destinationValue} onChange={setDestination}
-              placeholder="Where to?" invalid={!!errors.destination}
+              placeholder={dropoffPlaceholder} invalid={!!errors.destination}
               inputClassName="w-full bg-transparent pr-6 text-[15px] outline-none placeholder:text-muted-foreground"
             />
           </BarSegment>
@@ -205,6 +223,16 @@ export function QuickBookForm({
                 <BarSegment id="time-bar" label={zoneLabel ? `Time (${zoneLabel})` : "Time"} invalid={!!errors.time} marker={<Clock className="size-4 text-muted-foreground" />} className="md:w-[10.75rem]">
                   <TimePicker id="time-bar" variant="bare" popoverClassName="dark" value={draft.time} minTime={minTime} onChange={(v) => set("time", v)} onPickTomorrow={pickTomorrow} invalid={!!errors.time} />
                 </BarSegment>
+                {isHourly && (
+                  <>
+                    <span aria-hidden className="mx-4 h-px bg-border md:mx-0 md:my-3 md:h-auto md:w-px" />
+                    <BarSegment id="hours-bar" label="For" invalid={!!errors.hours} marker={<Hourglass className="size-4 text-muted-foreground" />} className="md:w-[9rem]">
+                      <select id="hours-bar" value={draft.hours ?? ""} onChange={(e) => set("hours", Number(e.target.value))} className="w-full bg-transparent text-[15px] font-medium outline-none [&>option]:text-foreground">
+                        {hourChoices.map((h) => <option key={h} value={h}>{hoursLabel(h)}</option>)}
+                      </select>
+                    </BarSegment>
+                  </>
+                )}
               </motion.div>
             )}
           </AnimatePresence>
@@ -233,8 +261,8 @@ export function QuickBookForm({
   return (
     <form onSubmit={onSubmit} noValidate className={cn("space-y-3 rounded-2xl border bg-card p-5 shadow-sm", className)}>
       {/* trip type */}
-      <div role="tablist" aria-label="Trip type" className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">
-        {TRIP_TYPES.map((t) => {
+      <div role="tablist" aria-label="Trip type" className={cn("grid gap-1 rounded-xl bg-muted p-1", tripTypes.length === 4 ? "grid-cols-2 min-[420px]:grid-cols-4" : "grid-cols-3")}>
+        {tripTypes.map((t) => {
           const selected = draft.tripType === t.value;
           return (
             <button
@@ -275,7 +303,7 @@ export function QuickBookForm({
           <label htmlFor="destination" className="sr-only">Destination</label>
           <AddressInput
             id="destination" value={destinationValue} onChange={setDestination}
-            placeholder="Where to?" invalid={!!errors.destination}
+            placeholder={dropoffPlaceholder} invalid={!!errors.destination}
             inputClassName="h-14 w-full rounded-b-xl bg-transparent pl-11 pr-10 text-[15px] outline-none placeholder:text-muted-foreground"
           />
         </div>
@@ -301,6 +329,20 @@ export function QuickBookForm({
                 <TimePicker id="time" value={draft.time} minTime={minTime} onChange={(v) => set("time", v)} onPickTomorrow={pickTomorrow} invalid={!!errors.time} />
               </Field>
             </div>
+            {isHourly && (
+              <div className="pt-3">
+                <Field id="hours" label="How long" error={errors.hours}>
+                  <select
+                    id="hours" value={draft.hours ?? ""} onChange={(e) => set("hours", Number(e.target.value))}
+                    aria-invalid={!!errors.hours}
+                    className="h-12 w-full rounded-xl border border-input bg-background px-3 text-[15px] shadow-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+                  >
+                    {hourChoices.map((h) => <option key={h} value={h}>{hoursLabel(h)}</option>)}
+                  </select>
+                </Field>
+                <p className="mt-1.5 text-xs text-muted-foreground">The car and driver are yours for the whole time, going wherever you ask.</p>
+              </div>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

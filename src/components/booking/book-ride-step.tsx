@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { BookingDraft } from "@/types";
+import type { HourlyOptions } from "@/lib/booking-options";
 import { BookingSummary } from "./booking-summary";
 import { QuickBookForm } from "./quick-book-form";
 import type { DroppedPlace } from "./route-map";
@@ -12,7 +13,7 @@ import { useDrivingRoute } from "./use-driving-route";
  * the map follows what the rider picks, and a pin dropped on the map fills in
  * the drop-off.
  */
-export function BookRideStep({ initial }: { initial: BookingDraft }) {
+export function BookRideStep({ initial, hourly }: { initial: BookingDraft; hourly?: HourlyOptions | null }) {
   const [draft, setDraft] = useState(initial);
   const route = useDrivingRoute(
     { lat: draft.pickupLat, lng: draft.pickupLng },
@@ -25,7 +26,7 @@ export function BookRideStep({ initial }: { initial: BookingDraft }) {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <div className="min-w-0">
         <h1 className="mb-4 text-2xl font-semibold tracking-tight md:text-3xl">Where are you going?</h1>
-        <QuickBookForm draft={draft} onDraftChange={setDraft} submitLabel="Continue" />
+        <QuickBookForm draft={draft} onDraftChange={setDraft} submitLabel="Continue" hourly={hourly} />
       </div>
       <BookingSummary draft={draft} route={route} editable onDestinationChange={setDestination} />
     </div>
