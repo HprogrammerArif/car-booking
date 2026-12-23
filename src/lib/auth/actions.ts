@@ -92,10 +92,15 @@ export async function googleSignIn(input: {
   }
   await setSessionCookies(result);
   const role = roleFromApi(result.user.role);
-  if (result.created) return { ok: true, path: homePath(role, role === "customer") };
+  const target = safeReturnPath(input.next);
+  // A new rider goes back to where they were heading (e.g. the booking they were paying for);
+  // new drivers and fleets go on to onboarding.
+  if (result.created) {
+    const back = role === "customer" && target && canAccess(role, target) ? target : null;
+    return { ok: true, path: back ?? homePath(role, role === "customer") };
+  }
   // An existing account: back to where they were heading, else their dashboard (which sends
   // anyone with unfinished onboarding on to it).
-  const target = safeReturnPath(input.next);
   return { ok: true, path: target && canAccess(role, target) ? target : ROLE_INFO[role].path };
 }
 

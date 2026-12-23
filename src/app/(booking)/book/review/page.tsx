@@ -9,7 +9,7 @@ import { ConfirmBookingForm } from "@/components/booking/confirm-booking-form";
 import { TripStrip } from "@/components/booking/trip-strip";
 import { buttonVariants } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/server";
-import { requireRole } from "@/lib/auth/session";
+import { getSessionUser } from "@/lib/auth/session";
 import { canPrice, draftFromParams, draftToParams, paramsFromRecord } from "@/lib/booking";
 import { getQuotes } from "@/lib/bookings/quotes";
 import { payNowFor, paymentsOn } from "@/lib/payments";
@@ -21,7 +21,11 @@ async function ReviewPageContent({ searchParams }: Pick<PageProps<"/book/review"
   const draft = draftFromParams(paramsFromRecord(await searchParams));
   const query = draftToParams(draft).toString();
   if (!canPrice(draft) || !draft.categoryId) redirect(`/book?${query}`);
-  await requireRole("customer", `/book/review?${query}`);
+  // Anyone can review the trip and price. Guests are asked to log in (or sign up) only
+  // when they press "Continue to payment", and come straight back here afterwards.
+  const user = await getSessionUser();
+  if (user && (user.role !== "customer" || !user.onboardingComplete)) redirect(user.path);
+  const loginHref = user ? undefined : `/login?next=${encodeURIComponent(`/book/review?${query}`)}`;
 
   // A fresh price for the chosen class: quotes only last 15 minutes.
   let quote, route, heldForMs: number | undefined, problem: string | null = null;
@@ -50,7 +54,7 @@ async function ReviewPageContent({ searchParams }: Pick<PageProps<"/book/review"
           </div>
         )}
         <BookingSummary draft={draft} route={route} fare={quote ? { label: quote.categoryName, cents: quote.fareCents, breakdown: quote.breakdown } : undefined} />
-        {quote && <ConfirmBookingForm key={quote.quoteToken} heldForMs={heldForMs} quoteToken={quote.quoteToken} fareLabel={`${quote.categoryName}${draft.tripType === "round-trip" ? " · round trip" : ""}`} fareCents={quote.fareCents} pay={paymentsOn(config) ? payNowFor(quote.fareCents, config!) : null} />}
+        {quote && <ConfirmBookingForm key={quote.quoteToken} tripKey={query} loginHref={loginHref} heldForMs={heldForMs} quoteToken={quote.quoteToken} fareLabel={`${quote.categoryName}${draft.tripType === "round-trip" ? " · round trip" : ""}`} fareCents={quote.fareCents} pay={paymentsOn(config) ? payNowFor(quote.fareCents, config!) : null} />}
       </div>
     </div>
   );
