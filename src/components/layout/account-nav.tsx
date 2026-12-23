@@ -8,7 +8,7 @@ import { BRAND } from "@/lib/config";
 import { cn } from "@/lib/utils";
 import { AccountMenu } from "./account-menu";
 
-const pill = "h-11 rounded-full text-[15px]";
+const pill = "h-10 rounded-full text-[15px]";
 const sheetLink = "rounded-lg px-3 py-2 text-sm hover:bg-muted";
 
 export async function DesktopAccountNav() {
