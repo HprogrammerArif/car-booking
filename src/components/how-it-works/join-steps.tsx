@@ -91,7 +91,7 @@ export function DriverJobMock() {
                 <p className="font-medium">{job.to}</p>
               </div>
               <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-1"><Navigation className="size-3" />{job.km} km</span>
+                <span className="inline-flex items-center gap-1"><Navigation className="size-3" />{job.mi} mi</span>
                 <span className="inline-flex items-center gap-1"><Clock className="size-3" />{job.mins} min</span>
                 <span className="inline-flex items-center gap-1"><MapPin className="size-3" />{job.type}</span>
               </div>

@@ -15,7 +15,7 @@ import { absoluteMediaUrl } from "@/lib/catalog";
 import { api, ApiError } from "@/lib/api/server";
 import type { Booking, BookingEvent, BookingStatus } from "@/lib/api/types";
 import { requireRole } from "@/lib/auth/session";
-import { BOOKING_STATUS, money, when } from "@/lib/format";
+import { BOOKING_STATUS, duration, miles, money, when } from "@/lib/format";
 import { paymentTotals, refundIfCancelled, STRIPE_KEY } from "@/lib/payments";
 import { viewerTimeZone } from "@/lib/time-zone";
 import { pickupWhen } from "@/lib/pickup-time";
@@ -109,7 +109,7 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
         {finished && booking.vehicle && <Row label="Vehicle" value={`${booking.vehicle.color} ${booking.vehicle.make} ${booking.vehicle.model} · ${booking.vehicle.licensePlate}`} />}
         {booking.tripType === "HOURLY" && booking.hours
           ? <Row label="Booked for" value={`${booking.hours} ${booking.hours === 1 ? "hour" : "hours"}, by the hour`} />
-          : <Row label="Distance" value={`${booking.distanceKm} km · about ${booking.durationMinutes} min${round ? " each way" : ""}`} />}
+          : <Row label="Distance" value={`${miles(booking.distanceKm)} · about ${duration(booking.durationMinutes)}${round ? " each way" : ""}`} />}
         <Row label="Passengers" value={String(booking.passengers)} />
       </dl>
       <dl className="space-y-1.5 border-t pt-3">

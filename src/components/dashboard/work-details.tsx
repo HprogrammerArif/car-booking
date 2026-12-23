@@ -18,6 +18,7 @@ export function WorkDetailsSheet({ item, onClose }: { item: WorkItem | undefined
     <DetailsSheet
       details={item?.details}
       onClose={onClose}
+      actions={item?.actions}
       picture={item && (item.photo ? (
         <div className="relative mt-4 aspect-[16/9] overflow-hidden rounded-xl bg-muted">
           <VehiclePhoto src={item.photo.src} alt={item.photo.alt} sizes={PHOTO_SIZES} />

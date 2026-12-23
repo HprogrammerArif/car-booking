@@ -5,7 +5,7 @@ import type {
   DriverInvitation, DriverProfile, FleetEarnings, FleetHistory, Invitation, Job, Page, Payouts, PayoutItem, PayoutTotals, Provider, ProviderDriver, Vehicle, AdminFixedRoute,
 } from "@/lib/api/types";
 import type { Role, SessionUser } from "@/lib/auth/roles";
-import { BOOKING_STATUS, day, money, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
+import { BOOKING_STATUS, day, miles, money, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
 import { viewerTimeZone } from "@/lib/time-zone";
 import { PAPERS_WARN_DAYS, papersDue } from "./papers";
 import { TRUST_FACTS } from "@/lib/mock/content";
@@ -152,7 +152,7 @@ async function driver(tz: string): Promise<DashboardConfig> {
     price: (j.estimatedPayCents ?? 0) / 100,
     unit: j.estimatedPayCents === null ? "pay not set" : "est. pay",
     distance: j.distanceKm,
-    meta: `${j.tripType === "HOURLY" ? `By the hour, ${j.hours ?? "?"} h` : `${j.distanceKm} km${j.tripType === "ROUND_TRIP" ? " each way" : ""}`} · ${plural(j.passengers, "rider")}${j.estimatedPayCents === null ? "" : j.paidOnline === false ? " · Pay from your fleet" : " · Pay to your Stripe"}`,
+    meta: `${j.tripType === "HOURLY" ? `By the hour, ${j.hours ?? "?"} h` : `${miles(j.distanceKm)}${j.tripType === "ROUND_TRIP" ? " each way" : ""}`} · ${plural(j.passengers, "rider")}${j.estimatedPayCents === null ? "" : j.paidOnline === false ? " · Pay from your fleet" : " · Pay to your Stripe"}`,
     status: "New",
     facets: { "Ride type": j.timing === "IMMEDIATE" ? "Now" : j.tripType === "ROUND_TRIP" ? "Round trip" : "Scheduled", Class: j.category.name, Company: j.provider.name },
     action: { label: "Accept", done: "Accepted", op: { kind: "job.accept", id: j.id } },

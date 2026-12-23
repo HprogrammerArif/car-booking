@@ -268,7 +268,7 @@ function WhereScreen({ instant }: { instant: boolean }) {
           </motion.span>
         </div>
       </div>
-      <RouteMap className="mt-4 hidden min-h-0 flex-1 @lg:block" drawn={drop.length > 0} chip={ready ? "27 km · about 38 min" : undefined} />
+      <RouteMap className="mt-4 hidden min-h-0 flex-1 @lg:block" drawn={drop.length > 0} chip={ready ? "17 mi · about 38 min" : undefined} />
       <p className="mt-3 text-center text-[11px] text-muted-foreground">Pay when you book. Full refund before a driver accepts.</p>
     </div>
   );

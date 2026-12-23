@@ -66,9 +66,9 @@ export const VERIFICATION_CHECKS = [
 ] as const;
 
 export const DRIVER_JOBS = [
-  { from: "LAX Terminal 4", to: "Santa Monica Pier", km: 14.6, mins: 28, pay: 41.2, type: "Scheduled · 6:40 PM" },
-  { from: "John Wayne Airport (SNA)", to: "Irvine Spectrum", km: 12.4, mins: 18, pay: 32.5, type: "Immediate" },
-  { from: "Burbank Airport (BUR)", to: "Universal City", km: 9.8, mins: 16, pay: 24.8, type: "Round-trip" },
+  { from: "LAX Terminal 4", to: "Santa Monica Pier", mi: 9.1, mins: 28, pay: 41.2, type: "Scheduled · 6:40 PM" },
+  { from: "John Wayne Airport (SNA)", to: "Irvine Spectrum", mi: 7.7, mins: 18, pay: 32.5, type: "Immediate" },
+  { from: "Burbank Airport (BUR)", to: "Universal City", mi: 6.1, mins: 16, pay: 24.8, type: "Round-trip" },
 ] as const;
 
 export const FLEET_ROWS = [

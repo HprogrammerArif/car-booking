@@ -488,7 +488,18 @@ export const adminBookingItem = (b: Booking, tz: string, photos: Map<string, { s
   status: BOOKING_STATUS[b.status],
   facets: { Status: BOOKING_STATUS[b.status], Class: b.category.name },
   details: bookingDetails(b, tz),
+  actions: (CANCELLABLE as readonly string[]).includes(b.status)
+    ? [{
+      label: "Cancel and refund",
+      tone: "danger",
+      ask: "Reason for the rider, e.g. no driver available",
+      op: { kind: "booking.cancel", id: b.id },
+    }]
+    : undefined,
 });
+
+/** Rides an admin can still cancel: until the ride starts. */
+const CANCELLABLE = ["PENDING", "SEARCHING", "AWAITING_PROVIDER", "DRIVER_ASSIGNED", "CONFIRMED", "DRIVER_EN_ROUTE", "DRIVER_ARRIVED"] as const;
 
 /** Status choices for ride lists ("" = any). */
 export const rideStatusFilter = (statuses: BookingStatus[], label = "Status"): ListFilter => ({

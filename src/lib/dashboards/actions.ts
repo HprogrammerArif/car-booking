@@ -27,6 +27,7 @@ const opSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("verify"), entity: z.enum(["drivers", "providers", "vehicles"]), id, decision: z.enum(["APPROVED", "REJECTED", "SUSPENDED"]) }),
   z.object({ kind: z.literal("user.status"), id, status: z.enum(["ACTIVE", "SUSPENDED"]) }),
   z.object({ kind: z.literal("vehicle.clearPhotos"), id }),
+  z.object({ kind: z.literal("booking.cancel"), id }),
 ]);
 
 /** Which role may run each kind of change. The API checks again; this just fails fast. */
@@ -40,6 +41,7 @@ const OWNER: Record<Op["kind"], Role> = {
   verify: "admin",
   "user.status": "admin",
   "vehicle.clearPhotos": "admin",
+  "booking.cancel": "admin",
 };
 
 const path = (s: string) => encodeURIComponent(s);
@@ -93,8 +95,21 @@ export async function runOp(raw: Op, input?: string): Promise<Result> {
         return api(`/admin/users/${path(op.id)}/status`, { method: "POST", body: { status: op.status, note: reason.data } });
       case "vehicle.clearPhotos":
         return api(`/admin/vehicles/${path(op.id)}/photos`, { method: "DELETE" });
+      case "booking.cancel":
+        return cancelAndRefund(op.id, reason.data);
     }
   }, role);
+}
+
+/** Admin: cancels a ride and refunds the rider in full. The reason goes in the rider's email. */
+async function cancelAndRefund(bookingId: string, reason: string | undefined) {
+  if (!reason || reason.length < 3) throw new ApiError(400, "Give a short reason for the rider");
+  const res = await api<{ refund: { refundFailed: boolean } }>(`/admin/bookings/${path(bookingId)}/cancel`, {
+    method: "POST", body: { reason },
+  });
+  if (res.refund.refundFailed) {
+    throw new ApiError(502, "The ride is cancelled, but the refund didn't go through. Refund the rider from the Stripe dashboard.");
+  }
 }
 
 // ── Forms ──

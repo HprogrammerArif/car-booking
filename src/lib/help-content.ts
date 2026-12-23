@@ -55,7 +55,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         id: "how-price-works",
         q: "How is the price worked out?",
-        a: "Each vehicle class has a base fare plus a rate per kilometre, with a minimum fare for short trips. The price you see before you book is the price you pay: no surge, no meter.",
+        a: "Each vehicle class has a base fare plus a rate per mile, with a minimum fare for short trips. The price you see before you book is the price you pay: no surge, no meter.",
         links: [{ label: "How pricing works", href: "/how-it-works#pricing" }],
       },
     ],
