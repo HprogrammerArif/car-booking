@@ -314,6 +314,38 @@ export function missingDocsNote(docs: OnboardingDocument[] = [], required: Docum
   return missing.length ? ` · missing ${missing.join(", ")}` : "";
 }
 
+/**
+ * Why an application can't be approved yet, in the API's own terms (it refuses
+ * the same things): details not filled in, documents missing or expired.
+ */
+function approvalBlocker(
+  details: [label: string, value: string | null | undefined][],
+  docs: OnboardingDocument[] = [],
+  required: DocumentType[],
+  expired: string[] = [],
+) {
+  const today = new Date().toISOString().slice(0, 10);
+  const has = new Set(docs.map((doc) => doc.type));
+  const missing = [
+    ...details.filter(([, v]) => !v).map(([label]) => label),
+    ...required.filter((t) => !has.has(t)).map((t) => DOCUMENTS[t].label),
+  ];
+  const lapsed = [...expired, ...docs.filter((doc) => doc.expiresAt && doc.expiresAt.slice(0, 10) <= today).map((doc) => `${DOCUMENTS[doc.type as DocumentType]?.label ?? "document"} expired`)];
+  const problems = [...(missing.length ? [`missing ${missing.join(", ")}`] : []), ...lapsed];
+  return problems.length ? `Can't approve yet: ${problems.join("; ")}` : undefined;
+}
+
+const driverBlocker = (d: AdminDriver) => approvalBlocker(
+  [["date of birth", d.dateOfBirth], ["license number", d.licenseNumber], ["license state", d.licenseState], ["license expiry", d.licenseExpiresAt]],
+  d.documents, ROLE_DOCS.driver,
+  d.licenseExpiresAt && d.licenseExpiresAt.slice(0, 10) <= new Date().toISOString().slice(0, 10) ? ["license expired"] : [],
+);
+
+const fleetBlocker = (p: AdminProvider) => p.isPlatform ? undefined : approvalBlocker(
+  [["legal name", p.legalName], ["EIN", p.ein], ["street address", p.addressLine], ["city", p.city], ["state", p.state], ["ZIP code", p.postalCode]],
+  p.documents, ROLE_DOCS.provider,
+);
+
 // ── Rows shared by the first load and "Show more" ──
 
 export const PAYOUT_STATUS: Record<Payouts["items"][number]["status"], string> = {
@@ -417,8 +449,9 @@ export function adminRows({ tz, photos, vehicles }: AdminRowContext) {
   /** Row photo: the first car with its own photo, else the first car's class photo. */
   const fleetThumb = (cars: Vehicle[]) => present(cars.map((c) => coverOf(c)))[0] ?? present(cars.map(carPic))[0];
 
-  const decide = (entity: "drivers" | "providers" | "vehicles", id: string): RowAction[] => [
-    { label: "Approve", tone: "primary", op: { kind: "verify", entity, id, decision: "APPROVED" } },
+  /** `blocked`: why Approve is greyed out (the API would refuse it anyway). */
+  const decide = (entity: "drivers" | "providers" | "vehicles", id: string, blocked?: string): RowAction[] => [
+    { label: "Approve", tone: "primary", disabled: blocked, op: { kind: "verify", entity, id, decision: "APPROVED" } },
     { label: "Reject", tone: "danger", ask: "Reason for rejecting", op: { kind: "verify", entity, id, decision: "REJECTED" } },
   ];
   const suspendOrRestore = (entity: "drivers" | "providers" | "vehicles", id: string, suspended: boolean): RowAction[] =>
@@ -458,12 +491,12 @@ export function adminRows({ tz, photos, vehicles }: AdminRowContext) {
     pendingDriver: (d: AdminDriver): DashboardRow => ({
       id: d.id, title: d.user.name,
       meta: `${d.user.email} · ${d.licenseNumber ? `license ${d.licenseNumber} (${d.licenseState}) expires ${d.licenseExpiresAt ? day(d.licenseExpiresAt) : "—"}` : "no license details yet"}${missingDocsNote(d.documents, ROLE_DOCS.driver)}`,
-      links: docLinks(d.documents), status: "Review", actions: decide("drivers", d.id), image: driverThumb(d), imageShape: "round", details: driverDetails(d, tz, driverPics(d)),
+      links: docLinks(d.documents), status: "Review", actions: decide("drivers", d.id, driverBlocker(d)), image: driverThumb(d), imageShape: "round", details: driverDetails(d, tz, driverPics(d)),
     }),
     pendingFleet: (p: AdminProvider): DashboardRow => ({
       id: p.id, title: p.displayName,
       meta: `${p.legalName ?? "No legal name"} · EIN ${p.ein ?? "missing"} · ${p.city ?? "no address"}${missingDocsNote(p.documents, ROLE_DOCS.provider)}`,
-      links: docLinks(p.documents), status: "Review", actions: decide("providers", p.id), image: fleetThumb(fleetCars(p.id)), details: fleetDetails(p, fleetCars(p.id), fleetPics(fleetCars(p.id))),
+      links: docLinks(p.documents), status: "Review", actions: decide("providers", p.id, fleetBlocker(p)), image: fleetThumb(fleetCars(p.id)), details: fleetDetails(p, fleetCars(p.id), fleetPics(fleetCars(p.id))),
     }),
     pendingVehicle: (v: Vehicle): DashboardRow => ({
       id: v.id, image: coverOf(v), title: `${v.year} ${v.make} ${v.model}`,

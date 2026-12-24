@@ -14,6 +14,7 @@ import { isLocalUrl } from "@/lib/catalog-shared";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { FixedRoutesForm } from "./fixed-routes-form";
+import { AccountForm } from "./account-form";
 import { PHOTO_MAX_BYTES, PHOTO_TYPES, shrinkPhoto } from "@/lib/photo-shrink";
 
 const card = "rounded-2xl bg-card p-5 ring-1 ring-foreground/5";
@@ -830,6 +831,7 @@ export function PanelForms({ forms }: { forms: PanelForm[] }) {
     <div className="space-y-5">
       {forms.map((f) => {
         switch (f.type) {
+          case "account": return <AccountForm key="account" account={f.account} />;
           case "invite": return <InviteForm key="invite" />;
           case "invite-code": return <InviteCodeForm key="invite-code" />;
           case "assign": return <AssignForm key="assign" vehicles={f.vehicles} drivers={f.drivers} />;

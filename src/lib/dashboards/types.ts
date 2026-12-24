@@ -4,7 +4,7 @@ import type { RevenueRange } from "./revenue";
 
 /** What each dashboard shows, built on the server from the API for the signed-in user. */
 export type IconName =
-  | "car" | "calendar" | "card" | "receipt" | "briefcase" | "list" | "wallet" | "file" | "clock" | "users" | "chart" | "shield" | "scroll" | "overview" | "plus" | "mail" | "building" | "text" | "plane";
+  | "car" | "calendar" | "card" | "receipt" | "briefcase" | "list" | "wallet" | "file" | "clock" | "users" | "chart" | "shield" | "scroll" | "overview" | "plus" | "mail" | "building" | "text" | "plane" | "user";
 
 /** A change the dashboard can ask the server to make. See lib/dashboards/actions.ts. */
 export type Op =
@@ -105,8 +105,21 @@ export type PayoutRole = "provider" | "driver";
 
 export type StripeConnectState = "off" | "platform" | "none" | "incomplete" | "enabled";
 
+/** The signed-in person's own account, for the Account view. */
+export type AccountSettings = {
+  role: "customer" | "driver" | "provider" | "admin";
+  name: string; email: string; phone: string;
+  /** False for accounts that only sign in with Google: no current password to ask for. */
+  hasPassword: boolean;
+  /** Drivers only: emailed when a job they can take is posted. */
+  jobAlerts?: boolean;
+  /** Riders and drivers delete their own account; fleets and admins go through support. */
+  canDelete: boolean;
+};
+
 /** Forms a panel can show. */
 export type PanelForm =
+  | { type: "account"; account: AccountSettings }
   | { type: "invite" }
   | { type: "invite-code" }
   | { type: "assign"; vehicles: { id: string; label: string }[]; drivers: { id: string; label: string }[] }
@@ -196,6 +209,8 @@ export type FilterGroup = { key: string; label: string; kind: "checks" | "pills"
 
 export type WorkspaceData = {
   noun: string;
+  /** The noun for exactly one, e.g. "job available" for "jobs available". */
+  nounOne: string;
   priceLabel: string;
   items: WorkItem[];
   filters: FilterGroup[];
@@ -205,6 +220,8 @@ export type WorkspaceData = {
   /** The admin's bookings: search by text, month, driver or fleet on the server, and load older ones. */
   server?: { nextCursor: string | null; search: string };
   empty: { title: string; text: string; href?: string; cta?: string };
+  /** The drivers' jobs: reload the list this often (ms) while the page is open, and say when a new one appears. */
+  refreshEvery?: number;
 };
 
 export type DashboardConfig = {

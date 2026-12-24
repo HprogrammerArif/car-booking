@@ -22,6 +22,10 @@ export type Me = {
   phone: string | null;
   role: ApiRole;
   status: "ACTIVE" | "SUSPENDED";
+  /** False for accounts that only sign in with Google. */
+  hasPassword: boolean;
+  /** Drivers: emailed when a job they can take is posted. */
+  newJobEmails: boolean;
   driverId: string | null;
   providerId: string | null;
   /** Drivers and fleets must finish onboarding before using their dashboard. Always complete for others. */

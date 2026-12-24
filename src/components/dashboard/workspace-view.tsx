@@ -20,8 +20,34 @@ import { WorkDetailsSheet } from "./work-details";
 
 type SortId = "closest" | "low" | "high" | "rating";
 
+/**
+ * Reloads the list every `every` ms while the tab is visible (and at once when
+ * it comes back into view), and says so when a new job shows up. Drivers' jobs only.
+ */
+function useLiveList(items: WorkItem[], every: number | undefined) {
+  const router = useRouter();
+  useEffect(() => {
+    if (!every) return;
+    const refresh = () => { if (document.visibilityState === "visible") router.refresh(); };
+    const timer = setInterval(refresh, every);
+    document.addEventListener("visibilitychange", refresh);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
+  }, [every, router]);
+
+  const seen = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!every) return;
+    const ids = new Set(items.map((i) => i.id));
+    const fresh = seen.current ? items.filter((i) => !seen.current!.has(i.id)) : [];
+    seen.current = ids;
+    if (fresh.length === 1) toast.info(`New job: ${fresh[0].title}`, { description: fresh[0].subtitle });
+    else if (fresh.length > 1) toast.info(`${fresh.length} new jobs`);
+  }, [items, every]);
+}
+
 export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
-  const { items: baseItems, filters: groups, noun, priceLabel, favourites, closestLabel, notice, empty, server } = workspace;
+  const { items: baseItems, filters: groups, noun, nounOne, priceLabel, favourites, closestLabel, notice, empty, server, refreshEvery } = workspace;
+  useLiveList(baseItems, refreshEvery);
   const params = useSearchParams();
   const [found, setFound] = useState<{ base: WorkItem[]; items: WorkItem[]; cursor: string | null } | null>(null);
   const [search, setSearch] = useState<ServerSearch>(() => ({
@@ -87,6 +113,13 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
   const linked = wanted && groups.some((g) => g.key === "Status") && items.some((i) => i.facets.Status === wanted) ? wanted : null;
 
   const [filters, setFilters] = useState<Filters>(linked ? { ...initial, selected: { Status: [linked] } } : initial);
+  // When the list changes (a refresh brings new jobs), a price range nobody narrowed widens
+  // with it, so new items aren't hidden by the range of the old ones.
+  const [lastBounds, setLastBounds] = useState(bounds);
+  if (lastBounds[0] !== bounds[0] || lastBounds[1] !== bounds[1]) {
+    setLastBounds(bounds);
+    if (filters.range[0] === lastBounds[0] && filters.range[1] === lastBounds[1]) setFilters({ ...filters, range: bounds });
+  }
   const [sort, setSort] = useState<SortId>("closest");
   const [sortOpen, setSortOpen] = useState(false);
   const [saved, setSaved] = useState<string[]>([]);
@@ -200,7 +233,7 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-xl font-semibold tracking-tight md:text-2xl">
             <motion.span key={visible.length} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }} className="inline-block tabular-nums">{visible.length}</motion.span>{" "}
-            {noun}
+            {visible.length === 1 ? nounOne : noun}
           </h1>
           <div className="flex items-center gap-2">
             <Sheet>
