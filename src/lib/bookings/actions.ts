@@ -7,6 +7,7 @@ import { api, errorMessage } from "@/lib/api/server";
 import type { Booking, PaymentStart } from "@/lib/api/types";
 import { getSessionUser } from "@/lib/auth/session";
 import { apiUrl } from "@/lib/api/tokens";
+import { pickupZone, zonedInstant } from "@/lib/pickup-time";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -102,6 +103,61 @@ export async function tipDriver(id: string, amountCents: number): Promise<{ ok: 
   } catch (error) {
     return { ok: false, error: errorMessage(error) };
   }
+}
+
+const changeSchema = z.object({
+  id: idSchema,
+  /** New pickup date and time on the pickup's clock; left out for rides booked for now. */
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  time: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  notes: z.string().trim().max(500, "Keep the note under 500 characters"),
+  passenger: z.object({
+    name: z.string().trim().min(2, "Add the passenger's name").max(120),
+    phone: z.string().regex(/^\+[1-9]\d{6,14}$/, "Add the passenger's mobile number"),
+  }).nullable(),
+});
+
+export type ChangeInput = z.input<typeof changeSchema>;
+
+/** Changes the time, pickup note or passenger of a ride no driver has taken yet. */
+export async function changeBooking(input: ChangeInput): Promise<ActionResult> {
+  const parsed = changeSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const { id, date, time, notes, passenger } = parsed.data;
+  try {
+    const path = `/bookings/${encodeURIComponent(id)}`;
+    const body: Record<string, unknown> = { notes: notes || null, passenger };
+    if (date && time) {
+      const booking = await api<Booking>(path);
+      body.scheduledAt = zonedInstant(date, time, pickupZone(booking.pickupLat, booking.pickupLng)).toISOString();
+    }
+    await api(path, { method: "PATCH", body });
+  } catch (error) {
+    return { ok: false, error: errorMessage(error) };
+  }
+  revalidatePath(`/rides/${id}`);
+  return { ok: true };
+}
+
+const rateSchema = z.object({
+  id: idSchema,
+  driverScore: z.number().int().min(1, "Choose the driver's stars").max(5),
+  vehicleScore: z.number().int().min(1, "Choose the car's stars").max(5),
+  comment: z.string().trim().max(1000, "Keep the comment under 1,000 characters"),
+});
+
+/** The rider's stars for the driver and the car after a ride. */
+export async function rateRide(input: z.input<typeof rateSchema>): Promise<ActionResult> {
+  const parsed = rateSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const { id, comment, ...scores } = parsed.data;
+  try {
+    await api(`/bookings/${encodeURIComponent(id)}/rating`, { method: "POST", body: comment ? { ...scores, comment } : scores });
+  } catch (error) {
+    return { ok: false, error: errorMessage(error) };
+  }
+  revalidatePath(`/rides/${id}`);
+  return { ok: true };
 }
 
 const cancelSchema = z.object({ id: z.string().min(1).max(64), reason: z.string().trim().max(300).optional() });

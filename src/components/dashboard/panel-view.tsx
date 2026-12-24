@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { animate, motion, useReducedMotion } from "motion/react";
-import { ChevronRight, Clock, Loader2, MessageSquare, Navigation, Phone } from "lucide-react";
+import { ArrowLeftRight, ChevronRight, Clock, Download, Loader2, MessageSquare, Navigation, Phone, Plus, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { EASE } from "@/components/landing/reveal";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { loadRevenue, runOp } from "@/lib/dashboards/actions";
 import { REVENUE_RANGES, type RevenueRange } from "@/lib/dashboards/revenue";
 import type { DashboardChart, DashboardRow, DashboardStat, PanelData, RowAction, RowButton } from "@/lib/dashboards/types";
@@ -16,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { PanelForms } from "./panel-forms";
 import { Notice } from "./workspace-view";
 import { SectionView } from "./section-list";
+import { SpotlightCard } from "./spotlight-card";
 import { VehiclePhoto } from "./vehicle-photo";
 
 const POSITIVE = new Set([
@@ -209,7 +211,7 @@ export function Actions({ actions, onDone }: { actions: RowAction[]; onDone?: ()
   );
 }
 
-const BUTTON_ICON = { navigate: Navigation, phone: Phone, message: MessageSquare } as const;
+const BUTTON_ICON = { navigate: Navigation, phone: Phone, message: MessageSquare, repeat: RotateCcw, return: ArrowLeftRight, download: Download } as const;
 
 /** Directions and calling or texting the rider: web links open a new tab, phone links the phone's app. */
 export function RowButtons({ buttons }: { buttons: RowButton[] }) {
@@ -217,7 +219,8 @@ export function RowButtons({ buttons }: { buttons: RowButton[] }) {
     <div className="mt-2.5 flex flex-wrap gap-2">
       {buttons.map((b) => {
         const Icon = BUTTON_ICON[b.icon];
-        const web = b.href.startsWith("http");
+        // Other sites and files open in a new tab; phone links and our own pages don't.
+        const web = b.href.startsWith("http") || b.icon === "download";
         return (
           <a key={b.href} href={b.href} target={web ? "_blank" : undefined} rel={web ? "noreferrer" : undefined} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "rounded-full")}>
             <Icon aria-hidden className="size-3.5" />{b.label}
@@ -288,14 +291,23 @@ export function PanelView({ panel }: { panel: PanelData }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
       <div className="mx-auto max-w-6xl space-y-5">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{panel.title}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{panel.text}</p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{panel.title}</h1>
+            <p className="mt-1 text-sm text-muted-foreground">{panel.text}</p>
+          </div>
+          {panel.action && (
+            <Link href={panel.action.href} className={cn(buttonVariants(), "shrink-0 rounded-full px-5")}>
+              <Plus aria-hidden className="size-4" />{panel.action.label}
+            </Link>
+          )}
         </div>
 
         {panel.notice && <Notice text={panel.notice} />}
 
-        <dl className="grid grid-cols-3 gap-2 sm:gap-3">
+        {panel.spotlight && <SpotlightCard spot={panel.spotlight} />}
+
+        {stats.length > 0 && <dl className="grid grid-cols-3 gap-2 sm:gap-3">
           {stats.map((s, i) => (
             <motion.div
               key={s.id ?? s.v}
@@ -307,15 +319,24 @@ export function PanelView({ panel }: { panel: PanelData }) {
               <dd className="truncate text-base font-semibold tracking-tight min-[400px]:text-lg sm:text-2xl md:text-3xl"><CountUp value={s.k} /></dd>
             </motion.div>
           ))}
-        </dl>
+        </dl>}
 
         {panel.forms && <PanelForms forms={panel.forms} />}
 
         {panel.chart && <BarChart chart={panel.chart} onStat={(st) => st.id && setReplaced({ from: panel, stats: { [st.id]: st } })} />}
 
-        <div className={cn("grid gap-5", panel.sections.length > 1 && "lg:grid-cols-2")}>
-          {panel.sections.map((section) => <SectionView key={section.title} section={section} />)}
-        </div>
+        {panel.tabs && panel.sections.length > 1 ? (
+          <Tabs defaultValue={panel.sections[0].title} className="gap-3">
+            <TabsList className="h-10 rounded-full p-1">
+              {panel.sections.map((s) => <TabsTrigger key={s.title} value={s.title} className="rounded-full px-4">{s.tab ?? s.title}</TabsTrigger>)}
+            </TabsList>
+            {panel.sections.map((s) => <TabsContent key={s.title} value={s.title}><SectionView section={s} /></TabsContent>)}
+          </Tabs>
+        ) : (
+          <div className={cn("grid gap-5", panel.sections.length > 1 && "lg:grid-cols-2")}>
+            {panel.sections.map((section) => <SectionView key={section.title} section={section} />)}
+          </div>
+        )}
       </div>
     </div>
   );

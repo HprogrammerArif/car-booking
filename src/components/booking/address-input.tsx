@@ -3,6 +3,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Loader2, MapPin } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { SavedPlace } from "@/lib/api/types";
+import { matchSaved, PlaceIcon, useSavedPlaces } from "./saved-places";
 
 export type PlaceValue = { address: string; lat?: number; lng?: number };
 
@@ -85,6 +87,8 @@ export function useAddressSearch(query: string, enabled: boolean, onResults?: ()
 
 export type AddressSuggestion = Suggestion;
 
+type Option = { kind: "saved"; place: SavedPlace } | { kind: "address"; suggestion: Suggestion };
+
 /**
  * Address search with Mapbox (US only). Typing clears the coordinates; picking a
  * suggestion sets the full address and its coordinates, which the API needs to
@@ -104,7 +108,14 @@ export function AddressInput({ id, value, onChange, placeholder, invalid, inputC
   const [active, setActive] = useState(-1);
   // Only search while the rider is typing, not for an address that was picked or prefilled.
   const [typed, setTyped] = useState(false);
-  const { items, loading, problem, retrieve } = useAddressSearch(value.address, typed, () => { setActive(-1); setOpen(true); });
+  const { items: found, loading, problem, retrieve } = useAddressSearch(value.address, typed, () => { setActive(-1); setOpen(true); });
+  // The rider's saved places come first: all of them while the box is empty, else the ones that match.
+  const saved = useSavedPlaces();
+  const mine = value.lat === undefined ? matchSaved(saved, value.address) : saved;
+  const items: Option[] = [
+    ...mine.map((place) => ({ kind: "saved" as const, place })),
+    ...found.map((suggestion) => ({ kind: "address" as const, suggestion })),
+  ];
   // The list scrolls without a visible scrollbar, so fade the bottom edge while more is below.
   const [moreBelow, setMoreBelow] = useState(false);
 
@@ -117,9 +128,14 @@ export function AddressInput({ id, value, onChange, placeholder, invalid, inputC
     if (el) setMoreBelow(el.scrollTop + el.clientHeight < el.scrollHeight - 4);
   }
 
-  async function pick(s: Suggestion) {
+  async function pick(o: Option) {
     setOpen(false);
-    const place = await retrieve(s);
+    if (o.kind === "saved") {
+      setTyped(false);
+      onChange({ address: o.place.address, lat: o.place.lat, lng: o.place.lng });
+      return;
+    }
+    const place = await retrieve(o.suggestion);
     if (!place) return;
     setTyped(false);
     onChange(place);
@@ -149,7 +165,7 @@ export function AddressInput({ id, value, onChange, placeholder, invalid, inputC
         value={value.address}
         onChange={(e) => { setTyped(true); onChange({ address: e.target.value }); }}
         onKeyDown={onKeyDown}
-        onFocus={() => items.length > 0 && value.lat === undefined && setOpen(true)}
+        onFocus={() => items.length > 0 && (value.lat === undefined || saved.length > 0) && setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         placeholder={placeholder}
         autoComplete={autoComplete ?? "off"}
@@ -167,21 +183,23 @@ export function AddressInput({ id, value, onChange, placeholder, invalid, inputC
             moreBelow && "[mask-image:linear-gradient(to_bottom,black_80%,transparent)]",
           )}
         >
-          {items.map((s, i) => (
+          {items.map((o, i) => (
             <li
-              key={s.id} id={`${listId}-${i}`} role="option" aria-selected={i === active}
-              onMouseDown={(e) => { e.preventDefault(); void pick(s); }}
+              key={o.kind === "saved" ? o.place.id : o.suggestion.id} id={`${listId}-${i}`} role="option" aria-selected={i === active}
+              onMouseDown={(e) => { e.preventDefault(); void pick(o); }}
               onMouseEnter={() => setActive(i)}
               className={cn("flex cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2 text-left", i === active && "bg-muted")}
             >
-              <MapPin aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+              {o.kind === "saved"
+                ? <PlaceIcon label={o.place.label} className="mt-0.5 size-4 shrink-0 text-brand-ink" />
+                : <MapPin aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
               <span className="min-w-0">
-                <span className="block truncate text-sm font-medium">{s.name}</span>
-                {s.detail && <span className="block truncate text-xs text-muted-foreground">{s.detail}</span>}
+                <span className="block truncate text-sm font-medium">{o.kind === "saved" ? o.place.label : o.suggestion.name}</span>
+                {(o.kind === "saved" ? o.place.address : o.suggestion.detail) && <span className="block truncate text-xs text-muted-foreground">{o.kind === "saved" ? o.place.address : o.suggestion.detail}</span>}
               </span>
             </li>
           ))}
-          <li aria-hidden className="px-2.5 pb-1 pt-1.5 text-right text-[10px] text-muted-foreground">Search by Mapbox</li>
+          {found.length > 0 && <li aria-hidden className="px-2.5 pb-1 pt-1.5 text-right text-[10px] text-muted-foreground">Search by Mapbox</li>}
         </ul>
       )}
     </div>

@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { PhoneInput } from "@/components/common/phone-input";
 import { changePassword, deleteAccount, saveProfile, setJobAlerts, type AccountResult } from "@/lib/auth/account-actions";
 import type { AccountSettings } from "@/lib/dashboards/types";
+import { SavedPlacesCard } from "./saved-places-card";
 import { cn } from "@/lib/utils";
 
 const card = "rounded-2xl bg-card p-5 ring-1 ring-foreground/5";
@@ -54,6 +55,7 @@ export function AccountForm({ account }: { account: AccountSettings }) {
   return (
     <div className="grid gap-5 lg:grid-cols-2">
       <DetailsCard account={account} />
+      {account.places && <SavedPlacesCard places={account.places} />}
       <PasswordCard hasPassword={account.hasPassword} />
       {account.jobAlerts !== undefined && <JobAlertsCard on={account.jobAlerts} />}
       <DeleteCard account={account} />

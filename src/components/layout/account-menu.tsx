@@ -9,6 +9,12 @@ import type { SessionUser } from "@/lib/auth/roles";
 import { cn } from "@/lib/utils";
 
 export const initialsOf = (name: string) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+/** "Alex R." for "Alex Rivera". */
+export const shortName = (name: string) => {
+  const [first, ...rest] = name.trim().split(/\s+/);
+  const last = rest.at(-1);
+  return last ? `${first} ${last[0].toUpperCase()}.` : first ?? "";
+};
 
 const item = "flex h-10 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm font-medium outline-none transition-colors hover:bg-muted focus-visible:bg-muted";
 
@@ -21,7 +27,7 @@ export function AccountMenu({ user }: { user: SessionUser }) {
         className="flex h-10 items-center gap-2 rounded-full border bg-background pl-1.5 pr-3 outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <span aria-hidden className="grid size-8 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{initialsOf(user.name)}</span>
-        <span className="hidden text-sm font-medium lg:inline">{user.label}</span>
+        <span className="hidden max-w-36 truncate text-sm font-medium lg:inline">{shortName(user.name)}</span>
         <ChevronDown aria-hidden className={cn("size-3.5 text-muted-foreground transition-transform", open && "rotate-180")} />
       </PopoverTrigger>
       <PopoverContent align="end" sideOffset={8} className="w-60 gap-1 rounded-2xl p-2">

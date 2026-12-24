@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useRef, useSyncExternalStore } from "react";
+import { useRef } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, Clock3, LifeBuoy, LogOut, MapPin } from "lucide-react";
+import { ArrowLeft, LifeBuoy, LogOut } from "lucide-react";
 import { EASE } from "@/components/landing/reveal";
 import { MotionProvider } from "@/components/landing/motion-provider";
 import { AccountMenu } from "@/components/layout/account-menu";
@@ -12,7 +12,6 @@ import { Logo } from "@/components/layout/logo";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { logout } from "@/lib/auth/actions";
 import type { SessionUser } from "@/lib/auth/roles";
-import { BRAND } from "@/lib/config";
 import type { DashboardConfig } from "@/lib/dashboards/types";
 import { cn } from "@/lib/utils";
 import { BottomNav } from "./bottom-nav";
@@ -20,17 +19,6 @@ import { ICONS } from "./icons";
 import { PanelView } from "./panel-view";
 import { WorkspaceView } from "./workspace-view";
 
-
-const subscribeClock = (tick: () => void) => {
-  const timer = setInterval(tick, 15000);
-  return () => clearInterval(timer);
-};
-const readClock = () => new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-
-function LiveClock() {
-  const time = useSyncExternalStore(subscribeClock, readClock, () => "");
-  return <span className="inline-flex min-w-16 items-center gap-1.5 tabular-nums"><Clock3 aria-hidden className="size-3.5" />{time}</span>;
-}
 
 const railItem = "relative flex h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50";
 
@@ -89,10 +77,6 @@ export function DashboardFrame({ user, nav, view, onSelect, children }: {
           className="flex h-16 shrink-0 items-center gap-3 border-b px-3 md:px-5"
         >
           <div className="min-w-0 lg:w-44"><Logo /></div>
-          <div className="hidden items-center gap-5 text-[13px] text-muted-foreground md:flex">
-            <LiveClock />
-            <span className="inline-flex items-center gap-1.5"><MapPin aria-hidden className="size-3.5" />{BRAND.market}</span>
-          </div>
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <ThemeToggle className="hidden size-10 rounded-full min-[360px]:inline-flex" />
             <AccountMenu user={user} />
@@ -114,7 +98,7 @@ export function DashboardShell({ user, config }: { user: SessionUser; config: Da
   const requested = params.get("view");
   const home = config.home && config.nav.some((n) => n.id === config.home) ? config.home : config.nav[0].id;
   const view = config.nav.some((n) => n.id === requested) ? requested! : home;
-  const isWorkspace = view === config.nav[0].id;
+  const isWorkspace = view === (config.workspaceView ?? config.nav[0].id);
 
   function select(id: string) {
     if (id !== view) window.history.pushState(null, "", id === home ? user.path : `${user.path}?view=${id}`);
