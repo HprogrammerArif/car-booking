@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { NextResponse, type NextRequest } from "next/server";
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib";
 import { api, ApiError } from "@/lib/api/server";
@@ -18,7 +19,8 @@ const PAGE = { width: 612, height: 792, margin: 56 };
 export async function GET(_: NextRequest, ctx: RouteContext<"/rides/[id]/receipt">) {
   const { id } = await ctx.params;
   const user = await getSessionUser();
-  if (!user || user.role !== "customer") return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent(`/rides/${id}`)}`, _.url));
+  // A relative redirect: behind the proxy the request URL is the container's own address.
+  if (!user || user.role !== "customer") redirect(`/login?next=${encodeURIComponent(`/rides/${id}`)}`);
   let booking: Booking;
   try {
     booking = await api<Booking>(`/bookings/${encodeURIComponent(id)}`);
