@@ -14,6 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import type { WorkItem, WorkspaceData } from "@/lib/dashboards/types";
 import { cn } from "@/lib/utils";
+import { AvailabilitySwitch } from "./availability-switch";
 import { FilterPanel, type Filters } from "./filter-panel";
 import { WorkCard } from "./work-card";
 import { WorkDetailsSheet } from "./work-details";
@@ -46,7 +47,7 @@ function useLiveList(items: WorkItem[], every: number | undefined) {
 }
 
 export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
-  const { items: baseItems, filters: groups, noun, nounOne, priceLabel, favourites, closestLabel, notice, empty, server, refreshEvery } = workspace;
+  const { items: baseItems, filters: groups, noun, nounOne, priceLabel, favourites, closestLabel, notice, empty, server, refreshEvery, availability } = workspace;
   useLiveList(baseItems, refreshEvery);
   const params = useSearchParams();
   const [found, setFound] = useState<{ base: WorkItem[]; items: WorkItem[]; cursor: string | null } | null>(null);
@@ -191,6 +192,7 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
     return (
       <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-5">
         {notice && <Notice text={notice} />}
+        {availability && <AvailabilitySwitch {...availability} />}
         <div className="grid place-items-center rounded-2xl bg-card px-6 py-20 text-center ring-1 ring-foreground/5">
           <Inbox aria-hidden className="mb-3 size-7 text-muted-foreground" />
           <h1 className="font-semibold">{empty.title}</h1>
@@ -207,6 +209,7 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
 
       <div className="min-w-0 flex-1 overflow-y-auto p-4 md:p-5">
         {notice && <Notice text={notice} />}
+        {availability && <AvailabilitySwitch {...availability} />}
         {server && (
           <div role="search" aria-label="Search bookings" className="mb-4 flex flex-wrap items-center gap-2">
             <div className="relative min-w-56 flex-1">

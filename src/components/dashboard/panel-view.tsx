@@ -4,14 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { animate, motion, useReducedMotion } from "motion/react";
-import { ChevronRight, Clock, Loader2 } from "lucide-react";
+import { ChevronRight, Clock, Loader2, MessageSquare, Navigation, Phone } from "lucide-react";
 import { toast } from "sonner";
 import { EASE } from "@/components/landing/reveal";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { loadRevenue, runOp } from "@/lib/dashboards/actions";
 import { REVENUE_RANGES, type RevenueRange } from "@/lib/dashboards/revenue";
-import type { DashboardChart, DashboardRow, DashboardStat, PanelData, RowAction } from "@/lib/dashboards/types";
+import type { DashboardChart, DashboardRow, DashboardStat, PanelData, RowAction, RowButton } from "@/lib/dashboards/types";
 import { cn } from "@/lib/utils";
 import { PanelForms } from "./panel-forms";
 import { Notice } from "./workspace-view";
@@ -209,6 +209,25 @@ export function Actions({ actions, onDone }: { actions: RowAction[]; onDone?: ()
   );
 }
 
+const BUTTON_ICON = { navigate: Navigation, phone: Phone, message: MessageSquare } as const;
+
+/** Directions and calling or texting the rider: web links open a new tab, phone links the phone's app. */
+function RowButtons({ buttons }: { buttons: RowButton[] }) {
+  return (
+    <div className="mt-2.5 flex flex-wrap gap-2">
+      {buttons.map((b) => {
+        const Icon = BUTTON_ICON[b.icon];
+        const web = b.href.startsWith("http");
+        return (
+          <a key={b.href} href={b.href} target={web ? "_blank" : undefined} rel={web ? "noreferrer" : undefined} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "rounded-full")}>
+            <Icon aria-hidden className="size-3.5" />{b.label}
+          </a>
+        );
+      })}
+    </div>
+  );
+}
+
 export function Row({ row, index, onOpen }: { row: DashboardRow; index: number; onOpen: () => void }) {
   const body = (
     <>
@@ -256,6 +275,7 @@ export function Row({ row, index, onOpen }: { row: DashboardRow; index: number; 
             </div>
           )
           : <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">{body}</div>}
+      {row.buttons && row.buttons.length > 0 && <RowButtons buttons={row.buttons} />}
       {row.actions && row.actions.length > 0 && <div className="mt-2.5"><Actions actions={row.actions} /></div>}
     </motion.li>
   );

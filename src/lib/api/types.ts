@@ -26,6 +26,8 @@ export type Me = {
   hasPassword: boolean;
   /** Drivers: emailed when a job they can take is posted. */
   newJobEmails: boolean;
+  /** Drivers: on shift. Off, no new-job emails. Older API: missing. */
+  availableForJobs?: boolean;
   driverId: string | null;
   providerId: string | null;
   /** Drivers and fleets must finish onboarding before using their dashboard. Always complete for others. */
@@ -150,6 +152,7 @@ export type QuoteResponse = {
 };
 
 export type Booking = {
+  luggage?: number;
   id: string;
   /** Hourly bookings: the hours booked. */
   hours?: number | null;
@@ -190,7 +193,8 @@ export type Booking = {
   driver: { id: string; user: { name: string } } | null;
   vehicle: { id: string; make: string; model: string; color: string; licensePlate: string; year: number; photos?: CarPhoto[] } | null;
   /** Only on the admin list. */
-  customer?: { id: string; name: string; email: string };
+  /** A driver's accepted jobs carry only the name and phone, to call the rider. */
+  customer?: { id: string; name: string; email: string; phone?: string | null };
 };
 
 export type BookingPayment = {
@@ -225,6 +229,7 @@ export type Job = {
   tripType: "ONE_WAY" | "ROUND_TRIP" | "HOURLY";
   hours?: number | null;
   passengers: number;
+  luggage?: number;
   pickupAddress: string;
   pickupLat: number;
   pickupLng: number;
@@ -255,7 +260,7 @@ export type DriverProfile = {
   verificationStatus: VerificationStatus;
   verificationNote: string | null;
   providers: { id: string; displayName: string; verificationStatus: VerificationStatus }[];
-  eligibleVehicles: { id: string; categoryId: string; make: string; model: string; licensePlate: string; photos?: CarPhoto[]; provider: { displayName: string } }[];
+  eligibleVehicles: { id: string; categoryId: string; make: string; model: string; licensePlate: string; photos?: CarPhoto[]; registrationExpiresAt?: string; insuranceExpiresAt?: string; provider: { displayName: string } }[];
   canAcceptJobs: boolean;
 };
 

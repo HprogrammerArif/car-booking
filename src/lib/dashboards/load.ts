@@ -5,14 +5,14 @@ import type {
   DriverInvitation, DriverProfile, FleetEarnings, FleetHistory, Invitation, Job, Me, Page, Payouts, PayoutItem, PayoutTotals, Provider, ProviderDriver, Vehicle, AdminFixedRoute,
 } from "@/lib/api/types";
 import type { Role, SessionUser } from "@/lib/auth/roles";
-import { BOOKING_STATUS, day, miles, money, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
+import { BOOKING_STATUS, day, duration, miles, money, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
 import { viewerTimeZone } from "@/lib/time-zone";
 import { PAPERS_WARN_DAYS, papersDue } from "./papers";
 import { TRUST_FACTS } from "@/lib/mock/content";
 import { getFleet, toVehicleCategory } from "@/lib/catalog";
 import { revenueChart, revenueStat, type Revenue } from "./revenue";
 import type {
-  AccountSettings, DashboardConfig, DashboardRow, DashboardSection, ListFilter, PanelData, PapersVehicle, PaymentSettings, PayoutRole, RowAction, StripeConnectState, WorkItem,
+  AccountSettings, DashboardConfig, DashboardRow, DashboardSection, ListFilter, PanelData, PapersVehicle, PaymentSettings, PayoutRole, RowAction, RowButton, StripeConnectState, WorkItem,
 } from "./types";
 import { pickupWhen } from "@/lib/pickup-time";
 import {
@@ -118,6 +118,57 @@ function driverNotice(profile: DriverProfile) {
   return undefined;
 }
 
+/** Accepted jobs still under way: the driver can navigate and reach the rider. */
+const UNDER_WAY: BookingStatus[] = ["DRIVER_ASSIGNED", "CONFIRMED", "DRIVER_EN_ROUTE", "DRIVER_ARRIVED", "IN_PROGRESS"];
+
+/** Directions in the driver's maps app: to the pickup, or to the drop-off once the trip started. */
+function directions(lat: number, lng: number): RowButton[] {
+  const at = `${lat},${lng}`;
+  return [
+    { label: "Google Maps", href: `https://www.google.com/maps/dir/?api=1&destination=${at}`, icon: "navigate" },
+    { label: "Apple Maps", href: `https://maps.apple.com/?daddr=${at}`, icon: "navigate" },
+    { label: "Waze", href: `https://waze.com/ul?ll=${at}&navigate=yes`, icon: "navigate" },
+  ];
+}
+
+/** Who the driver calls: the passenger when someone booked for them, else the rider who booked. */
+function contactButtons(b: Booking): RowButton[] {
+  const person = b.passengerName && b.passengerPhone
+    ? { name: b.passengerName, phone: b.passengerPhone }
+    : b.customer?.phone ? { name: b.customer.name, phone: b.customer.phone } : null;
+  if (!person) return [];
+  const first = person.name.trim().split(/\s+/)[0] || "rider";
+  const tel = person.phone.replace(/[^\d+]/g, "");
+  return [
+    { label: `Call ${first}`, href: `tel:${tel}`, icon: "phone" },
+    { label: `Text ${first}`, href: `sms:${tel}`, icon: "message" },
+  ];
+}
+
+/** Days from today to a calendar date. */
+function daysUntil(iso: string) {
+  const today = Date.parse(new Date().toISOString().slice(0, 10));
+  return Math.round((Date.parse(iso.slice(0, 10)) - today) / 86_400_000);
+}
+const inDays = (n: number) => (n === 1 ? "tomorrow" : `in ${n} days`);
+
+/** The license, and papers of the cars the driver drives, that run out within 30 days. */
+function expiringSoon(profile: DriverProfile): string[] {
+  const out: string[] = [];
+  if (profile.licenseExpiresAt) {
+    const n = daysUntil(profile.licenseExpiresAt);
+    if (n > 0 && n <= PAPERS_WARN_DAYS) out.push(`Your driver's license expires ${inDays(n)}. Renew it and enter the new date under Profile to keep getting jobs.`);
+  }
+  for (const v of profile.eligibleVehicles) {
+    const due = ([["registration", v.registrationExpiresAt], ["insurance", v.insuranceExpiresAt]] as const)
+      .flatMap(([what, iso]) => (iso ? [{ what, n: daysUntil(iso) }] : []))
+      .filter((d) => d.n > 0 && d.n <= PAPERS_WARN_DAYS)
+      .sort((a, b) => a.n - b.n)[0];
+    if (due) out.push(`The ${due.what} for the ${v.make} ${v.model} (${v.licensePlate}) expires ${inDays(due.n)}. Ask ${v.provider.displayName} to upload the new papers.`);
+  }
+  return out;
+}
+
 async function driver(tz: string): Promise<DashboardConfig> {
   const [board, active, past, profile, invitations, classes] = await Promise.all([
     api<{ canAcceptJobs: boolean; jobs: Job[]; blockers?: string[]; classes?: { id: string; name: string; seats: number }[] }>("/jobs"),
@@ -129,30 +180,44 @@ async function driver(tz: string): Promise<DashboardConfig> {
   ]);
   const photos = classPhotos(classes);
   // Newer API features: the dashboard still works without them.
-  const [payouts, payoutPage, earnedYear, earnedAll, history] = await Promise.all([
+  const [payouts, payoutPage, earnedYear, earnedAll, history, earnedWeek] = await Promise.all([
     api<Payouts>("/drivers/me/payouts").catch(() => null),
     api<Page<PayoutItem>>("/drivers/me/payouts/history", { query: { limit: 20 } }).catch(() => null),
     api<DriverEarnings>("/drivers/me/earnings", { query: { range: "year", tz } }).catch(() => null),
     api<DriverEarnings>("/drivers/me/earnings", { query: { range: "all", tz } }).catch(() => null),
     api<DriverHistory>("/drivers/me/history").catch(() => null),
+    api<DriverEarnings>("/drivers/me/earnings", { query: { range: "week", tz } }).catch(() => null),
   ]);
   // The API names exactly what stops this driver seeing jobs; fall back to the profile check.
   const blockers = board.blockers ?? [];
-  const notice = blockers.length ? `You can't see jobs yet. ${blockers.join(" ")}` : driverNotice(profile);
+  const notice = blockers.length
+    ? `You can't see jobs yet. ${blockers.join(" ")}`
+    : [driverNotice(profile), ...expiringSoon(profile)].filter(Boolean).join(" ") || undefined;
   const classNames = (board.classes ?? []).map((c) => c.name);
   const classList = classNames.length > 1 ? `${classNames.slice(0, -1).join(", ")} and ${classNames.at(-1)}` : classNames[0];
 
   const items: WorkItem[] = board.jobs.map((j) => ({
     id: j.id,
     title: route(j),
-    subtitle: j.timing === "IMMEDIATE" ? "Now" : pickupWhen(j.scheduledAt, j.pickupLat, j.pickupLng),
+    // How the pay reaches the driver, in plain words.
+    subtitle: j.estimatedPayCents === null ? "Your fleet sets the pay" : j.paidOnline === false ? "Your fleet pays you" : "Paid online after the ride",
     vehicle: art(j.categoryId),
-    photo: photos.get(j.categoryId),
     tint: CLASS_PAINT[art(j.categoryId)],
     price: (j.estimatedPayCents ?? 0) / 100,
     unit: j.estimatedPayCents === null ? "pay not set" : "est. pay",
     distance: j.distanceKm,
-    meta: `${j.tripType === "HOURLY" ? `By the hour, ${j.hours ?? "?"} h` : `${miles(j.distanceKm)}${j.tripType === "ROUND_TRIP" ? " each way" : ""}`} · ${plural(j.passengers, "rider")}${j.estimatedPayCents === null ? "" : j.paidOnline === false ? " · Pay from your fleet" : " · Pay to your Stripe"}`,
+    meta: `${j.category.name} · ${j.provider.name}`,
+    facts: [
+      { icon: "clock", text: j.timing === "IMMEDIATE" ? "Pick up now" : pickupWhen(j.scheduledAt, j.pickupLat, j.pickupLng) },
+      {
+        icon: "route",
+        text: j.tripType === "HOURLY"
+          ? j.hours ? `${plural(j.hours, "hour")}, by the hour` : "By the hour"
+          : `${miles(j.distanceKm)}${j.tripType === "ROUND_TRIP" ? " each way" : ""}, ${duration(j.durationMinutes)}`,
+      },
+      { icon: "users", text: plural(j.passengers, "rider") },
+      ...(j.luggage === undefined ? [] : [{ icon: "bag" as const, text: plural(j.luggage, "bag") }]),
+    ],
     status: "New",
     facets: { "Ride type": j.timing === "IMMEDIATE" ? "Now" : j.tripType === "ROUND_TRIP" ? "Round trip" : "Scheduled", Class: j.category.name, Company: j.provider.name },
     action: { label: "Accept", done: "Accepted", op: { kind: "job.accept", id: j.id } },
@@ -170,13 +235,19 @@ async function driver(tz: string): Promise<DashboardConfig> {
       });
     }
     if (b.status === "DRIVER_ASSIGNED" || b.status === "CONFIRMED") actions.push({ label: "Release", tone: "danger", op: { kind: "job.release", id: b.id } });
+    const underWay = UNDER_WAY.includes(b.status);
+    const started = b.status === "IN_PROGRESS";
+    const buttons = underWay
+      ? [...directions(started ? b.dropoffLat : b.pickupLat, started ? b.dropoffLng : b.pickupLng), ...contactButtons(b)]
+      : [];
     return {
       id: b.id,
       image: coverOf(b.vehicle),
       title: route(b),
-      meta: `${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} · ${b.vehicle ? `${b.vehicle.make} ${b.vehicle.model} ${b.vehicle.licensePlate}` : b.category.name} · ${plural(b.passengers, "rider")}${b.passengerName ? ` · Passenger: ${b.passengerName}${b.passengerPhone ? `, ${b.passengerPhone}` : ""}` : ""}${b.notes ? ` · Note: ${b.notes}` : ""}`,
+      meta: `${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} · ${b.vehicle ? `${b.vehicle.make} ${b.vehicle.model} ${b.vehicle.licensePlate}` : b.category.name} · ${plural(b.passengers, "rider")}${b.luggage ? ` · ${plural(b.luggage, "bag")}` : ""}${b.passengerName ? ` · Passenger: ${b.passengerName}${b.passengerPhone ? `, ${b.passengerPhone}` : ""}${b.customer ? `, booked by ${b.customer.name}` : ""}` : ""}${underWay ? ` · Directions to the ${started ? "drop-off" : "pickup"}` : ""}${b.notes ? ` · Note: ${b.notes}` : ""}`,
       value: money(fareOf(b)),
       status: BOOKING_STATUS[b.status],
+      buttons,
       actions,
       details: bookingDetails(b, tz),
     };
@@ -294,7 +365,20 @@ async function driver(tz: string): Promise<DashboardConfig> {
           }] : []),
         ],
       },
-      payouts: payoutsPanel(payouts, "driver", { page: payoutPage, earnings: earnedYear }),
+      payouts: payoutsPanel(payouts, "driver", {
+        page: payoutPage,
+        earnings: earnedYear,
+        none: !!earnedAll && earnedAll.payCents + earnedAll.tipCents === 0,
+        breakdown: earnedWeek ? [{
+          title: "Last 7 days",
+          rows: [{
+            id: "week",
+            title: earnedWeek.rides ? plural(earnedWeek.rides, "completed ride") : "No completed rides",
+            meta: `${money(earnedWeek.payCents)} ride pay · ${money(earnedWeek.tipCents)} in tips`,
+            value: money(earnedWeek.payCents + earnedWeek.tipCents),
+          }],
+        }] : null,
+      }),
     },
   };
 }
@@ -536,7 +620,13 @@ async function provider(tz: string): Promise<DashboardConfig> {
 function payoutsPanel(
   p: Payouts | null,
   role: PayoutRole,
-  extra: { page: Page<PayoutItem> | null; earnings: (Revenue & { tipCents?: number }) | null; breakdown?: DashboardSection[] | null },
+  extra: {
+    page: Page<PayoutItem> | null;
+    earnings: (Revenue & { tipCents?: number }) | null;
+    breakdown?: DashboardSection[] | null;
+    /** Nothing earned yet, ever: a plain note instead of an empty chart. */
+    none?: boolean;
+  },
 ): PanelData {
   const state: StripeConnectState = !p ? "off" : p.platformFleet ? "platform" : !p.connected ? "off" : p.account;
   const fleet = role === "provider";
@@ -555,7 +645,8 @@ function payoutsPanel(
       { k: money(p?.owedCents ?? 0), v: "waiting to be sent" },
       { k: money(p?.paidCents ?? 0), v: "sent to Stripe" },
     ],
-    chart: earnings ? revenueChart(earnings, role) : undefined,
+    notice: extra.none ? "No earnings yet. Your pay and tips show here after your first completed ride." : undefined,
+    chart: earnings && !extra.none ? revenueChart(earnings, role) : undefined,
     forms: [{ type: "stripe-connect", role, state, owedCents: p?.owedCents ?? 0 }],
     sections: [
       ...(extra.breakdown ?? []),
@@ -803,8 +894,11 @@ function withAccount(config: DashboardConfig, me: Me, role: Role): DashboardConf
     ...(role === "driver" ? { jobAlerts: me.newJobEmails } : {}),
     canDelete: role === "customer" || role === "driver",
   };
+  // Drivers who can take jobs go on and off shift above the jobs list (older API: no switch).
+  const shift = role === "driver" && config.workspace.refreshEvery && me.availableForJobs !== undefined;
   return {
     ...config,
+    workspace: shift ? { ...config.workspace, availability: { on: me.availableForJobs !== false, emails: me.newJobEmails } } : config.workspace,
     nav: [...config.nav, { id: "account", label: "Account", icon: "user" }],
     panels: {
       ...config.panels,

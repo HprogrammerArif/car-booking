@@ -43,6 +43,12 @@ export async function setJobAlerts(on: boolean): Promise<AccountResult> {
   return call(() => api("/me", { method: "PATCH", body: { newJobEmails: on === true } }));
 }
 
+/** Drivers: on shift (new-job emails) or off. */
+export async function setAvailability(on: boolean): Promise<AccountResult> {
+  if (!(await getSessionUser())) return signedOut;
+  return call(() => api("/me", { method: "PATCH", body: { availableForJobs: on === true } }));
+}
+
 const passwordSchema = z
   .object({
     currentPassword: z.string().max(200),

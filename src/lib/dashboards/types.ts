@@ -35,6 +35,8 @@ export type DashboardRow = {
   id: string; title: string; meta: string; value?: string; status?: string; href?: string; actions?: RowAction[];
   /** Files to open in a new tab, e.g. a driver's selfie and insurance for review. */
   links?: { label: string; href: string }[];
+  /** Links shown as buttons under the row, e.g. directions to the pickup or calling the rider. */
+  buttons?: RowButton[];
   /** A small photo shown before the title, e.g. a car's cover photo. */
   image?: string;
   /** "round" for a person's photo; square (rounded corners) otherwise. */
@@ -42,6 +44,8 @@ export type DashboardRow = {
   /** Everything about the row, shown in a side panel when the row is clicked. */
   details?: RowDetails;
 };
+
+export type RowButton = { label: string; href: string; icon: "navigate" | "phone" | "message" };
 
 /** A row's details panel: the groups of facts, plus photos (the first one large) and files to open. */
 export type RowDetails = WorkDetails & { photos?: string[]; links?: { label: string; href: string }[] };
@@ -187,6 +191,11 @@ export type WorkItem = {
   action?: { label: string; done: string; op: Op };
   /** Buttons at the bottom of the details panel, e.g. an admin cancelling a ride. */
   actions?: RowAction[];
+  /**
+   * Quick facts for a compact card with no picture (drivers' jobs): when, how far,
+   * riders, bags. The first one spans the card's width.
+   */
+  facts?: { icon: "clock" | "route" | "users" | "bag"; text: string }[];
   /** A real photo of the vehicle class; without one the card draws the car. */
   photo?: { src: string; alt: string };
   /** Everything about the item, shown in a side panel when the card is opened (cards without an `href`). */
@@ -222,6 +231,8 @@ export type WorkspaceData = {
   empty: { title: string; text: string; href?: string; cta?: string };
   /** The drivers' jobs: reload the list this often (ms) while the page is open, and say when a new one appears. */
   refreshEvery?: number;
+  /** Drivers: whether they're taking jobs now. New-job emails go out only while it's on. */
+  availability?: { on: boolean; emails: boolean };
 };
 
 export type DashboardConfig = {
