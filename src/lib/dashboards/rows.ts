@@ -6,7 +6,8 @@ import { DOCUMENTS, type DocumentType } from "@/lib/onboarding/files";
 import { BOOKING_STATUS, day, money, shortPlace, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
 import type { VehicleCategory, VehicleCategoryId } from "@/types";
 import { absoluteMediaUrl } from "@/lib/catalog";
-import type { DashboardRow, ListFilter, PayoutRole, RowAction, RowDetails, WorkItem } from "./types";
+import { draftToParams } from "@/lib/booking";
+import type { DashboardRow, ListFilter, PayoutRole, RowAction, RowButton, RowDetails, Spotlight, WorkItem } from "./types";
 import { pickupWhen } from "@/lib/pickup-time";
 
 /** Building blocks for the dashboards' rows and details panels, shared by the first load (load.ts) and "Show more" (lists.ts). */
@@ -306,10 +307,71 @@ export const PAYOUT_STATUS: Record<Payouts["items"][number]["status"], string> =
   PENDING: "Waiting for Stripe", IN_TRANSIT: "On its way", PAID: "Paid", FAILED: "Retrying",
 };
 
+/** The booking form filled in with a past ride, or with its way back. */
+/** The booking form filled in from a past ride: the same trip, or (`back`) the way back. */
+export function againHref(b: Booking, back: boolean) {
+  const [from, to] = back
+    ? [{ address: b.dropoffAddress, lat: b.dropoffLat, lng: b.dropoffLng }, { address: b.pickupAddress, lat: b.pickupLat, lng: b.pickupLng }]
+    : [{ address: b.pickupAddress, lat: b.pickupLat, lng: b.pickupLng }, { address: b.dropoffAddress, lat: b.dropoffLat, lng: b.dropoffLng }];
+  const hourly = b.tripType === "HOURLY";
+  return `/book?${draftToParams({
+    pickup: from.address, pickupLat: from.lat, pickupLng: from.lng,
+    ...(hourly ? {} : { destination: to.address, destinationLat: to.lat, destinationLng: to.lng }),
+    passengers: b.passengers, bags: b.luggage ?? 0, categoryId: b.category.id,
+    tripType: hourly ? "hourly" : b.tripType === "ROUND_TRIP" ? "round-trip" : "scheduled",
+    hours: hourly ? (b.hours ?? undefined) : undefined,
+  }).toString()}`;
+}
+
+/** A finished or cancelled ride: book it again, book the way back, or download its receipt. */
+function riderButtons(b: Booking): RowButton[] {
+  const done = DONE.includes(b.status);
+  if (!done && b.status !== "CANCELLED") return [];
+  return [
+    { label: "Book again", href: againHref(b, false), icon: "repeat" },
+    ...(b.tripType === "ONE_WAY" ? [{ label: "Return trip", href: againHref(b, true), icon: "return" as const }] : []),
+    ...(done ? [{ label: "Receipt (PDF)", href: `/rides/${b.id}/receipt`, icon: "download" as const }] : []),
+  ];
+}
+
+/** "In 40 minutes", "In 5 hours", "Tomorrow", "In 3 days". */
+export function soonLabel(iso: string, now = Date.now()) {
+  const mins = Math.round((Date.parse(iso) - now) / 60_000);
+  if (mins < 1) return "Now";
+  if (mins < 60) return `In ${mins} ${mins === 1 ? "minute" : "minutes"}`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `In ${hours} ${hours === 1 ? "hour" : "hours"}`;
+  const days = Math.round(hours / 24);
+  return days === 1 ? "Tomorrow" : `In ${days} days`;
+}
+
+/** The rider's next ride, shown large on My rides. */
+export function nextRideSpot(b: Booking, photos?: ClassPhotos): Spotlight {
+  const hourly = b.tripType === "HOURLY";
+  return {
+    heading: "Your next ride",
+    title: route(b),
+    when: pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng),
+    soon: soonLabel(b.scheduledAt),
+    status: BOOKING_STATUS[b.status],
+    image: bookingImage(b, photos),
+    imageNote: coverOf(b.vehicle) ? undefined : `${b.category.name} class photo`,
+    details: [
+      ["Pickup", b.pickupAddress],
+      [hourly ? "Booked for" : "Drop-off", hourly ? `${b.hours ?? "?"} hours, by the hour` : b.dropoffAddress],
+      ["Driver", b.driver ? b.driver.user.name : "We'll email you when a driver accepts"],
+      ["Car", b.vehicle ? `${b.vehicle.color} ${b.vehicle.make} ${b.vehicle.model}, ${b.vehicle.licensePlate}` : b.category.name],
+    ],
+    href: `/rides/${b.id}`,
+    cta: "Open ride",
+  };
+}
+
 /** A rider's ride: opens the ride page (track, cancel, receipt). */
 export const customerRideRow = (b: Booking, photos?: ClassPhotos): DashboardRow => ({
   id: b.id,
   image: bookingImage(b, photos),
+  buttons: riderButtons(b),
   title: route(b),
   meta: `${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} · ${b.category.name} · ${b.reference}`,
   value: money(fareOf(b)),

@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { api } from "@/lib/api/server";
 import type {
   AdminDriver, AdminProvider, AdminStats, Assignment, AuditEntry, Booking, BookingStatus, Category, Compensation, DriverEarnings, DriverHistory,
-  DriverInvitation, DriverProfile, FleetEarnings, FleetHistory, Invitation, Job, Me, Page, Payouts, PayoutItem, PayoutTotals, Provider, ProviderDriver, Vehicle, AdminFixedRoute,
+  DriverInvitation, DriverProfile, FleetEarnings, FleetHistory, Invitation, Job, Me, Page, Payouts, PayoutItem, PayoutTotals, Provider, ProviderDriver, Vehicle, AdminFixedRoute, SavedPlace,
 } from "@/lib/api/types";
 import type { Role, SessionUser } from "@/lib/auth/roles";
 import { BOOKING_STATUS, day, duration, miles, money, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
@@ -18,16 +18,18 @@ import type {
 import { pickupWhen } from "@/lib/pickup-time";
 import {
   adminBookingItem, adminRows, art, bookingImage, AUDIT_FILTERS, auditRow, carName, carPhoto, CLASS_PAINT, classPhotos, coverOf, customerRideRow, DONE, driverPastRow,
-  fareOf, fleetBookingRow, LIVE, rideHref, PAST_STATE_FILTER, STATE_FILTER, monthly, paint, PAYOUT_FILTERS, payoutDetails, payoutRow, plural, route,
+  fareOf, fleetBookingRow, LIVE, nextRideSpot, rideHref, PAST_STATE_FILTER, STATE_FILTER, monthly, paint, PAYOUT_FILTERS, payoutDetails, payoutRow, plural, route,
 } from "./rows";
 
 // ── Customer ──
 
 async function customer(tz: string): Promise<DashboardConfig> {
-  const [categories, upcomingPage, recent, donePage] = await Promise.all([
+  // "In 3 hours" depends on now: render per request.
+  await connection();
+  const [categories, upcomingPage, cancelledPage, donePage] = await Promise.all([
     api<Category[]>("/vehicle-categories", { auth: false }),
     api<Page<Booking>>("/bookings", { query: { state: "upcoming", limit: 100 } }),
-    api<Page<Booking>>("/bookings", { query: { limit: 20 } }),
+    api<Page<Booking>>("/bookings", { query: { state: "cancelled", limit: 20 } }),
     api<Page<Booking>>("/bookings", { query: { state: "done", limit: 100 } }),
   ]);
   const photos = classPhotos(categories.map(toVehicleCategory));
@@ -52,14 +54,16 @@ async function customer(tz: string): Promise<DashboardConfig> {
   // Counted from the latest 100 completed rides; riders rarely have more.
   const many = donePage.nextCursor ? "+" : "";
 
+  const [next, ...later] = upcoming;
+
   return {
-    // A rider with a ride coming up opens on it, not on the vehicle catalogue.
-    home: upcoming.length ? "rides" : undefined,
+    // Riders come to check a trip: open on My rides. The vehicle classes are how to book one.
     nav: [
-      { id: "vehicles", label: "Vehicles", icon: "car" },
-      { id: "rides", label: "My rides", icon: "calendar" },
-      { id: "receipts", label: "Receipts", icon: "receipt" },
+      { id: "rides", label: "My rides", icon: "calendar", tab: true },
+      { id: "book", label: "Book a ride", short: "Book", icon: "car", tab: true },
+      { id: "receipts", label: "Receipts", icon: "receipt", tab: true },
     ],
+    workspaceView: "book",
     workspace: {
       noun: "vehicle classes", nounOne: "vehicle class", priceLabel: "Minimum fare", items, favourites: true, closestLabel: "Recommended",
       filters: [{ key: "Class", label: "Vehicle class", kind: "checks" }, { key: "Seats", label: "Seats", kind: "pills" }, { key: "Luggage", label: "Luggage", kind: "pills" }],
@@ -67,16 +71,23 @@ async function customer(tz: string): Promise<DashboardConfig> {
     },
     panels: {
       rides: {
-        title: "My rides", text: "Your upcoming and past trips. Open a ride to track it, cancel it or see its receipt.",
-        stats: [{ k: String(upcoming.length), v: "upcoming rides" }, { k: `${completed.length}${many}`, v: "completed rides" }, { k: money(spent), v: "spent on completed rides" }],
+        title: "My rides", text: "Open a ride to track it, change it before a driver accepts, cancel it or get its receipt.",
+        action: { label: "Book a ride", href: "/book" },
+        spotlight: next ? nextRideSpot(next, photos) : undefined,
+        stats: [],
+        tabs: true,
         sections: [
-          { title: "Upcoming", rows: upcoming.map((b) => customerRideRow(b, photos)), empty: "No upcoming rides. Book one from the Vehicles tab." },
           {
-            title: "All rides", rows: recent.items.map((b) => customerRideRow(b, photos)), empty: "Your rides will show here.",
-            list: {
-              source: "customer.rides", nextCursor: recent.nextCursor, search: "Search by reference or place", months: true,
-              filters: [STATE_FILTER],
-            },
+            title: next ? "Later rides" : "Upcoming rides", tab: "Upcoming", rows: later.map((b) => customerRideRow(b, photos)),
+            empty: next ? "No other rides booked. Your next ride is above." : "No upcoming rides. Book one and it shows here.",
+          },
+          {
+            title: "Past rides", tab: "Past", rows: completed.slice(0, 20).map((b) => customerRideRow(b, photos)), empty: "Your finished rides show here.",
+            list: { source: "customer.rides", fixed: { state: "done" }, nextCursor: completed.length > 20 ? completed[19].id : donePage.nextCursor, search: "Search by reference or place", months: true },
+          },
+          {
+            title: "Cancelled rides", tab: "Cancelled", rows: cancelledPage.items.map((b) => customerRideRow(b, photos)), empty: "No cancelled rides.",
+            list: { source: "customer.rides", fixed: { state: "cancelled" }, nextCursor: cancelledPage.nextCursor, search: "Search by reference or place", months: true },
           },
         ],
       },
@@ -912,11 +923,12 @@ async function admin(tz: string): Promise<DashboardConfig> {
 const LOADERS: Record<Role, (tz: string) => Promise<DashboardConfig>> = { customer, driver, provider, admin };
 
 /** Every dashboard ends with Account: details, password, job alerts (drivers) and deleting the account. */
-function withAccount(config: DashboardConfig, me: Me, role: Role): DashboardConfig {
+function withAccount(config: DashboardConfig, me: Me, role: Role, places?: SavedPlace[]): DashboardConfig {
   const account: AccountSettings = {
     role, name: me.name, email: me.email, phone: me.phone ?? "", hasPassword: me.hasPassword,
     ...(role === "driver" ? { jobAlerts: me.newJobEmails } : {}),
     canDelete: role === "customer" || role === "driver",
+    ...(places ? { places } : {}),
   };
   // Drivers who can take jobs go on and off shift above the jobs list (older API: no switch).
   const shift = role === "driver" && config.workspace.refreshEvery && me.availableForJobs !== undefined;
@@ -930,7 +942,7 @@ function withAccount(config: DashboardConfig, me: Me, role: Role): DashboardConf
         title: "Account",
         text: role === "driver"
           ? "Your name, phone, password and job alerts. Your license and documents are under Profile."
-          : "Your name, phone and password.",
+          : role === "customer" ? "Your name, phone, password and saved places." : "Your name, phone and password.",
         stats: [],
         forms: [{ type: "account", account }],
         sections: [],
@@ -941,6 +953,11 @@ function withAccount(config: DashboardConfig, me: Me, role: Role): DashboardConf
 
 /** Builds the signed-in user's dashboard from the API. */
 export async function loadDashboard(user: SessionUser): Promise<DashboardConfig> {
-  const [config, me] = await Promise.all([LOADERS[user.role](await viewerTimeZone()), api<Me>("/me")]);
-  return withAccount(config, me, user.role);
+  const [config, me, places] = await Promise.all([
+    LOADERS[user.role](await viewerTimeZone()),
+    api<Me>("/me"),
+    // Riders' saved places; an older API without them just shows none.
+    user.role === "customer" ? api<SavedPlace[]>("/me/places").catch(() => []) : undefined,
+  ]);
+  return withAccount(config, me, user.role, places);
 }

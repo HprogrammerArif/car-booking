@@ -23,6 +23,28 @@ async function call(fn: () => Promise<unknown>): Promise<AccountResult> {
   return { ok: true };
 }
 
+const placeSchema = z.object({
+  label: z.string().trim().min(1, "Name the place, e.g. Home").max(40, "Keep the name under 40 characters"),
+  address: z.string().trim().min(3, "Choose the address from the suggestions").max(300),
+  lat: z.number({ error: "Choose the address from the suggestions" }).min(-90).max(90),
+  lng: z.number({ error: "Choose the address from the suggestions" }).min(-180).max(180),
+});
+
+/** Riders: saves an address under a name; the same name again replaces it. */
+export async function savePlace(values: { label: string; address: string; lat?: number; lng?: number }): Promise<AccountResult> {
+  if (!(await getSessionUser())) return signedOut;
+  const parsed = placeSchema.safeParse(values);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  return call(() => api("/me/places", { method: "PUT", body: parsed.data }));
+}
+
+/** Riders: forgets a saved place. */
+export async function removePlace(id: string): Promise<AccountResult> {
+  if (!(await getSessionUser())) return signedOut;
+  if (!/^[\w-]{1,64}$/.test(id)) return { ok: false, error: "Place not found" };
+  return call(() => api(`/me/places/${encodeURIComponent(id)}`, { method: "DELETE" }));
+}
+
 const profileSchema = z.object({
   name: z.string().trim().min(2, "Enter your name").max(120, "Keep your name under 120 characters"),
   // Blank removes the number.

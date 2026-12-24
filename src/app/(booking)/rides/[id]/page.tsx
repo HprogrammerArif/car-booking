@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarDays, CreditCard, CarFront, CheckCircle2, MapPin, Navigation, ReceiptText, ShieldAlert, UserRound, XCircle } from "lucide-react";
+import { ArrowLeftRight, CalendarDays, CreditCard, CarFront, CheckCircle2, Download, MapPin, Navigation, ReceiptText, Repeat2, ShieldAlert, UserRound, XCircle } from "lucide-react";
 import { BookingSkeleton } from "@/components/booking/booking-skeleton";
 import { CancelBooking } from "@/components/booking/cancel-booking";
+import { ChangeBooking } from "@/components/booking/change-booking";
+import { RateRide } from "@/components/booking/rate-ride";
 import { PrintReceipt } from "@/components/booking/print-receipt";
 import { FinishPayment, TipDriver } from "@/components/payments/ride-payment";
 import { LiveRide } from "@/components/booking/live-ride";
@@ -18,7 +20,8 @@ import { requireRole } from "@/lib/auth/session";
 import { BOOKING_STATUS, duration, miles, money, when } from "@/lib/format";
 import { paymentTotals, refundIfCancelled, STRIPE_KEY } from "@/lib/payments";
 import { viewerTimeZone } from "@/lib/time-zone";
-import { pickupWhen } from "@/lib/pickup-time";
+import { clockAt, pickupWhen, pickupZone, zoneName } from "@/lib/pickup-time";
+import { againHref } from "@/lib/dashboards/rows";
 
 export const metadata: Metadata = { title: "Your ride", robots: { index: false } };
 
@@ -43,6 +46,11 @@ function stepTime(iso: string, tz?: string) {
   return day(d) === day(new Date()) ? time : `${d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: tz })} · ${time}`;
 }
 /** A rider may cancel until the ride starts (matches the API). */
+/** A rider may change the time, note or passenger until a driver accepts (matches the API). */
+const EDITABLE: BookingStatus[] = ["PENDING", "SEARCHING", "AWAITING_PROVIDER"];
+/** Rides can be rated for 30 days after they end (matches the API). */
+const RATE_WITHIN_MS = 30 * 24 * 3600 * 1000;
+const canStillRate = (completedAt: string) => Date.now() - Date.parse(completedAt) < RATE_WITHIN_MS;
 const CANCELLABLE: BookingStatus[] = ["PENDING", "SEARCHING", "AWAITING_PROVIDER", "DRIVER_ASSIGNED", "CONFIRMED", "DRIVER_EN_ROUTE", "DRIVER_ARRIVED"];
 
 async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
@@ -77,6 +85,11 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
     ? (({ refund, keep }) => keep > 0 ? `You'll get ${money(refund)} back. ${money(keep)} (the ${booking.depositPercent}% deposit share) is kept because a driver has already accepted.` : `You'll get the full ${money(refund)} back to your card.`)(refundIfCancelled(booking))
     : undefined;
   const round = booking.tripType === "ROUND_TRIP";
+  const zone = pickupZone(booking.pickupLat, booking.pickupLng);
+  const pickupClock = clockAt(zone, new Date(booking.scheduledAt));
+  const pickupTime = `${String(Math.floor(pickupClock.minutes / 60)).padStart(2, "0")}:${String(Math.floor(pickupClock.minutes % 60)).padStart(2, "0")}`;
+  const rateable = finished && booking.driver !== null
+    && (booking.rating || (booking.completedAt !== null && canStillRate(booking.completedAt)));
   // Each step reached so far, with the latest time the ride got there.
   const reached = PATH.indexOf(current);
   const steps: TrackerStep[] = PATH.map((key, i) => {
@@ -138,7 +151,14 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
           : "Paid in full. Nothing more is charged after the ride."}
       </p>
       {booking.cancelReason && <p className="border-t pt-3 text-muted-foreground">Reason: {booking.cancelReason}</p>}
-      {finished && <PrintReceipt />}
+      {finished && (
+        <div className="grid gap-2 print:hidden">
+          <a href={`/rides/${booking.id}/receipt`} className={buttonVariants({ className: "w-full" })}>
+            <Download aria-hidden className="size-4" /> Download receipt (PDF)
+          </a>
+          <PrintReceipt />
+        </div>
+      )}
     </aside>
   );
 
@@ -170,6 +190,7 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
           {finished && online && STRIPE_KEY && booking.driver && !booking.tip && (
             <TipDriver bookingId={booking.id} driverName={booking.driver.user.name} fareCents={fare} />
           )}
+          {rateable && booking.driver && <RateRide id={booking.id} driverName={booking.driver.user.name} rating={booking.rating} />}
           {!cancelled && !unpaid && (
             <RideTracker
               steps={steps} current={PATH.indexOf(current)} done={finished}
@@ -201,7 +222,20 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            {EDITABLE.includes(status) && (
+              <ChangeBooking
+                id={booking.id} zone={zoneName(zone, new Date(booking.scheduledAt))} notes={booking.notes}
+                passengerName={booking.passengerName ?? null} passengerPhone={booking.passengerPhone ?? null}
+                {...(booking.timing === "SCHEDULED" ? { date: pickupClock.date, time: pickupTime } : {})}
+              />
+            )}
             {CANCELLABLE.includes(status) && <CancelBooking id={booking.id} refundNote={refundNote} />}
+            {(finished || cancelled) && (
+              <>
+                <Link href={againHref(booking, false)} className={buttonVariants()}><Repeat2 aria-hidden className="size-4" /> Book again</Link>
+                {booking.tripType === "ONE_WAY" && <Link href={againHref(booking, true)} className={buttonVariants({ variant: "outline" })}><ArrowLeftRight aria-hidden className="size-4" /> Return trip</Link>}
+              </>
+            )}
             <Link href="/dashboard/customer?view=rides" className={buttonVariants({ variant: "outline" })}>All my rides</Link>
             <Link href="/safety" className="inline-flex h-10 items-center gap-1.5 px-2 text-sm text-muted-foreground hover:text-foreground"><ShieldAlert className="size-4" /> Safety</Link>
           </div>

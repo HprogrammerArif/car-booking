@@ -183,6 +183,8 @@ export type Booking = {
   /** Payments that went through (or were refunded), oldest first. */
   payments?: BookingPayment[];
   tip?: { amountCents: number; createdAt: string } | null;
+  /** The rider's stars for the driver and the car, once given. */
+  rating?: RideRating | null;
   notes: string | null;
   cancelReason: string | null;
   cancelledAt: string | null;
@@ -195,6 +197,11 @@ export type Booking = {
   /** Who booked: the admin sees it all; a driver gets the name, and the phone while the job is under way. */
   customer?: { id?: string; name: string; email?: string; phone?: string | null };
 };
+
+export type RideRating = { driverScore: number; vehicleScore: number; comment: string | null; createdAt: string };
+
+/** A rider's saved address, offered first when booking. */
+export type SavedPlace = { id: string; label: string; address: string; lat: number; lng: number };
 
 export type BookingPayment = {
   kind: "ADVANCE" | "BALANCE" | "TIP";
@@ -261,6 +268,8 @@ export type DriverProfile = {
   providers: { id: string; displayName: string; verificationStatus: VerificationStatus }[];
   eligibleVehicles: { id: string; categoryId: string; make: string; model: string; licensePlate: string; photos?: CarPhoto[]; registrationExpiresAt?: string; insuranceExpiresAt?: string; provider: { displayName: string } }[];
   canAcceptJobs: boolean;
+  /** Riders' average stars for this driver (null before the first rating). */
+  rating?: { average: number | null; count: number };
 };
 
 /** An invitation as the inviting company sees it. `token` is only returned when it is created. */

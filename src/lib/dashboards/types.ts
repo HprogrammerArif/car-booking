@@ -1,4 +1,4 @@
-import type { AdminFixedRoute } from "@/lib/api/types";
+import type { AdminFixedRoute, SavedPlace } from "@/lib/api/types";
 import type { VehicleCategoryId } from "@/types";
 import type { RevenueRange } from "./revenue";
 
@@ -45,7 +45,7 @@ export type DashboardRow = {
   details?: RowDetails;
 };
 
-export type RowButton = { label: string; href: string; icon: "navigate" | "phone" | "message" };
+export type RowButton = { label: string; href: string; icon: "navigate" | "phone" | "message" | "repeat" | "return" | "download" };
 
 /** A row's details panel: the groups of facts, plus photos (the first one large) and files to open. */
 export type RowDetails = WorkDetails & { photos?: string[]; links?: { label: string; href: string }[] };
@@ -75,6 +75,8 @@ export type ListSpec = {
 
 export type DashboardSection = {
   title: string; rows: DashboardRow[]; empty?: string;
+  /** The tab's label when the panel shows its sections as tabs. Unset: the title. */
+  tab?: string;
   /** Search, filters and "Show more" from the server. Without it the section still shows 10 rows at a time. */
   list?: ListSpec;
   /** A link under the list, e.g. "See all past rides". */
@@ -119,6 +121,8 @@ export type AccountSettings = {
   jobAlerts?: boolean;
   /** Riders and drivers delete their own account; fleets and admins go through support. */
   canDelete: boolean;
+  /** Riders only: saved addresses offered first when booking. */
+  places?: SavedPlace[];
 };
 
 /** Forms a panel can show. */
@@ -165,10 +169,32 @@ export type PanelData = {
   text: string;
   /** A notice above the panel, e.g. what is still needed for approval. */
   notice?: string;
+  /** A button beside the title, e.g. "Book a ride". */
+  action?: { label: string; href: string };
+  /** One item made large above the rest, e.g. the rider's next ride. */
+  spotlight?: Spotlight;
   stats: DashboardStat[];
   chart?: DashboardChart;
   forms?: PanelForm[];
   sections: DashboardSection[];
+  /** Show the sections as tabs, one at a time, instead of side by side. */
+  tabs?: boolean;
+};
+
+/** The rider's next ride, shown large: when, where, the car and driver once known. */
+export type Spotlight = {
+  heading: string;
+  title: string;
+  when: string;
+  /** "Tomorrow", "In 3 hours". */
+  soon: string;
+  status: string;
+  image?: string;
+  /** Says the picture is the class's, not the actual car. */
+  imageNote?: string;
+  details: [label: string, value: string][];
+  href: string;
+  cta: string;
 };
 
 export type WorkItem = {
@@ -243,8 +269,10 @@ export type DashboardConfig = {
   nav: { id: string; label: string; icon: IconName; short?: string; tab?: boolean }[];
   workspace: WorkspaceData;
   panels: Record<string, PanelData>;
-  /** The view the dashboard opens on (its plain address). Unset: the first, the workspace. */
+  /** The view the dashboard opens on (its plain address). Unset: the first. */
   home?: string;
+  /** The menu item that shows the workspace. Unset: the first. */
+  workspaceView?: string;
 };
 
 /** How riders pay: the full fare upfront, or a deposit with the balance after the ride. */
