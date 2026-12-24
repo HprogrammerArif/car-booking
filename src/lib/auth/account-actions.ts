@@ -65,6 +65,16 @@ export async function setJobAlerts(on: boolean): Promise<AccountResult> {
   return call(() => api("/me", { method: "PATCH", body: { newJobEmails: on === true } }));
 }
 
+const TOPICS = ["receipts", "reminders", "no-driver"] as const;
+
+/** The emails the person turned off (the rest still come). */
+export async function setEmailOptOut(off: string[]): Promise<AccountResult> {
+  if (!(await getSessionUser())) return signedOut;
+  const parsed = z.array(z.enum(TOPICS)).max(TOPICS.length).safeParse(off);
+  if (!parsed.success) return { ok: false, error: "Unknown email type" };
+  return call(() => api("/me", { method: "PATCH", body: { emailOptOut: [...new Set(parsed.data)] } }));
+}
+
 /** Drivers: on shift (new-job emails) or off. */
 export async function setAvailability(on: boolean): Promise<AccountResult> {
   if (!(await getSessionUser())) return signedOut;

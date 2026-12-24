@@ -4,20 +4,19 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, ChevronDown, Inbox, Info, Loader2, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
+import { Check, ChevronDown, Inbox, Info, Loader2, Plus, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { runOp } from "@/lib/dashboards/actions";
 import { loadWork } from "@/lib/dashboards/lists";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import type { WorkItem, WorkspaceData } from "@/lib/dashboards/types";
 import { cn } from "@/lib/utils";
 import { AvailabilitySwitch } from "./availability-switch";
 import { FilterPanel, type Filters } from "./filter-panel";
+import { BookingTable } from "./booking-table";
 import { WorkCard } from "./work-card";
-import { WorkDetailsSheet } from "./work-details";
 
 type SortId = "closest" | "low" | "high" | "rating";
 
@@ -47,13 +46,14 @@ function useLiveList(items: WorkItem[], every: number | undefined) {
 }
 
 export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
-  const { items: baseItems, filters: groups, noun, nounOne, priceLabel, favourites, closestLabel, notice, empty, server, refreshEvery, availability } = workspace;
+  const { items: baseItems, filters: groups, noun, nounOne, priceLabel, favourites, closestLabel, notice, empty, server, refreshEvery, availability, layout, noPriceRange, action, todo } = workspace;
   useLiveList(baseItems, refreshEvery);
   const params = useSearchParams();
   const [found, setFound] = useState<{ base: WorkItem[]; items: WorkItem[]; cursor: string | null } | null>(null);
   const [search, setSearch] = useState<ServerSearch>(() => ({
-    ...NO_SEARCH, driverId: params.get("driverId") ?? "", providerId: params.get("providerId") ?? "",
+    ...NO_SEARCH, driverId: params.get("driverId") ?? "", providerId: params.get("providerId") ?? "", urgent: params.get("urgent") === "1",
   }));
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [loadingMore, startLoading] = useTransition();
   // What the server sent for the current search; stale once the page refreshes with new bookings.
   const current = found && found.base === baseItems ? found : null;
@@ -70,6 +70,7 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
         ...(next.month ? monthRange(next.month) : {}),
         ...(next.driverId ? { driverId: next.driverId } : {}),
         ...(next.providerId ? { providerId: next.providerId } : {}),
+        ...(next.urgent ? { urgent: "1" } : {}),
         ...(after ? { cursor: after } : {}),
       });
       if (mine !== ticket.current) return;
@@ -126,7 +127,6 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
   const [saved, setSaved] = useState<string[]>([]);
   const [done, setDone] = useState<string[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const router = useRouter();
 
@@ -161,7 +161,7 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
 
   const visible = useMemo(() => {
     const result = items.filter((item) => {
-      if (item.price < filters.range[0] || item.price > filters.range[1]) return false;
+      if (!noPriceRange && (item.price < filters.range[0] || item.price > filters.range[1])) return false;
       if (filters.favouritesOnly && !saved.includes(item.id)) return false;
       return groups.every((g) => {
         const chosen = filters.selected[g.key] ?? [];
@@ -174,16 +174,16 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
       if (sort === "rating") return (b.rating ?? 0) - (a.rating ?? 0);
       return defaultDescending ? b.distance - a.distance : a.distance - b.distance;
     });
-  }, [items, groups, filters, saved, sort, defaultDescending]);
+  }, [items, groups, filters, saved, sort, defaultDescending, noPriceRange]);
 
   const activeCount = Object.values(filters.selected).reduce((n, v) => n + v.length, 0)
-    + (filters.range[0] !== bounds[0] || filters.range[1] !== bounds[1] ? 1 : 0)
+    + (!noPriceRange && (filters.range[0] !== bounds[0] || filters.range[1] !== bounds[1]) ? 1 : 0)
     + (filters.favouritesOnly ? 1 : 0);
   const reset = () => setFilters(initial);
 
   const panel = (
     <FilterPanel
-      groups={groups} items={items} priceLabel={priceLabel} bounds={bounds} filters={filters}
+      groups={groups} items={items} priceLabel={noPriceRange ? undefined : priceLabel} bounds={bounds} filters={filters}
       showFavourites={favourites} onChange={setFilters} onReset={reset} dirty={activeCount > 0}
     />
   );
@@ -197,7 +197,7 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
           <Inbox aria-hidden className="mb-3 size-7 text-muted-foreground" />
           <h1 className="font-semibold">{empty.title}</h1>
           <p className="mt-1 max-w-md whitespace-pre-line text-sm text-muted-foreground">{empty.text}</p>
-          {empty.href && <Link href={empty.href} className={cn(buttonVariants(), "mt-5 rounded-full px-5")}>{empty.cta}</Link>}
+          {(empty.href ?? action?.href) && <Link href={(empty.href ?? action?.href)!} className={cn(buttonVariants(), "mt-5 rounded-full px-5")}>{empty.href ? empty.cta : action?.label}</Link>}
         </div>
       </div>
     );
@@ -210,6 +210,7 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
       <div className="min-w-0 flex-1 overflow-y-auto p-4 md:p-5">
         {notice && <Notice text={notice} />}
         {availability && <AvailabilitySwitch {...availability} />}
+        {todo && todo.length > 0 && <TodoStrip items={todo} />}
         {server && (
           <div role="search" aria-label="Search bookings" className="mb-4 flex flex-wrap items-center gap-2">
             <div className="relative min-w-56 flex-1">
@@ -224,6 +225,11 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
               <option value="">Any month</option>
               {months.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
             </select>
+            {search.urgent && (
+              <Button type="button" variant="secondary" size="sm" className="h-9 rounded-full text-destructive" onClick={() => changeSearch({ ...search, urgent: false }, true)}>
+                Starting soon, no driver <X aria-hidden className="size-3.5" />
+              </Button>
+            )}
             {(search.driverId || search.providerId) && (
               <Button type="button" variant="secondary" size="sm" className="h-9 rounded-full" onClick={() => changeSearch({ ...search, driverId: "", providerId: "" }, true)}>
                 {search.driverId ? "One driver's rides" : "One fleet's rides"} <X aria-hidden className="size-3.5" />
@@ -239,18 +245,21 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
             {visible.length === 1 ? nounOne : noun}
           </h1>
           <div className="flex items-center gap-2">
-            <Sheet>
-              <SheetTrigger render={<Button variant="outline" className="h-9 rounded-full px-3.5 text-[13px] xl:hidden" />}>
-                <SlidersHorizontal aria-hidden className="size-3.5" />
-                Filters{activeCount > 0 && <span className="grid size-4.5 place-items-center rounded-full bg-primary text-[10px] text-primary-foreground">{activeCount}</span>}
-              </SheetTrigger>
-              <SheetContent side="left" className="w-[min(21rem,calc(100vw-2rem))] gap-0 overflow-y-auto p-0">
-                <SheetTitle className="sr-only">Filters</SheetTitle>
-                <div className="pt-8">{panel}</div>
-              </SheetContent>
-            </Sheet>
+            {action && (
+              <Link href={action.href} className={cn(buttonVariants(), "h-9 rounded-full px-4 text-[13px]")}>
+                <Plus aria-hidden className="size-3.5" />{action.label}
+              </Link>
+            )}
+            <Button
+              type="button" variant="outline" className="h-9 rounded-full px-3.5 text-[13px] xl:hidden"
+              aria-expanded={filtersOpen} aria-controls="workspace-filters" onClick={() => setFiltersOpen((o) => !o)}
+            >
+              <SlidersHorizontal aria-hidden className="size-3.5" />
+              Filters{activeCount > 0 && <span className="grid size-4.5 place-items-center rounded-full bg-primary text-[10px] text-primary-foreground">{activeCount}</span>}
+              <ChevronDown aria-hidden className={cn("size-3.5 transition-transform", filtersOpen && "rotate-180")} />
+            </Button>
             <Popover open={sortOpen} onOpenChange={setSortOpen}>
-              <PopoverTrigger aria-label={`Sort by ${sorts.find((s) => s.id === sort)?.label}`} className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50">
+              <PopoverTrigger aria-label={`Sort by ${sorts.find((s) => s.id === sort)?.label}`} className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-medium outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50">
                 {sorts.find((s) => s.id === sort)?.label}
                 <ChevronDown aria-hidden className={cn("size-3.5 text-muted-foreground transition-transform", sortOpen && "rotate-180")} />
               </PopoverTrigger>
@@ -266,7 +275,22 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
           </div>
         </div>
 
-        {visible.length > 0 ? (
+        <AnimatePresence initial={false}>
+          {filtersOpen && (
+            <motion.div
+              id="workspace-filters" key="filters"
+              initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.22 }}
+              className="mb-4 overflow-hidden rounded-2xl bg-card ring-1 ring-foreground/5 xl:hidden"
+            >
+              {panel}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {visible.length > 0 && layout === "table" ? (
+          <BookingTable items={visible} />
+        ) : visible.length > 0 ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3 min-[1120px]:grid-cols-3">
             <AnimatePresence mode="popLayout" initial={false}>
               {visible.map((item, i) => (
@@ -277,7 +301,6 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
                   done={done.includes(item.id)}
                   pending={busy === item.id}
                   onAction={() => act(item.id)}
-                  onOpen={() => setOpenId(item.id)}
                 />
               ))}
             </AnimatePresence>
@@ -298,14 +321,34 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
           </div>
         )}
       </div>
-      <WorkDetailsSheet item={items.find((i) => i.id === openId)} onClose={() => setOpenId(null)} />
     </div>
   );
 }
 
-type ServerSearch = { q: string; month: string; driverId: string; providerId: string };
-const NO_SEARCH: ServerSearch = { q: "", month: "", driverId: "", providerId: "" };
-const isNoSearch = (s: ServerSearch) => !s.q.trim() && !s.month && !s.driverId && !s.providerId;
+type ServerSearch = { q: string; month: string; driverId: string; providerId: string; urgent: boolean };
+const NO_SEARCH: ServerSearch = { q: "", month: "", driverId: "", providerId: "", urgent: false };
+const isNoSearch = (s: ServerSearch) => !s.q.trim() && !s.month && !s.driverId && !s.providerId && !s.urgent;
+
+/** Things to do now, as links: cars in review, cars with no driver, papers due. */
+function TodoStrip({ items }: { items: NonNullable<WorkspaceData["todo"]> }) {
+  return (
+    <ul aria-label="To do" className="mb-4 flex flex-wrap gap-2">
+      {items.map((t) => (
+        <li key={t.href + t.label}>
+          <Link
+            href={t.href}
+            className={cn(
+              "inline-flex h-9 items-center gap-2 rounded-full px-3.5 text-[13px] font-medium ring-1 transition-colors",
+              t.tone === "danger" ? "bg-destructive/10 text-destructive ring-destructive/20 hover:bg-destructive/15" : "bg-card ring-foreground/10 hover:bg-muted",
+            )}
+          >
+            <span className="tabular-nums">{t.count}</span> {t.label}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /** The last 12 months, newest first, as "YYYY-MM" with a label like "Dec 2026". */
 const months = Array.from({ length: 12 }, (_, i) => {

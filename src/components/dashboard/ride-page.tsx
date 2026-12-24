@@ -3,17 +3,18 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { ArrowLeft, CarFront, Phone, XCircle } from "lucide-react";
 import { api, ApiError } from "@/lib/api/server";
-import type { Booking, BookingEvent } from "@/lib/api/types";
+import type { AssignCandidate, Booking, BookingEvent, EmailLogEntry } from "@/lib/api/types";
 import { requireRole } from "@/lib/auth/session";
 import { getFleet } from "@/lib/catalog";
 import { ACCOUNT_NAV, ADMIN_NAV, DRIVER_NAV, driverJobActions, driverJobButtons, PROVIDER_NAV } from "@/lib/dashboards/load";
-import { adminRideActions, bookingImage, classPhotos, coverOf, LIVE, rideHref } from "@/lib/dashboards/rows";
+import { adminRideActions, bookingImage, classPhotos, coverOf, isUrgent, LIVE, rideHref } from "@/lib/dashboards/rows";
 import type { DashboardConfig } from "@/lib/dashboards/types";
 import { BOOKING_STATUS, duration, miles, money, when } from "@/lib/format";
 import { paymentTotals } from "@/lib/payments";
-import { pickupWhen } from "@/lib/pickup-time";
+import { clockAt, pickupWhen, pickupZone, zoneName } from "@/lib/pickup-time";
 import { viewerTimeZone } from "@/lib/time-zone";
 import { cn } from "@/lib/utils";
+import { AssignDriverCard, EditBookingCard } from "./admin-ride-tools";
 import { DashboardSubpage } from "./dashboard-shell";
 import { RowButtons, StatusPill } from "./panel-view";
 import { RideActions } from "./ride-actions";
@@ -36,6 +37,21 @@ function listOf(role: RideRole, b: Booking) {
   if (role === "provider") return { view: "bookings", label: "Bookings" };
   return { view: "queue", label: "Bookings" };
 }
+
+/** Statuses where an admin may change a ride, and where its time may still move (no driver yet). As the API checks. */
+const ADMIN_EDITABLE: Booking["status"][] = ["PENDING", "SEARCHING", "AWAITING_PROVIDER", "DRIVER_ASSIGNED", "CONFIRMED", "DRIVER_EN_ROUTE", "DRIVER_ARRIVED"];
+const TIME_EDITABLE: Booking["status"][] = ["PENDING", "SEARCHING", "AWAITING_PROVIDER"];
+
+/** What each email is, for the admin's email log. */
+const EMAIL_LABEL: Record<string, string> = {
+  "booking-confirmed": "Booking confirmed (to the rider)",
+  "driver-assigned": "Driver on the way (to the rider)",
+  "ride-cancelled": "Ride cancelled",
+  "ride-receipt": "Receipt (to the rider)",
+  "no-driver-admin": "No driver yet (to admins)",
+  "no-driver-rider": "Still finding a driver (to the rider)",
+  "new-job-driver": "New job (to a driver)",
+};
 
 const TRIP: Record<Booking["tripType"], string> = { ONE_WAY: "One way", ROUND_TRIP: "Round trip", HOURLY: "By the hour" };
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
@@ -61,6 +77,17 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
     throw error;
   }
   const [tz, classes] = await Promise.all([viewerTimeZone(), getFleet()]);
+  // Admins: who could take a ride with no driver, and every email about the ride.
+  const waiting = role === "admin" && b.status === "SEARCHING" && !b.driver;
+  const [candidates, emails] = role === "admin"
+    ? await Promise.all([
+      waiting ? api<AssignCandidate[]>(`/admin/bookings/${key}/candidates`).catch(() => null) : Promise.resolve(null),
+      api<EmailLogEntry[]>(`/admin/bookings/${key}/emails`).catch(() => null),
+    ])
+    : [null, null];
+  const zone = pickupZone(b.pickupLat, b.pickupLng);
+  const clock = clockAt(zone, new Date(b.scheduledAt));
+  const editable = role === "admin" && ADMIN_EDITABLE.includes(b.status);
 
   const nav = [...NAV[role], ACCOUNT_NAV];
   const list = listOf(role, b);
@@ -207,9 +234,46 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
               </div>
             )}
           </Card>
+
+          {role === "admin" && (
+            <Card title="Emails">
+              {emails === null ? (
+                <p className="text-sm text-muted-foreground">Couldn&apos;t load the emails. Try again in a moment.</p>
+              ) : emails.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No emails about this ride yet.</p>
+              ) : (
+                <ul className="divide-y divide-foreground/[0.06]">
+                  {emails.map((m) => {
+                    const state = m.sentAt ? "Sent" : m.lastError ? "Not sent" : "Waiting";
+                    return (
+                      <li key={m.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 py-3 first:pt-0 last:pb-0">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium">{EMAIL_LABEL[m.template] ?? m.template}</p>
+                          <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                            To {m.user ? `${m.user.name} (${m.user.email})` : "a deleted account"} · {when(m.sentAt ?? m.createdAt, tz)}
+                          </p>
+                          {!m.sentAt && m.lastError && <p className="mt-0.5 text-xs text-destructive">{m.lastError}{m.attempts > 1 ? ` (tried ${m.attempts} times)` : ""}</p>}
+                        </div>
+                        <StatusPill label={state} />
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </Card>
+          )}
         </div>
 
         <div className="space-y-5">
+          {waiting && <AssignDriverCard bookingId={b.id} candidates={candidates} urgent={isUrgent(b)} />}
+          {editable && (
+            <EditBookingCard
+              bookingId={b.id} zone={zone} zoneLabel={zoneName(zone, new Date(b.scheduledAt))}
+              date={clock.date} time={`${String(Math.floor(clock.minutes / 60)).padStart(2, "0")}:${String(Math.floor(clock.minutes % 60)).padStart(2, "0")}`}
+              canMoveTime={TIME_EDITABLE.includes(b.status)} scheduledAt={b.scheduledAt}
+              notes={b.notes ?? ""} passengerName={b.passengerName ?? ""} passengerPhone={b.passengerPhone ?? ""}
+            />
+          )}
           <Card title="People">
             {people.length ? (
               <ul className="divide-y divide-foreground/[0.06]">

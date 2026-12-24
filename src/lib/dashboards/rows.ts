@@ -1,13 +1,13 @@
 import "server-only";
 import type {
-  AdminDriver, AdminProvider, AuditEntry, Booking, BookingStatus, OnboardingDocument, PayoutItem, Payouts, PayoutSummary, Vehicle,
+  AdminCustomer, AdminDriver, AdminProvider, AuditEntry, Booking, BookingStatus, OnboardingDocument, PayoutItem, Payouts, Vehicle,
 } from "@/lib/api/types";
 import { DOCUMENTS, type DocumentType } from "@/lib/onboarding/files";
 import { BOOKING_STATUS, day, money, shortPlace, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
 import type { VehicleCategory, VehicleCategoryId } from "@/types";
 import { absoluteMediaUrl } from "@/lib/catalog";
 import { draftToParams } from "@/lib/booking";
-import type { DashboardRow, ListFilter, PayoutRole, RowAction, RowButton, RowDetails, Spotlight, WorkItem } from "./types";
+import type { DashboardRow, ListFilter, PayoutRole, RowAction, RowButton, Spotlight, WorkItem } from "./types";
 import { pickupWhen } from "@/lib/pickup-time";
 
 /** Building blocks for the dashboards' rows and details panels, shared by the first load (load.ts) and "Show more" (lists.ts). */
@@ -89,158 +89,13 @@ export const address = (a: { addressLine: string | null; city: string | null; st
 
 export const carName = (v: { year: number; make: string; model: string }) => `${v.year} ${v.make} ${v.model}`;
 
-/** What's held for payees, or what was sent to them, for the admin's details panel. */
-export function payoutDetails(kind: "held" | "paid", s: PayoutSummary, tz: string): RowDetails {
-  const who = (p: { type: string; name: string }) => `${p.name} (${p.type === "DRIVER" ? "driver" : "fleet"})`;
-  return {
-    title: kind === "held" ? "Held for fleets and drivers" : "Sent to fleets and drivers",
-    subtitle: kind === "held"
-      ? "Their share of completed rides, kept until they connect Stripe or a failed transfer is retried."
-      : "Transferred to their Stripe accounts.",
-    groups: [
-      { heading: "Total", rows: [[kind === "held" ? "Held now" : "Sent so far", money(s.totalCents)]] },
-      {
-        heading: kind === "held" ? "Held for" : "Sent to",
-        rows: s.byPayee.map((g) => [who(g.payee), `${money(g.amountCents)} · ${plural(g.count, "payout")}`]),
-        empty: kind === "held" ? "Nothing held right now." : "Nothing sent yet.",
-      },
-      {
-        heading: "Latest payouts",
-        rows: s.latest.map((p) => [
-          p.reference ?? "Tip",
-          [
-            money(p.amountCents),
-            who(p.payee),
-            kind === "paid"
-              ? `sent ${when(p.paidAt ?? p.createdAt, tz)}`
-              : p.status === "FAILED" ? `transfer failed${p.failureReason ? `: ${p.failureReason}` : ""}` : `waiting for Stripe since ${when(p.createdAt, tz)}`,
-          ].join(" · "),
-        ]),
-        empty: kind === "held" ? "Nothing held right now." : "Nothing sent yet.",
-      },
-    ],
-  };
-}
-
-/** A driver in full, for the admin's details panel. */
-export function driverDetails(d: AdminDriver, tz: string, pictures: string[] = []): RowDetails {
-  const fleets = d.providers ?? [];
-  const cars = d.assignments ?? [];
-  return {
-    title: d.user.name,
-    subtitle: d.user.email,
-    photos: pictures,
-    status: VERIFICATION[d.verificationStatus],
-    groups: [
-      {
-        heading: "Account",
-        rows: rows([
-          ["Email", d.user.email],
-          ["Phone", d.user.phone],
-          ["Account", d.user.status === "SUSPENDED" ? "Suspended (signed out everywhere)" : "Active"],
-          ["Joined", d.user.createdAt && when(d.user.createdAt, tz)],
-        ]),
-      },
-      {
-        heading: "Driver's license",
-        rows: rows([
-          ["Number", d.licenseNumber],
-          ["State", d.licenseState],
-          ["Expires", d.licenseExpiresAt && day(d.licenseExpiresAt)],
-        ]),
-        empty: "No license details yet.",
-      },
-      {
-        heading: "Personal",
-        rows: rows([
-          ["Date of birth", d.dateOfBirth && day(d.dateOfBirth)],
-          ["Address", address(d)],
-          ["Emergency contact", [d.emergencyContactName, d.emergencyContactPhone].filter(Boolean).join(" · ")],
-        ]),
-        empty: "No personal details yet.",
-      },
-      { heading: "Verification", rows: rows([["Status", VERIFICATION[d.verificationStatus]], ["Note", d.verificationNote]]) },
-      { heading: "Fleets", rows: fleets.map((f, i) => [fleets.length > 1 ? `Fleet ${i + 1}` : "Fleet", f.provider.displayName]), empty: "Not with a fleet." },
-      { heading: "Cars they drive", rows: cars.map((a) => [a.vehicle.licensePlate, carName(a.vehicle)]), empty: "No car assigned." },
-    ],
-    links: docLinks(d.documents),
-  };
-}
-
-/** A fleet in full, for the admin's details panel. `cars` are its vehicles from the admin's vehicle list. */
-export function fleetDetails(p: AdminProvider, cars: Vehicle[], pictures: string[] = []): RowDetails {
-  const drivers = p.drivers ?? [];
-  return {
-    title: p.displayName,
-    photos: pictures,
-    subtitle: p.isPlatform ? "Platform fleet: keeps the full fare" : `${plural(p._count.vehicles, "vehicle")} · ${plural(p._count.drivers, "driver")}`,
-    status: VERIFICATION[p.verificationStatus],
-    groups: [
-      {
-        heading: "Company",
-        rows: rows([
-          ["Legal name", p.legalName],
-          ["EIN", p.ein],
-          ["Address", address(p)],
-          ["Phone", p.phone],
-        ]),
-      },
-      { heading: "Verification", rows: rows([["Status", VERIFICATION[p.verificationStatus]], ["Note", p.verificationNote]]) },
-      {
-        heading: `Vehicles (${p._count.vehicles})`,
-        rows: cars.map((v) => [v.licensePlate, `${carName(v)} · ${VEHICLE_STATUS[v.status]}`]),
-        empty: p._count.vehicles ? "Not in the latest 100 vehicles." : "No vehicles yet.",
-      },
-      {
-        heading: `Drivers (${drivers.length})`,
-        rows: drivers.map(({ driver }) => [driver.user.name, `${driver.user.email} · ${VERIFICATION[driver.verificationStatus]}`]),
-        empty: "No drivers yet.",
-      },
-    ],
-    links: docLinks(p.documents),
-  };
-}
-
-/** A vehicle in full, for the admin's details panel, with all its photos (or its class photo when it has none). */
-export function vehicleDetails(v: Vehicle, classPhoto?: string): RowDetails {
-  const own = (v.photos ?? []).map((p) => absoluteMediaUrl(p.url)).filter((u): u is string => !!u);
-  return {
-    title: carName(v),
-    subtitle: `${v.licensePlate} · ${v.provider?.displayName ?? "Unknown fleet"}`,
-    status: VEHICLE_STATUS[v.status],
-    photos: own.length ? own : classPhoto ? [classPhoto] : [],
-    groups: [
-      {
-        heading: "Car",
-        rows: rows([
-          ["Class", v.category?.name ?? v.categoryId],
-          ["Color", v.color],
-          ["Seats", String(v.passengerCapacity)],
-          ["Luggage", String(v.luggageCapacity)],
-          ["Fleet", v.provider?.displayName],
-        ]),
-      },
-      {
-        heading: "Registration",
-        rows: rows([
-          ["Plate", `${v.licensePlate} (${v.registrationState})`],
-          ["VIN", v.vin],
-          ["Expires", day(v.registrationExpiresAt)],
-        ]),
-      },
-      {
-        heading: "Insurance",
-        rows: rows([
-          ["Company", v.insuranceProvider],
-          ["Policy", v.insurancePolicyNumber],
-          ["Expires", day(v.insuranceExpiresAt)],
-        ]),
-      },
-      { heading: "Status", rows: rows([["Status", VEHICLE_STATUS[v.status]], ["Note", v.statusNote], ["Photos", own.length ? `${own.length} of 6` : "None yet (showing the class photo)"]]) },
-    ],
-  };
-}
-
+/** Where the admin opens each record in full. */
+export const adminHref = {
+  driver: (id: string) => `/dashboard/admin/drivers/${id}`,
+  fleet: (id: string) => `/dashboard/admin/fleets/${id}`,
+  vehicle: (id: string) => `/dashboard/admin/vehicles/${id}`,
+  rider: (id: string) => `/dashboard/admin/riders/${id}`,
+};
 
 /** Documents each role must upload, for the "not uploaded yet" note in admin review. */
 export const ROLE_DOCS: Record<"driver" | "provider", DocumentType[]> = {
@@ -290,13 +145,13 @@ function approvalBlocker(
   return problems.length ? `Can't approve yet: ${problems.join("; ")}` : undefined;
 }
 
-const driverBlocker = (d: AdminDriver) => approvalBlocker(
+export const driverBlocker = (d: AdminDriver) => approvalBlocker(
   [["date of birth", d.dateOfBirth], ["license number", d.licenseNumber], ["license state", d.licenseState], ["license expiry", d.licenseExpiresAt]],
   d.documents, ROLE_DOCS.driver,
   d.licenseExpiresAt && d.licenseExpiresAt.slice(0, 10) <= new Date().toISOString().slice(0, 10) ? ["license expired"] : [],
 );
 
-const fleetBlocker = (p: AdminProvider) => p.isPlatform ? undefined : approvalBlocker(
+export const fleetBlocker = (p: AdminProvider) => p.isPlatform ? undefined : approvalBlocker(
   [["legal name", p.legalName], ["EIN", p.ein], ["street address", p.addressLine], ["city", p.city], ["state", p.state], ["ZIP code", p.postalCode]],
   p.documents, ROLE_DOCS.provider,
 );
@@ -448,80 +303,103 @@ export const AUDIT_FILTERS: ListFilter[] = [{
 /** What the admin's people and vehicle rows need besides the record: class photos and the fleets' cars. */
 export type AdminRowContext = { tz: string; photos: Map<string, { src: string; alt: string }>; vehicles: Vehicle[] };
 
-/** The admin's row builders for drivers, fleets and vehicles (lists and the verification queue). */
-export function adminRows({ tz, photos, vehicles }: AdminRowContext) {
+/** The admin's row builders for drivers, fleets and vehicles (lists and the verification queue). Each row opens the record's page. */
+export function adminRows({ photos, vehicles }: AdminRowContext) {
   const fleetCars = (providerId: string) => vehicles.filter((v) => v.providerId === providerId);
   /** A car's cover photo, or its class photo when the fleet hasn't added one. */
   const carPic = (car: { categoryId?: string; photos?: { url: string }[] }) => coverOf(car) ?? (car.categoryId ? photos.get(car.categoryId)?.src : undefined);
   const present = (list: (string | undefined)[]) => list.filter((u): u is string => !!u);
-  /** A driver's selfie, then each car they drive. */
-  const driverPics = (d: AdminDriver) => present([selfieOf(d.documents), ...(d.assignments ?? []).map((a) => carPic(a.vehicle))]);
   /** Row photo: the selfie, else a car they drive (its own photo first, then its class photo). */
   const driverThumb = (d: AdminDriver) => {
     const cars = (d.assignments ?? []).map((a) => a.vehicle);
     return selfieOf(d.documents) ?? present(cars.map((c) => coverOf(c)))[0] ?? present(cars.map(carPic))[0];
   };
-  /** One photo per fleet car (up to 12). */
-  const fleetPics = (cars: Vehicle[]) => present(cars.map(carPic)).slice(0, 12);
   /** Row photo: the first car with its own photo, else the first car's class photo. */
   const fleetThumb = (cars: Vehicle[]) => present(cars.map((c) => coverOf(c)))[0] ?? present(cars.map(carPic))[0];
-
-  /** `blocked`: why Approve is greyed out (the API would refuse it anyway). */
-  const decide = (entity: "drivers" | "providers" | "vehicles", id: string, blocked?: string): RowAction[] => [
-    { label: "Approve", tone: "primary", disabled: blocked, op: { kind: "verify", entity, id, decision: "APPROVED" } },
-    { label: "Reject", tone: "danger", ask: "Reason for rejecting", op: { kind: "verify", entity, id, decision: "REJECTED" } },
-  ];
-  const suspendOrRestore = (entity: "drivers" | "providers" | "vehicles", id: string, suspended: boolean): RowAction[] =>
-    suspended
-      ? [{ label: "Reinstate", op: { kind: "verify", entity, id, decision: "APPROVED" } }]
-      : [{ label: "Suspend", tone: "danger", ask: "Reason for suspending", op: { kind: "verify", entity, id, decision: "SUSPENDED" } }];
-  /** Driver and fleet panels link to their rides in the bookings grid. */
-  const withRides = (d: RowDetails, query: string): RowDetails => ({ ...d, links: [{ label: "See their rides in Bookings", href: `/dashboard/admin?${query}` }, ...(d.links ?? [])] });
+  const decide = (entity: "drivers" | "providers" | "vehicles", id: string, blocked?: string) => decisionActions(entity, id, blocked);
 
   return {
     driver: (d: AdminDriver): DashboardRow => ({
       id: d.id, title: d.user.name, meta: `${d.user.email}${d.user.status === "SUSPENDED" ? " · account suspended" : ""}`, status: VERIFICATION[d.verificationStatus],
-      image: driverThumb(d), imageShape: "round",
-      details: withRides(driverDetails(d, tz, driverPics(d)), `driverId=${d.id}`),
-      actions: [
-        ...(d.verificationStatus === "PENDING" ? [] : suspendOrRestore("drivers", d.id, d.verificationStatus === "SUSPENDED")),
-        d.user.status === "SUSPENDED"
-          ? { label: "Restore account", ask: "Reason for restoring", op: { kind: "user.status" as const, id: d.user.id, status: "ACTIVE" as const } }
-          : { label: "Suspend account", tone: "danger" as const, ask: "Reason for suspending the account", op: { kind: "user.status" as const, id: d.user.id, status: "SUSPENDED" as const } },
-      ],
+      image: driverThumb(d), imageShape: "round", href: adminHref.driver(d.id),
     }),
     fleet: (p: AdminProvider): DashboardRow => ({
-      id: p.id, title: p.displayName, meta: `${p.isPlatform ? "Platform fleet · " : ""}${p._count.vehicles} vehicles · ${p._count.drivers} drivers`, status: VERIFICATION[p.verificationStatus],
-      image: fleetThumb(fleetCars(p.id)), details: withRides(fleetDetails(p, fleetCars(p.id), fleetPics(fleetCars(p.id))), `providerId=${p.id}`),
-      actions: p.verificationStatus === "PENDING" ? undefined : suspendOrRestore("providers", p.id, p.verificationStatus === "SUSPENDED"),
+      id: p.id, title: p.displayName, meta: `${p.isPlatform ? "Platform fleet · " : ""}${plural(p._count.vehicles, "vehicle")} · ${plural(p._count.drivers, "driver")}`, status: VERIFICATION[p.verificationStatus],
+      image: fleetThumb(fleetCars(p.id)), href: adminHref.fleet(p.id),
     }),
     vehicle: (v: Vehicle): DashboardRow => ({
       id: v.id, title: `${v.year} ${v.make} ${v.model} · ${v.licensePlate}`, meta: `${v.provider?.displayName ?? ""} · ${v.category?.name ?? v.categoryId} · insurance to ${day(v.insuranceExpiresAt)}`, status: VEHICLE_STATUS[v.status],
-      image: coverOf(v),
-      details: vehicleDetails(v, photos.get(v.categoryId)?.src),
-      links: (v.photos ?? []).map((p, i) => ({ label: `Photo ${i + 1}`, href: absoluteMediaUrl(p.url)! })),
-      actions: [
-        ...(v.status === "PENDING_VERIFICATION" || v.status === "DRAFT" ? [] : suspendOrRestore("vehicles", v.id, v.status === "SUSPENDED")),
-        ...(v.photos?.length ? [{ label: "Remove photos", tone: "danger" as const, confirm: `Remove all ${v.photos.length} photo${v.photos.length === 1 ? "" : "s"} of this car?`, op: { kind: "vehicle.clearPhotos" as const, id: v.id } }] : []),
-      ],
+      image: carPic(v), href: adminHref.vehicle(v.id),
     }),
     pendingDriver: (d: AdminDriver): DashboardRow => ({
       id: d.id, title: d.user.name,
-      meta: `${d.user.email} · ${d.licenseNumber ? `license ${d.licenseNumber} (${d.licenseState}) expires ${d.licenseExpiresAt ? day(d.licenseExpiresAt) : "—"}` : "no license details yet"}${missingDocsNote(d.documents, ROLE_DOCS.driver)}`,
-      links: docLinks(d.documents), status: "Review", actions: decide("drivers", d.id, driverBlocker(d)), image: driverThumb(d), imageShape: "round", details: driverDetails(d, tz, driverPics(d)),
+      meta: `${d.user.email} · ${docCount(d.documents, ROLE_DOCS.driver)}${missingDocsNote(d.documents, ROLE_DOCS.driver)}`,
+      status: "Review", actions: decide("drivers", d.id, driverBlocker(d)), image: driverThumb(d), imageShape: "round", href: adminHref.driver(d.id),
     }),
     pendingFleet: (p: AdminProvider): DashboardRow => ({
       id: p.id, title: p.displayName,
-      meta: `${p.legalName ?? "No legal name"} · EIN ${p.ein ?? "missing"} · ${p.city ?? "no address"}${missingDocsNote(p.documents, ROLE_DOCS.provider)}`,
-      links: docLinks(p.documents), status: "Review", actions: decide("providers", p.id, fleetBlocker(p)), image: fleetThumb(fleetCars(p.id)), details: fleetDetails(p, fleetCars(p.id), fleetPics(fleetCars(p.id))),
+      meta: `${p.legalName ?? "No legal name"} · ${docCount(p.documents, ROLE_DOCS.provider)}${missingDocsNote(p.documents, ROLE_DOCS.provider)}`,
+      status: "Review", actions: decide("providers", p.id, fleetBlocker(p)), image: fleetThumb(fleetCars(p.id)), href: adminHref.fleet(p.id),
     }),
     pendingVehicle: (v: Vehicle): DashboardRow => ({
-      id: v.id, image: coverOf(v), title: `${v.year} ${v.make} ${v.model}`,
-      meta: `${v.provider?.displayName ?? ""} · ${v.licensePlate} · VIN ${v.vin} · insurance to ${day(v.insuranceExpiresAt)} · registration to ${day(v.registrationExpiresAt)}`,
-      status: "Review", actions: decide("vehicles", v.id), details: vehicleDetails(v, photos.get(v.categoryId)?.src),
+      id: v.id, image: carPic(v), title: `${v.year} ${v.make} ${v.model}`,
+      meta: `${v.provider?.displayName ?? ""} · ${v.licensePlate} · ${plural(v.photos?.length ?? 0, "photo")}`,
+      status: "Review", actions: decide("vehicles", v.id), href: adminHref.vehicle(v.id),
     }),
   };
 }
+
+/** Approve and Reject. `blocked`: why Approve is greyed out (the API would refuse it anyway). */
+export const decisionActions = (entity: "drivers" | "providers" | "vehicles", id: string, blocked?: string): RowAction[] => [
+  { label: "Approve", tone: "primary", disabled: blocked, op: { kind: "verify", entity, id, decision: "APPROVED" } },
+  { label: "Reject", tone: "danger", ask: "Reason for rejecting", op: { kind: "verify", entity, id, decision: "REJECTED" } },
+];
+
+/** Suspend, or reinstate a suspended driver, fleet or vehicle. */
+export const suspendOrRestore = (entity: "drivers" | "providers" | "vehicles", id: string, suspended: boolean): RowAction[] =>
+  suspended
+    ? [{ label: "Reinstate", op: { kind: "verify", entity, id, decision: "APPROVED" } }]
+    : [{ label: "Suspend", tone: "danger", ask: "Reason for suspending", op: { kind: "verify", entity, id, decision: "SUSPENDED" } }];
+
+/** Suspend a person's account (signs them out everywhere), or restore it. */
+export const accountAction = (userId: string, suspended: boolean): RowAction =>
+  suspended
+    ? { label: "Restore account", ask: "Reason for restoring", op: { kind: "user.status", id: userId, status: "ACTIVE" } }
+    : { label: "Suspend account", tone: "danger", ask: "Reason for suspending the account", op: { kind: "user.status", id: userId, status: "SUSPENDED" } };
+
+/** "3 of 4 documents". */
+const docCount = (docs: OnboardingDocument[] = [], required: DocumentType[]) => {
+  const has = new Set(docs.map((d) => d.type));
+  return `${required.filter((t) => has.has(t)).length} of ${required.length} documents`;
+};
+
+/** A rider in the admin's list: opens their page. */
+export const customerRow = (c: AdminCustomer): DashboardRow => ({
+  id: c.id, title: c.name,
+  meta: `${c.email}${c.phone ? ` · ${c.phone}` : ""} · ${plural(c._count.customerBookings, "ride")}`,
+  status: c.status === "SUSPENDED" ? "Suspended" : undefined,
+  href: adminHref.rider(c.id),
+});
+
+/** Rides starting this soon with no driver are urgent (as the API counts them). */
+const URGENT_MS = 2 * 60 * 60_000;
+/** A ride starting soon (or just late) that still has no driver. */
+export const isUrgent = (b: Booking, now = Date.now()) => {
+  const t = Date.parse(b.scheduledAt);
+  return !b.driver && (b.status === "SEARCHING" || b.status === "AWAITING_PROVIDER") && t >= now - 30 * 60_000 && t <= now + URGENT_MS;
+};
+
+/** A ride in a list on an admin page (a driver's, fleet's, car's or rider's rides). */
+export const adminRideRow = (b: Booking, _tz: string, photos?: ClassPhotos): DashboardRow => ({
+  id: b.id,
+  image: bookingImage(b, photos),
+  title: `${b.reference} · ${route(b)}`,
+  meta: `${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} · ${b.customer?.name ?? "Rider"} · ${b.driver?.user.name ?? "No driver"}`,
+  value: money(fareOf(b)),
+  status: BOOKING_STATUS[b.status],
+  urgent: isUrgent(b),
+  href: rideHref("admin", b.id),
+});
 
 /** A booking card in the admin's grid: opens its ride page. */
 export const adminBookingItem = (b: Booking, _tz: string, photos: ClassPhotos): WorkItem => ({
@@ -539,6 +417,14 @@ export const adminBookingItem = (b: Booking, _tz: string, photos: ClassPhotos): 
   facets: { Status: BOOKING_STATUS[b.status], Class: b.category.name },
   href: rideHref("admin", b.id),
   cta: "View booking",
+  line: {
+    when: pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng),
+    route: route(b),
+    rider: b.customer?.name ?? "",
+    driver: b.driver ? `${b.driver.user.name}${b.provider ? ` · ${b.provider.displayName}` : ""}` : "",
+    fare: money(fareOf(b)),
+    urgent: isUrgent(b),
+  },
 });
 
 /** What an admin can do to a ride: cancel it and refund the rider, until it starts. */

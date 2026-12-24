@@ -252,11 +252,12 @@ export async function updateLicense(values: Record<string, string>): Promise<Res
 const dollars = (max: number) => z.coerce.number().min(0, "Can't be negative").max(max, `At most $${max}`).transform((v) => Math.round(v * 100));
 
 /** Admin: take the full fare upfront, or a deposit % with the balance charged after the ride. */
-export async function updatePaymentSettings(partialPaymentEnabled: boolean, depositPercent: number): Promise<Result> {
+export async function updatePaymentSettings(partialPaymentEnabled: boolean, depositPercent: number, commissionPercent?: number): Promise<Result> {
   const denied = await signedIn("admin");
   if (denied) return denied;
   if (!Number.isInteger(depositPercent) || depositPercent < 10 || depositPercent > 90) return { ok: false, error: "Enter a deposit from 10% to 90%" };
-  return run(() => api("/admin/settings", { method: "PATCH", body: { partialPaymentEnabled, depositPercent } }), "admin");
+  if (commissionPercent !== undefined && (!Number.isInteger(commissionPercent) || commissionPercent < 0 || commissionPercent > 50)) return { ok: false, error: "Enter a commission from 0% to 50%" };
+  return run(() => api("/admin/settings", { method: "PATCH", body: { partialPaymentEnabled, depositPercent, ...(commissionPercent !== undefined ? { commissionPercent } : {}) } }), "admin");
 }
 
 const trustFactsSchema = z
@@ -480,4 +481,45 @@ export async function updateHourlySettings(values: { enabled: boolean; minHours:
   const result = await run(() => api("/admin/hourly-settings", { method: "PATCH", body: parsed.data }), "admin");
   if (result.ok) updateTag(CATALOG_TAG);
   return result;
+}
+
+/** Admin: put a driver and one of their cars on a ride that has none. */
+export async function assignDriver(bookingId: string, driverId: string, vehicleId: string): Promise<Result> {
+  const denied = await signedIn("admin");
+  if (denied) return denied;
+  if (![bookingId, driverId, vehicleId].every((v) => id.safeParse(v).success)) return { ok: false, error: "Choose a driver" };
+  const res = await run(() => api(`/admin/bookings/${path(bookingId)}/assign`, { method: "POST", body: { driverId, vehicleId } }), "admin");
+  if (res.ok) revalidatePath(`/dashboard/admin/rides/${bookingId}`);
+  return res;
+}
+
+const editSchema = z.object({
+  /** The new pickup time on the pickup's clock; both empty to keep it. */
+  date: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a date")]),
+  time: z.union([z.literal(""), z.string().regex(/^\d{2}:\d{2}$/, "Choose a time")]),
+  zone: z.string().min(1).max(64).refine((z) => { try { new Intl.DateTimeFormat("en-US", { timeZone: z }); return true; } catch { return false; } }, "Unknown time zone"),
+  notes: z.string().trim().max(500, "Keep the note to 500 characters"),
+  passengerName: z.string().trim().max(120),
+  passengerPhone: z.string().trim().max(40),
+});
+
+/** Admin: change a ride for a rider who called in (time, note, passenger). The API says what can't change any more. */
+export async function editBooking(bookingId: string, raw: z.input<typeof editSchema>, was: { scheduledAt: string; notes: string; passengerName: string; passengerPhone: string }): Promise<Result> {
+  const denied = await signedIn("admin");
+  if (denied) return denied;
+  if (!id.safeParse(bookingId).success) return { ok: false, error: "Unknown ride" };
+  const parsed = editSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the form" };
+  const v = parsed.data;
+  if (!!v.passengerName !== !!v.passengerPhone) return { ok: false, error: "Give the passenger's name and phone, or leave both empty" };
+  const { zonedInstant } = await import("@/lib/pickup-time");
+  const at = v.date && v.time ? zonedInstant(v.date, v.time, v.zone).toISOString() : null;
+  const body: Record<string, unknown> = {};
+  if (at && Date.parse(at) !== Date.parse(was.scheduledAt)) body.scheduledAt = at;
+  if (v.notes !== was.notes) body.notes = v.notes || null;
+  if (v.passengerName !== was.passengerName || v.passengerPhone !== was.passengerPhone) body.passenger = v.passengerName ? { name: v.passengerName, phone: v.passengerPhone } : null;
+  if (!Object.keys(body).length) return { ok: false, error: "Nothing changed" };
+  const res = await run(() => api(`/admin/bookings/${path(bookingId)}`, { method: "PATCH", body }), "admin");
+  if (res.ok) revalidatePath(`/dashboard/admin/rides/${bookingId}`);
+  return res;
 }

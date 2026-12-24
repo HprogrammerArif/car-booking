@@ -11,7 +11,8 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PhoneInput } from "@/components/common/phone-input";
-import { changePassword, deleteAccount, saveProfile, setJobAlerts, type AccountResult } from "@/lib/auth/account-actions";
+import { changePassword, deleteAccount, saveProfile, setEmailOptOut, setJobAlerts, type AccountResult } from "@/lib/auth/account-actions";
+import type { EmailTopic } from "@/lib/api/types";
 import type { AccountSettings } from "@/lib/dashboards/types";
 import { SavedPlacesCard } from "./saved-places-card";
 import { cn } from "@/lib/utils";
@@ -57,7 +58,7 @@ export function AccountForm({ account }: { account: AccountSettings }) {
       <DetailsCard account={account} />
       {account.places && <SavedPlacesCard places={account.places} />}
       <PasswordCard hasPassword={account.hasPassword} />
-      {account.jobAlerts !== undefined && <JobAlertsCard on={account.jobAlerts} />}
+      {(account.jobAlerts !== undefined || account.emailOptOut) && <EmailsCard account={account} />}
       <DeleteCard account={account} />
     </div>
   );
@@ -156,26 +157,59 @@ function PasswordCard({ hasPassword }: { hasPassword: boolean }) {
   );
 }
 
-function JobAlertsCard({ on }: { on: boolean }) {
+/** Emails each role can turn off. Booking, payment and security emails always come. */
+const EMAIL_CHOICES: Record<AccountSettings["role"], { topic: EmailTopic; label: string; hint: string }[]> = {
+  customer: [{ topic: "receipts", label: "Receipts after each ride", hint: "You can still download every receipt from My rides." }],
+  driver: [{ topic: "reminders", label: "Reminders before my license expires", hint: "30 and 7 days before. An expired license stops new jobs." }],
+  provider: [{ topic: "reminders", label: "Reminders before papers expire", hint: "Your cars' registration and insurance, and your drivers' licenses, 30 and 7 days before." }],
+  admin: [{ topic: "no-driver", label: "Rides starting soon with no driver", hint: "Sent when pickup is under 2 hours away and no driver has accepted." }],
+};
+
+function EmailsCard({ account }: { account: AccountSettings }) {
   const { pending, error, run } = useAction();
-  const [checked, setChecked] = useState(on);
+  const [alerts, setAlerts] = useState(account.jobAlerts);
+  const [off, setOff] = useState<EmailTopic[]>(account.emailOptOut ?? []);
+  const choices = account.emailOptOut ? EMAIL_CHOICES[account.role] : [];
   return (
     <section className={card}>
-      <h2 className="text-[15px] font-semibold tracking-tight">Job alerts</h2>
-      <p className="mt-1 text-sm text-muted-foreground">The first driver to accept a job gets it, so an alert helps you get there first.</p>
-      <div className="mt-4 flex items-start gap-2.5">
-        <Checkbox
-          id="acc-alerts" checked={checked} disabled={pending}
-          onCheckedChange={(c) => {
-            const next = c === true;
-            setChecked(next);
-            run(() => setJobAlerts(next), next ? "Job alerts on" : "Job alerts off");
-          }}
-        />
-        <div>
-          <Label htmlFor="acc-alerts" className="text-sm font-normal leading-snug">Email me when a job I can take is posted</Label>
-          <p className="mt-0.5 text-xs text-muted-foreground">Only jobs for your car&apos;s class and size, with your papers valid on the day.</p>
-        </div>
+      <h2 className="text-[15px] font-semibold tracking-tight">Email notifications</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Choose what we email you. Booking, payment and security emails always come.</p>
+      <div className="mt-4 space-y-3.5">
+        {alerts !== undefined && (
+          <div className="flex items-start gap-2.5">
+            <Checkbox
+              id="acc-alerts" checked={alerts} disabled={pending}
+              onCheckedChange={(c) => {
+                const next = c === true;
+                setAlerts(next);
+                run(() => setJobAlerts(next), next ? "Job alerts on" : "Job alerts off");
+              }}
+            />
+            <div>
+              <Label htmlFor="acc-alerts" className="text-sm font-normal leading-snug">New jobs I can take</Label>
+              <p className="mt-0.5 text-xs text-muted-foreground">Only jobs for your car&apos;s class and size, while you&apos;re on shift. The first driver to accept gets the job.</p>
+            </div>
+          </div>
+        )}
+        {choices.map((c) => {
+          const id = `acc-email-${c.topic}`;
+          return (
+            <div key={c.topic} className="flex items-start gap-2.5">
+              <Checkbox
+                id={id} checked={!off.includes(c.topic)} disabled={pending}
+                onCheckedChange={(v) => {
+                  const next = v === true ? off.filter((t) => t !== c.topic) : [...off, c.topic];
+                  setOff(next);
+                  run(() => setEmailOptOut(next), v === true ? "Emails on" : "Emails off");
+                }}
+              />
+              <div>
+                <Label htmlFor={id} className="text-sm font-normal leading-snug">{c.label}</Label>
+                <p className="mt-0.5 text-xs text-muted-foreground">{c.hint}</p>
+              </div>
+            </div>
+          );
+        })}
       </div>
       <div className="mt-2"><Problem text={error} /></div>
     </section>

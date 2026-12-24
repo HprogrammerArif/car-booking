@@ -60,6 +60,9 @@ export function DashboardFrame({ user, nav, view, onSelect, children }: {
   user: SessionUser; nav: Nav; view: string; onSelect: (id: string) => void; children: React.ReactNode;
 }) {
   const main = useRef<HTMLElement>(null);
+  // Views reached by a button (e.g. Add vehicle) stay out of the menu and light up their parent.
+  const shown = nav.filter((n) => !n.hidden);
+  const lit = nav.find((n) => n.id === view)?.parent ?? view;
   const select = (id: string) => {
     if (id === view) {
       // Tapping the current tab again takes you back to the top of it.
@@ -84,10 +87,10 @@ export function DashboardFrame({ user, nav, view, onSelect, children }: {
         </motion.header>
 
         <div className="flex min-h-0 flex-1 overflow-hidden">
-          <aside className="hidden h-full w-52 shrink-0 overflow-hidden border-r lg:block"><Rail nav={nav} view={view} onSelect={select} layoutId="rail-active" /></aside>
+          <aside className="hidden h-full w-52 shrink-0 overflow-hidden border-r lg:block"><Rail nav={shown} view={lit} onSelect={select} layoutId="rail-active" /></aside>
           <main ref={main} className="flex min-w-0 flex-1 flex-col bg-muted/50">{children}</main>
         </div>
-        <BottomNav user={user} nav={nav} view={view} onSelect={select} />
+        <BottomNav user={user} nav={shown} view={lit} onSelect={select} />
       </div>
     </MotionProvider>
   );
