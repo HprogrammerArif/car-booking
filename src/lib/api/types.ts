@@ -152,7 +152,6 @@ export type QuoteResponse = {
 };
 
 export type Booking = {
-  luggage?: number;
   id: string;
   /** Hourly bookings: the hours booked. */
   hours?: number | null;
@@ -164,6 +163,7 @@ export type Booking = {
   timing: "IMMEDIATE" | "SCHEDULED";
   tripType: "ONE_WAY" | "ROUND_TRIP" | "HOURLY";
   passengers: number;
+  luggage?: number;
   pickupAddress: string;
   dropoffAddress: string;
   pickupLat: number;
@@ -192,9 +192,8 @@ export type Booking = {
   provider: { id: string; displayName: string } | null;
   driver: { id: string; user: { name: string } } | null;
   vehicle: { id: string; make: string; model: string; color: string; licensePlate: string; year: number; photos?: CarPhoto[] } | null;
-  /** Only on the admin list. */
-  /** A driver's accepted jobs carry only the name and phone, to call the rider. */
-  customer?: { id: string; name: string; email: string; phone?: string | null };
+  /** Who booked: the admin sees it all; a driver gets the name, and the phone while the job is under way. */
+  customer?: { id?: string; name: string; email?: string; phone?: string | null };
 };
 
 export type BookingPayment = {

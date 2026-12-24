@@ -5,11 +5,11 @@ import { api, errorMessage } from "@/lib/api/server";
 import type { AdminDriver, AdminProvider, AuditEntry, Booking, BookingEvent, Category, Page, PayoutItem, Vehicle } from "@/lib/api/types";
 import { getSessionUser } from "@/lib/auth/session";
 import type { Role } from "@/lib/auth/roles";
-import { toVehicleCategory } from "@/lib/catalog";
+import { getFleet, toVehicleCategory } from "@/lib/catalog";
 import { BOOKING_STATUS, when } from "@/lib/format";
 import { viewerTimeZone } from "@/lib/time-zone";
 import type { Result } from "./actions";
-import { adminBookingItem, adminRows, auditRow, classPhotos, customerRideRow, driverPastRow, fleetBookingRow, payoutRow } from "./rows";
+import { adminBookingItem, adminRows, auditRow, classPhotos, type ClassPhotos, customerRideRow, driverPastRow, fleetBookingRow, payoutRow } from "./rows";
 import type { DashboardRow, ListSource, TimelineStep, WorkItem } from "./types";
 
 /** Rows fetched per request; the list shows 10 at a time. */
@@ -26,11 +26,14 @@ export type ListParams = z.infer<typeof paramsSchema>;
 
 type Source = { role: Role; load: (query: Record<string, string | number>, tz: string) => Promise<{ rows: DashboardRow[]; nextCursor: string | null }> };
 
-const rides = (path: string, row: (b: Booking, tz: string) => DashboardRow, extra: Record<string, string> = {}) =>
+/** A page of rides; each row shows its car, or its class photo when it has no car. */
+const rides = (path: string, row: (b: Booking, tz: string, photos: ClassPhotos) => DashboardRow, extra: Record<string, string> = {}) =>
   async (query: Record<string, string | number>, tz: string) => {
-    const page = await api<Page<Booking>>(path, { query: { ...extra, ...query } });
-    return { rows: page.items.map((b) => row(b, tz)), nextCursor: page.nextCursor };
+    const [page, classes] = await Promise.all([api<Page<Booking>>(path, { query: { ...extra, ...query } }), getFleet()]);
+    const photos = classPhotos(classes);
+    return { rows: page.items.map((b) => row(b, tz, photos)), nextCursor: page.nextCursor };
   };
+const riderRow = (b: Booking, _tz: string, photos: ClassPhotos) => customerRideRow(b, photos);
 
 const payouts = (path: string, role: "driver" | "provider" | "admin") =>
   async (query: Record<string, string | number>) => {
@@ -48,8 +51,8 @@ async function adminContext(tz: string) {
 }
 
 const SOURCES: Record<ListSource, Source> = {
-  "customer.rides": { role: "customer", load: rides("/bookings", customerRideRow) },
-  "customer.receipts": { role: "customer", load: rides("/bookings", customerRideRow, { state: "done" }) },
+  "customer.rides": { role: "customer", load: rides("/bookings", riderRow) },
+  "customer.receipts": { role: "customer", load: rides("/bookings", riderRow, { state: "done" }) },
   "driver.history": { role: "driver", load: rides("/jobs/mine", driverPastRow, { scope: "past" }) },
   "driver.payouts": { role: "driver", load: payouts("/drivers/me/payouts/history", "driver") },
   "provider.bookings": { role: "provider", load: rides("/providers/me/bookings", fleetBookingRow) },

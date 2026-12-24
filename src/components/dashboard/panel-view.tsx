@@ -212,7 +212,7 @@ export function Actions({ actions, onDone }: { actions: RowAction[]; onDone?: ()
 const BUTTON_ICON = { navigate: Navigation, phone: Phone, message: MessageSquare } as const;
 
 /** Directions and calling or texting the rider: web links open a new tab, phone links the phone's app. */
-function RowButtons({ buttons }: { buttons: RowButton[] }) {
+export function RowButtons({ buttons }: { buttons: RowButton[] }) {
   return (
     <div className="mt-2.5 flex flex-wrap gap-2">
       {buttons.map((b) => {

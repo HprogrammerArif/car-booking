@@ -1,0 +1,306 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { ArrowLeft, CarFront, Phone, XCircle } from "lucide-react";
+import { api, ApiError } from "@/lib/api/server";
+import type { Booking, BookingEvent } from "@/lib/api/types";
+import { requireRole } from "@/lib/auth/session";
+import { getFleet } from "@/lib/catalog";
+import { ACCOUNT_NAV, ADMIN_NAV, DRIVER_NAV, driverJobActions, driverJobButtons, PROVIDER_NAV } from "@/lib/dashboards/load";
+import { adminRideActions, bookingImage, classPhotos, coverOf, LIVE, rideHref } from "@/lib/dashboards/rows";
+import type { DashboardConfig } from "@/lib/dashboards/types";
+import { BOOKING_STATUS, duration, miles, money, when } from "@/lib/format";
+import { paymentTotals } from "@/lib/payments";
+import { pickupWhen } from "@/lib/pickup-time";
+import { viewerTimeZone } from "@/lib/time-zone";
+import { cn } from "@/lib/utils";
+import { DashboardSubpage } from "./dashboard-shell";
+import { RowButtons, StatusPill } from "./panel-view";
+import { RideActions } from "./ride-actions";
+import { RideMap } from "./ride-map";
+import { VehiclePhoto } from "./vehicle-photo";
+
+export type RideRole = "driver" | "provider" | "admin";
+
+/** Where each role reads one ride and its steps; the API only answers for rides they may see. */
+const API: Record<RideRole, { ride: (id: string) => string; events: (id: string) => string }> = {
+  driver: { ride: (id) => `/jobs/${id}`, events: (id) => `/jobs/${id}/events` },
+  provider: { ride: (id) => `/providers/me/bookings/${id}`, events: (id) => `/providers/me/bookings/${id}/events` },
+  admin: { ride: (id) => `/admin/bookings/${id}`, events: (id) => `/admin/bookings/${id}/events` },
+};
+const NAV: Record<RideRole, DashboardConfig["nav"]> = { driver: DRIVER_NAV, provider: PROVIDER_NAV, admin: ADMIN_NAV };
+
+/** The list the ride sits in, to go back to (and to light up in the menu). */
+function listOf(role: RideRole, b: Booking) {
+  if (role === "driver") return LIVE.includes(b.status) ? { view: "mine", label: "My jobs" } : { view: "history", label: "Ride history" };
+  if (role === "provider") return { view: "bookings", label: "Bookings" };
+  return { view: "queue", label: "Bookings" };
+}
+
+const TRIP: Record<Booking["tripType"], string> = { ONE_WAY: "One way", ROUND_TRIP: "Round trip", HOURLY: "By the hour" };
+const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("");
+const telOf = (phone: string) => phone.replace(/[^\d+]/g, "");
+
+/** A ride in full for its driver, its fleet or an admin: the car, the route, who's involved, the money and each step. */
+export async function RidePage({ role, params }: { role: RideRole; params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  // Set-off times depend on now: render per request.
+  await connection();
+  const user = await requireRole(role, rideHref(role, id));
+  const key = encodeURIComponent(id);
+  let b: Booking;
+  let events: BookingEvent[];
+  try {
+    [b, events] = await Promise.all([
+      api<Booking>(API[role].ride(key)),
+      api<BookingEvent[]>(API[role].events(key)).catch(() => []),
+    ]);
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
+    throw error;
+  }
+  const [tz, classes] = await Promise.all([viewerTimeZone(), getFleet()]);
+
+  const nav = [...NAV[role], ACCOUNT_NAV];
+  const list = listOf(role, b);
+  const back = list.view === nav[0].id ? user.path : `${user.path}?view=${list.view}`;
+  const photo = bookingImage(b, classPhotos(classes));
+  const ownPhoto = !!coverOf(b.vehicle);
+  const cancelled = b.status === "CANCELLED";
+  const hourly = b.tripType === "HOURLY";
+  const round = b.tripType === "ROUND_TRIP";
+  const fare = b.finalFareCents ?? b.quotedFareCents;
+  const pay = paymentTotals(b);
+  const actions = role === "driver" ? driverJobActions(b, tz) : role === "admin" ? adminRideActions(b) : [];
+  const buttons = role === "driver" ? driverJobButtons(b) : [];
+  const title = hourly ? `${b.pickupAddress.split(",")[0]}, by the hour` : `${b.pickupAddress.split(",")[0]} to ${b.dropoffAddress.split(",")[0]}`;
+
+  const facts: [string, string][] = [
+    [b.finalFareCents !== null ? "Fare" : "Upfront price", money(fare)],
+    ["Class", b.category.name],
+    hourly ? ["Booked for", b.hours ? plural(b.hours, "hour") : "By the hour"] : ["Distance", `${miles(b.distanceKm)}${round ? " each way" : ""}`],
+    ["Group", `${plural(b.passengers, "rider")}${b.luggage !== undefined ? `, ${plural(b.luggage, "bag")}` : ""}`],
+  ];
+
+  const details: [string, string][] = [
+    ["Booked", when(b.createdAt, tz)],
+    [b.timing === "IMMEDIATE" ? "Requested for" : "Pickup time", pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)],
+    ["Trip", TRIP[b.tripType]],
+    ...(hourly ? [] : [["Drive time", `About ${duration(b.durationMinutes)}${round ? " each way" : ""}`] as [string, string]]),
+    ...(b.completedAt ? [["Completed", when(b.completedAt, tz)] as [string, string]] : []),
+    ...(b.cancelledAt ? [["Cancelled", when(b.cancelledAt, tz)] as [string, string]] : []),
+  ];
+
+  // The rider who booked; the passenger when they booked for someone else.
+  const people: { role: string; name: string; lines: string[]; phone?: string | null }[] = [
+    ...(b.customer ? [{ role: b.passengerName ? "Booked by" : "Rider", name: b.customer.name, lines: [b.customer.email ?? ""].filter(Boolean), phone: b.customer.phone }] : []),
+    ...(b.passengerName ? [{ role: "Passenger", name: b.passengerName, lines: [], phone: b.passengerPhone }] : []),
+    ...(b.driver ? [{ role: "Driver", name: b.driver.user.name, lines: [b.provider?.displayName ?? ""].filter(Boolean) }] : []),
+  ];
+
+  const ledger: [string, string, string?][] = [
+    ["Upfront price", money(b.quotedFareCents)],
+    ...(b.finalFareCents !== null && b.finalFareCents !== b.quotedFareCents ? [["Final fare", money(b.finalFareCents)] as [string, string]] : []),
+    ...(pay.advance > 0 ? [[b.paymentMode === "DEPOSIT" ? `Deposit paid (${b.depositPercent ?? 0}%)` : "Paid when booking", money(pay.advance)] as [string, string]] : []),
+    ...(pay.balance > 0 ? [["Balance paid after the ride", money(pay.balance)] as [string, string]] : []),
+    ...(pay.refunded > 0 ? [["Refunded to the rider", `−${money(pay.refunded)}`, "text-destructive"] as [string, string, string]] : []),
+    ...(pay.tip > 0 ? [["Tip", money(pay.tip)] as [string, string]] : []),
+  ];
+  const payNote = cancelled
+    ? pay.refunded > 0 ? "Refunds reach the rider's card in 5 to 10 business days." : pay.net > 0 ? "Part of the fare was kept under the cancellation rules." : "Nothing was charged."
+    : b.paymentMode === null ? "Paid to the driver after the ride. Nothing is charged online."
+    : pay.due > 0 ? `${money(pay.due)} is still to be paid${b.paymentMode === "DEPOSIT" ? " after the ride" : ""}.`
+    : "Paid in full by card.";
+
+  return (
+    <DashboardSubpage user={user} nav={nav} active={list.view}>
+      <Link href={back} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft aria-hidden className="size-4" /> Back to {list.label.toLowerCase()}
+      </Link>
+
+      <section className="overflow-hidden rounded-2xl bg-card ring-1 ring-foreground/5 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+        <figure className="relative aspect-[16/10] bg-muted lg:aspect-auto lg:min-h-[20rem]">
+          {photo
+            ? <VehiclePhoto src={photo} alt={b.vehicle ? `${b.vehicle.color} ${b.vehicle.make} ${b.vehicle.model}` : `${b.category.name} class car`} sizes="(min-width: 1024px) 32rem, 100vw" eager />
+            : <div className="grid h-full place-items-center"><CarFront aria-hidden className="size-12 text-muted-foreground" /></div>}
+          {photo && !ownPhoto && (
+            <figcaption className="absolute bottom-3 left-3 rounded-full bg-background/90 px-2.5 py-1 text-[11px] font-medium shadow-sm backdrop-blur">
+              {b.category.name} class photo
+            </figcaption>
+          )}
+        </figure>
+
+        <div className="flex flex-col gap-5 p-5 md:p-6">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              <span className="font-medium tracking-wide text-foreground">{b.reference}</span>
+              <StatusPill label={BOOKING_STATUS[b.status]} />
+            </div>
+            <h1 className="text-2xl font-semibold leading-tight tracking-tight md:text-[1.75rem]">{title}</h1>
+            <p className="text-sm text-muted-foreground">{b.timing === "IMMEDIATE" ? "Requested for " : ""}{pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)}</p>
+          </div>
+
+          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-foreground/[0.06] ring-1 ring-foreground/[0.06] sm:grid-cols-4">
+            {facts.map(([k, v]) => (
+              <div key={k} className="bg-card px-3.5 py-3">
+                <dt className="text-xs text-muted-foreground">{k}</dt>
+                <dd className="mt-0.5 truncate text-[15px] font-semibold tabular-nums">{v}</dd>
+              </div>
+            ))}
+          </dl>
+
+          <div className="flex items-center gap-3 text-sm">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted"><CarFront aria-hidden className="size-4" /></span>
+            {b.vehicle ? (
+              <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="font-medium">{b.vehicle.year} {b.vehicle.make} {b.vehicle.model}</span>
+                <span className="text-muted-foreground">{b.vehicle.color}</span>
+                <span className="rounded-md border border-foreground/15 px-1.5 py-0.5 text-xs font-semibold tracking-wider">{b.vehicle.licensePlate}</span>
+              </p>
+            ) : (
+              <p className="text-muted-foreground">{cancelled ? "No car was assigned." : "The car and driver are set when a driver accepts."}</p>
+            )}
+          </div>
+
+          {(actions.length > 0 || buttons.length > 0) && (
+            <div className="mt-auto space-y-3 border-t pt-4">
+              {buttons.length > 0 && <RowButtons buttons={buttons} />}
+              {actions.length > 0 && <RideActions actions={actions} back={back} />}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {cancelled && (
+        <p role="status" className="flex items-start gap-2.5 rounded-2xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm">
+          <XCircle aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
+          <span>Cancelled{b.cancelledAt ? ` ${when(b.cancelledAt, tz)}` : ""}{b.cancelReason ? `. Reason: ${b.cancelReason}` : "."}</span>
+        </p>
+      )}
+
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
+        <div className="space-y-5">
+          <Card title="Route">
+            <ol className="relative mb-5 space-y-5">
+              <span aria-hidden className="absolute bottom-3 left-[7px] top-3 border-l-2 border-dashed border-foreground/15" />
+              <Stop kind="pickup" label="Pickup" address={b.pickupAddress} time={pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} />
+              {!hourly && <Stop kind="dropoff" label="Drop-off" address={b.dropoffAddress} time={b.completedAt ? `Arrived ${when(b.completedAt, tz)}` : `${miles(b.distanceKm)}, about ${duration(b.durationMinutes)}${round ? " each way" : ""}`} />}
+              {hourly && <Stop kind="dropoff" label="Then" address="Wherever the rider asks, by the hour" />}
+            </ol>
+            <RideMap pickup={{ lat: b.pickupLat, lng: b.pickupLng }} dropoff={hourly ? undefined : { lat: b.dropoffLat, lng: b.dropoffLng }} />
+          </Card>
+
+          <Card title="Trip details">
+            <dl className="grid gap-x-6 sm:grid-cols-2">
+              {details.map(([k, v]) => (
+                <div key={k} className="border-b border-foreground/[0.06] py-3">
+                  <dt className="text-xs text-muted-foreground">{k}</dt>
+                  <dd className="mt-0.5 text-sm font-medium">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            {b.notes && (
+              <div className="mt-4 rounded-xl bg-muted/60 px-4 py-3 text-sm">
+                <p className="text-xs text-muted-foreground">Note from the rider</p>
+                <p className="mt-0.5 whitespace-pre-line">{b.notes}</p>
+              </div>
+            )}
+          </Card>
+        </div>
+
+        <div className="space-y-5">
+          <Card title="People">
+            {people.length ? (
+              <ul className="divide-y divide-foreground/[0.06]">
+                {people.map((p) => (
+                  <li key={p.role} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                    <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/15 text-sm font-semibold text-brand-ink">{initials(p.name)}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs text-muted-foreground">{p.role}</p>
+                      <p className="truncate text-sm font-medium">{p.name}</p>
+                      {p.lines.map((l) => <p key={l} className="truncate text-xs text-muted-foreground">{l}</p>)}
+                    </div>
+                    {p.phone && (
+                      <a href={`tel:${telOf(p.phone)}`} className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-muted">
+                        <Phone aria-hidden className="size-3.5" />{p.phone}
+                      </a>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">No driver yet.</p>
+            )}
+          </Card>
+
+          <Card title="Payment">
+            <dl className="space-y-2.5 text-sm">
+              {ledger.map(([k, v, tone]) => (
+                <div key={k} className="flex items-baseline justify-between gap-4">
+                  <dt className="text-muted-foreground">{k}</dt>
+                  <dd className={cn("font-medium tabular-nums", tone)}>{v}</dd>
+                </div>
+              ))}
+              <div className="flex items-baseline justify-between gap-4 border-t pt-3">
+                <dt className="font-semibold">{cancelled ? "Charged" : "Total"}</dt>
+                <dd className="text-lg font-semibold tabular-nums">{money(cancelled ? Math.max(0, pay.net) : fare + pay.tip)}</dd>
+              </div>
+            </dl>
+            <p className="mt-3 text-xs text-muted-foreground">{payNote}</p>
+          </Card>
+
+          <Card title="Timeline">
+            {events.length ? (
+              <ol className="space-y-0">
+                {events.map((e, i) => (
+                  <li key={e.id} className="relative flex gap-3 pb-4 last:pb-0">
+                    {i < events.length - 1 && <span aria-hidden className="absolute bottom-0 left-[5px] top-4 w-px bg-foreground/15" />}
+                    <span aria-hidden className={cn("relative mt-1.5 size-[11px] shrink-0 rounded-full ring-4 ring-card", i === events.length - 1 ? (e.toStatus === "CANCELLED" ? "bg-destructive" : "bg-primary") : "bg-foreground/30")} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium">{BOOKING_STATUS[e.toStatus]}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {when(e.createdAt, tz)}{e.actor ? ` · ${e.actor.name}${e.actor.role === "ADMIN" ? " (Rezerve)" : ""}` : ""}
+                      </p>
+                      {e.note && <p className="mt-1 text-xs">{e.note}</p>}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="text-sm text-muted-foreground">No steps recorded yet.</p>
+            )}
+          </Card>
+        </div>
+      </div>
+    </DashboardSubpage>
+  );
+}
+
+function Card({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-2xl bg-card p-5 ring-1 ring-foreground/5 md:p-6">
+      <h2 className="mb-4 text-[15px] font-semibold tracking-tight">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Stop({ kind, label, address, time }: { kind: "pickup" | "dropoff"; label: string; address: string; time?: string }) {
+  return (
+    <li className="relative flex gap-3">
+      <span
+        aria-hidden
+        className={cn(
+          "relative mt-1 size-4 shrink-0 border-[3px] border-foreground",
+          kind === "pickup" ? "rounded-full bg-primary" : "rounded-[4px] bg-card",
+        )}
+      />
+      <div className="min-w-0">
+        <p className="text-xs text-muted-foreground">{label}</p>
+        <p className="text-sm font-medium">{address}</p>
+        {time && <p className="text-xs text-muted-foreground">{time}</p>}
+      </div>
+    </li>
+  );
+}
