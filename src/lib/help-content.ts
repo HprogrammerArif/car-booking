@@ -86,7 +86,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         id: "refund-rules",
         q: "Will I get my money back if I cancel?",
-        a: "Cancel before a driver accepts and you get everything back. After a driver accepts, the deposit share of the fare is kept for them and the rest is refunded.",
+        a: "Cancel before a driver accepts and you get everything back. After a driver accepts, a cancellation fee (a share of the fare, kept for the driver's time) may apply and the rest is refunded. Your ride page shows exactly what you'd get back before you confirm.",
       },
       {
         id: "refund-timing",

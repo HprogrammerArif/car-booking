@@ -260,6 +260,15 @@ export async function updatePaymentSettings(partialPaymentEnabled: boolean, depo
   return run(() => api("/admin/settings", { method: "PATCH", body: { partialPaymentEnabled, depositPercent, ...(commissionPercent !== undefined ? { commissionPercent } : {}) } }), "admin");
 }
 
+/** Admin: what a rider pays to cancel after a driver accepts, and how long before pickup it stays free. New bookings only. */
+export async function updateCancellationPolicy(cancelFeePercent: number, freeCancelHours: number): Promise<Result> {
+  const denied = await signedIn("admin");
+  if (denied) return denied;
+  if (!Number.isInteger(cancelFeePercent) || cancelFeePercent < 0 || cancelFeePercent > 100) return { ok: false, error: "Enter a fee from 0% to 100%" };
+  if (!Number.isInteger(freeCancelHours) || freeCancelHours < 0 || freeCancelHours > 72) return { ok: false, error: "Enter 0 to 72 hours" };
+  return run(() => api("/admin/settings", { method: "PATCH", body: { cancelFeePercent, freeCancelHours } }), "admin");
+}
+
 const trustFactsSchema = z
   .array(z.string().trim().min(2, "Each fact needs at least 2 characters").max(60, "Keep each fact to 60 characters or fewer"))
   .max(12, "At most 12 facts");

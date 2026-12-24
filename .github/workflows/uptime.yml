@@ -1,0 +1,30 @@
+# Checks the live site and API every 15 minutes. A failed run means one of
+# them is down; GitHub emails the repository owner about failed scheduled runs.
+name: Uptime
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Website and API answer
+        run: |
+          fail=0
+          for url in https://rezerve.la/ https://api.rezerve.la/health https://api.rezerve.la/ready; do
+            ok=0
+            # Three tries, so one slow answer doesn't raise an alarm.
+            for try in 1 2 3; do
+              code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 "$url" || echo 000)
+              if [ "$code" = "200" ]; then ok=1; break; fi
+              sleep 15
+            done
+            if [ "$ok" = "1" ]; then echo "OK   $url"; else echo "DOWN $url (last answer: $code)"; fail=1; fi
+          done
+          exit $fail

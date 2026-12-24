@@ -181,6 +181,9 @@ export type Booking = {
   /** Null when the booking was made without online payment. */
   paymentMode: "FULL" | "DEPOSIT" | null;
   depositPercent: number | null;
+  /** The cancellation policy the ride was booked under; null on older rides (they keep the deposit share). Older API: missing. */
+  cancelFeePercent?: number | null;
+  freeCancelHours?: number | null;
   amountDueNowCents: number | null;
   /** Payments that went through (or were refunded), oldest first. */
   payments?: BookingPayment[];

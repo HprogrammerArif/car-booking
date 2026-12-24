@@ -295,7 +295,7 @@ export function QuickBookForm({
 
           <label htmlFor="pickup" className="sr-only">Pickup</label>
           <PickupInput
-            id="pickup" value={pickupValue} onChange={setPickup}
+            id="pickup" value={pickupValue} onChange={setPickup} locate={!scheduled}
             placeholder="Pickup: airport or address" invalid={!!errors.pickup}
             inputClassName="h-14 w-full truncate rounded-t-xl bg-transparent pl-11 pr-4 text-[15px] outline-none placeholder:text-muted-foreground"
           />

@@ -15,7 +15,7 @@ const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   // The camera is only used for the onboarding selfie.
-  { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), browsing-topics=()" },
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(self), browsing-topics=()" },
   // Lets nginx pass streamed pages (Suspense, partial prerendering) through instead of buffering them.
   { key: "X-Accel-Buffering", value: "no" },
 ];

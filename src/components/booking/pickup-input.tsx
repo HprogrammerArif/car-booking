@@ -1,12 +1,18 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { Loader2, MapPin, Plane } from "lucide-react";
+import { LocateFixed, Loader2, MapPin, Plane } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { AIRPORTS, airportAddress, airportByCode, searchAirports, type Airport } from "@/lib/airports";
 import type { SavedPlace } from "@/lib/api/types";
 import { useAddressSearch, type AddressSuggestion } from "./address-input";
 import { matchSaved, PlaceIcon, useSavedPlaces } from "./saved-places";
+import { placeAt } from "@/lib/reverse-geocode";
+
+const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
+/** Rides are offered only here; the server checks this too. */
+const SERVICE_COUNTRY = "US";
 
 /** A pickup: one of the listed airports (`code` set) or any address the rider searched for. */
 export type PickupValue = { code?: string; address: string; lat?: number; lng?: number };
@@ -17,8 +23,14 @@ export function pickupDraft(v: PickupValue) {
   return { pickupCode: v.code, pickup: v.address, pickupLat: v.lat, pickupLng: v.lng };
 }
 
-type Item = { kind: "saved"; place: SavedPlace } | { kind: "airport"; airport: Airport } | { kind: "address"; suggestion: AddressSuggestion };
-const GROUP: Record<Item["kind"], string> = { saved: "Saved places", airport: "Airports", address: "Addresses" };
+type Item = { kind: "here" } | { kind: "saved"; place: SavedPlace } | { kind: "airport"; airport: Airport } | { kind: "address"; suggestion: AddressSuggestion };
+const GROUP: Record<Item["kind"], string> = { here: "Near you", saved: "Saved places", airport: "Airports", address: "Addresses" };
+
+/** The device's position, once the person allows it. */
+function currentPosition() {
+  return new Promise<GeolocationPosition>((resolve, reject) =>
+    navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 12_000, maximumAge: 60_000 }));
+}
 
 /** What the box shows for a picked airport. */
 const airportLabel = (a: Airport) => `${a.name} (${a.code})`;
@@ -29,8 +41,10 @@ const airportLabel = (a: Airport) => `${a.name} (${a.code})`;
  * at an airport or any address. Typing after a pick clears it, so the coordinates
  * always match the text.
  */
-export function PickupInput({ id, value, onChange, placeholder = "Airport or address", invalid, inputClassName, listClassName }: {
+export function PickupInput({ id, value, onChange, placeholder = "Airport or address", invalid, inputClassName, listClassName, locate }: {
   id: string;
+  /** Offer "Use my current location" first (Ride now). */
+  locate?: boolean;
   value: PickupValue;
   onChange: (value: PickupValue) => void;
   placeholder?: string;
@@ -52,7 +66,10 @@ export function PickupInput({ id, value, onChange, placeholder = "Airport or add
   const airports = searchAirports(query ?? "");
   // Our own airports are already listed above, so leave Mapbox's copies of them out.
   const addresses = found.filter((s) => !AIRPORTS.some((a) => a.name === s.name));
+  const [locating, setLocating] = useState(false);
+  const canLocate = !!locate && !!TOKEN && !(query ?? "").trim() && typeof navigator !== "undefined" && "geolocation" in navigator;
   const items: Item[] = [
+    ...(canLocate ? [{ kind: "here" as const }] : []),
     ...saved.map((place) => ({ kind: "saved" as const, place })),
     ...airports.map((airport) => ({ kind: "airport" as const, airport })),
     ...addresses.map((suggestion) => ({ kind: "address" as const, suggestion })),
@@ -76,8 +93,29 @@ export function PickupInput({ id, value, onChange, placeholder = "Airport or add
     setActive(-1);
   }
 
+  async function locateMe() {
+    setLocating(true);
+    try {
+      const { coords } = await currentPosition();
+      const point = { lat: Math.round(coords.latitude * 1e5) / 1e5, lng: Math.round(coords.longitude * 1e5) / 1e5 };
+      const place = await placeAt(point, TOKEN!);
+      if (place.countryCode && place.countryCode !== SERVICE_COUNTRY) {
+        toast.error("Rides are only offered in the United States.");
+        return;
+      }
+      onChange({ code: undefined, address: place.address, ...point });
+      setQuery(null);
+    } catch (error) {
+      const denied = (error as GeolocationPositionError)?.code === 1;
+      toast.error(denied ? "Location is off for this site. Allow it in your browser, or type the pickup." : "Couldn't find where you are. Type the pickup instead.");
+    } finally {
+      setLocating(false);
+    }
+  }
+
   async function pick(item: Item) {
     close();
+    if (item.kind === "here") return void locateMe();
     if (item.kind === "saved") {
       const { address, lat, lng } = item.place;
       onChange({ code: undefined, address, lat, lng });
@@ -140,7 +178,8 @@ export function PickupInput({ id, value, onChange, placeholder = "Airport or add
         autoComplete="off"
         className={inputClassName}
       />
-      {loading && <Loader2 aria-hidden className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
+      {locating && <span role="status" className="sr-only">Finding your location</span>}
+      {(loading || locating) && <Loader2 aria-hidden className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
       {problem && <p id={`${listId}-problem`} className="sr-only">{problem}</p>}
       {showList && (
         <ul
@@ -156,7 +195,17 @@ export function PickupInput({ id, value, onChange, placeholder = "Airport or add
           {items.map((item, i) => {
             // Name each group when the list mixes them.
             const groupStart = new Set(items.map((x) => x.kind)).size > 1 && (i === 0 || items[i - 1].kind !== item.kind);
-            const option = item.kind === "saved" ? (
+            const option = item.kind === "here" ? (
+              <li
+                key="here" id={`${listId}-${i}`} role="option" aria-selected={false}
+                onMouseDown={(e) => { e.preventDefault(); void pick(item); }}
+                onMouseEnter={() => setActive(i)}
+                className={cn("flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left", i === active && "bg-muted")}
+              >
+                <LocateFixed aria-hidden className="size-4 shrink-0 text-brand-ink" />
+                <span className="text-sm font-medium">Use my current location</span>
+              </li>
+            ) : item.kind === "saved" ? (
               <li
                 key={item.place.id} id={`${listId}-${i}`} role="option" aria-selected={false}
                 onMouseDown={(e) => { e.preventDefault(); void pick(item); }}
