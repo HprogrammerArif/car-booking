@@ -33,7 +33,8 @@ function Group({ label, children }: { label: string; children: React.ReactNode }
 export function FilterPanel({ groups, items, priceLabel, bounds, filters, showFavourites, onChange, onReset, dirty }: {
   groups: FilterGroup[];
   items: WorkItem[];
-  priceLabel: string;
+  /** Unset: no price range. */
+  priceLabel?: string;
   bounds: [number, number];
   filters: Filters;
   showFavourites?: boolean;
@@ -70,9 +71,11 @@ export function FilterPanel({ groups, items, priceLabel, bounds, filters, showFa
         </label>
       )}
 
-      <Group label={priceLabel}>
-        <PriceHistogram label={priceLabel} prices={items.map((i) => i.price)} bounds={bounds} value={filters.range} onChange={(range) => onChange({ ...filters, range })} />
-      </Group>
+      {priceLabel && (
+        <Group label={priceLabel}>
+          <PriceHistogram label={priceLabel} prices={items.map((i) => i.price)} bounds={bounds} value={filters.range} onChange={(range) => onChange({ ...filters, range })} />
+        </Group>
+      )}
 
       {groups.map((group) => {
         const options = [...new Set(items.map((i) => i.facets[group.key]))];

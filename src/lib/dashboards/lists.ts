@@ -2,15 +2,14 @@
 
 import { z } from "zod";
 import { api, errorMessage } from "@/lib/api/server";
-import type { AdminDriver, AdminProvider, AuditEntry, Booking, BookingEvent, Category, Page, PayoutItem, Vehicle } from "@/lib/api/types";
+import type { AdminCustomer, AdminDriver, AdminProvider, AuditEntry, Booking, Category, Page, PayoutItem, Vehicle } from "@/lib/api/types";
 import { getSessionUser } from "@/lib/auth/session";
 import type { Role } from "@/lib/auth/roles";
 import { getFleet, toVehicleCategory } from "@/lib/catalog";
-import { BOOKING_STATUS, when } from "@/lib/format";
 import { viewerTimeZone } from "@/lib/time-zone";
 import type { Result } from "./actions";
-import { adminBookingItem, adminRows, auditRow, classPhotos, type ClassPhotos, customerRideRow, driverPastRow, fleetBookingRow, payoutRow } from "./rows";
-import type { DashboardRow, ListSource, TimelineStep, WorkItem } from "./types";
+import { adminBookingItem, adminRideRow, adminRows, auditRow, classPhotos, type ClassPhotos, customerRideRow, customerRow, driverPastRow, fleetBookingRow, payoutRow } from "./rows";
+import type { DashboardRow, ListSource, WorkItem } from "./types";
 
 /** Rows fetched per request; the list shows 10 at a time. */
 const PAGE = 20;
@@ -20,7 +19,8 @@ const text = z.string().trim().max(80).optional();
 const paramsSchema = z.object({
   cursor: z.string().max(64).optional(),
   q: text, from: text, to: text, status: text, state: text, kind: text, action: text, payeeType: text,
-  driverId: text, vehicleId: text, categoryId: text, providerId: text,
+  driverId: text, vehicleId: text, categoryId: text, providerId: text, customerId: text,
+  urgent: z.literal("1").optional(),
 }).strict();
 export type ListParams = z.infer<typeof paramsSchema>;
 
@@ -58,6 +58,14 @@ const SOURCES: Record<ListSource, Source> = {
   "provider.bookings": { role: "provider", load: rides("/providers/me/bookings", fleetBookingRow) },
   "provider.payouts": { role: "provider", load: payouts("/providers/me/payouts/history", "provider") },
   "admin.payouts": { role: "admin", load: payouts("/admin/payouts/list", "admin") },
+  "admin.bookings": { role: "admin", load: rides("/admin/bookings", adminRideRow) },
+  "admin.customers": {
+    role: "admin",
+    load: async (query) => {
+      const page = await api<Page<AdminCustomer>>("/admin/customers", { query });
+      return { rows: page.items.map(customerRow), nextCursor: page.nextCursor };
+    },
+  },
   "admin.audit": {
     role: "admin",
     load: async (query, tz) => {
@@ -101,35 +109,6 @@ export async function loadRows(source: ListSource, raw: ListParams): Promise<Res
   for (const [k, v] of Object.entries(parsed.data)) if (v) query[k] = v;
   try {
     return { ok: true, data: await src.load(query, await viewerTimeZone()) };
-  } catch (e) {
-    return { ok: false, error: errorMessage(e) };
-  }
-}
-
-/** Where each role reads a ride's steps; the API only answers for rides the user may see. */
-const EVENTS: Record<Role, (id: string) => string> = {
-  customer: (id) => `/bookings/${id}/events`,
-  driver: (id) => `/jobs/${id}/events`,
-  provider: (id) => `/providers/me/bookings/${id}/events`,
-  admin: (id) => `/admin/bookings/${id}/events`,
-};
-
-/** A ride's steps, oldest first, for its details panel. */
-export async function loadTimeline(bookingId: string): Promise<Result<TimelineStep[]>> {
-  if (!z.string().min(1).max(64).safeParse(bookingId).success) return { ok: false, error: "Unknown ride" };
-  const user = await getSessionUser();
-  if (!user) return { ok: false, error: "Your session has ended. Please sign in again." };
-  try {
-    const [events, tz] = await Promise.all([api<BookingEvent[]>(EVENTS[user.role](encodeURIComponent(bookingId))), viewerTimeZone()]);
-    return {
-      ok: true,
-      data: events.map((e) => ({
-        label: BOOKING_STATUS[e.toStatus],
-        at: when(e.createdAt, tz),
-        by: e.actor ? `${e.actor.name}${e.actor.role === "ADMIN" ? " (Rezerve)" : ""}` : undefined,
-        note: e.note ?? undefined,
-      })),
-    };
   } catch (e) {
     return { ok: false, error: errorMessage(e) };
   }

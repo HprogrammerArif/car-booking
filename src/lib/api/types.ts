@@ -28,6 +28,8 @@ export type Me = {
   newJobEmails: boolean;
   /** Drivers: on shift. Off, no new-job emails. Older API: missing. */
   availableForJobs?: boolean;
+  /** Emails the person turned off. Older API: missing. */
+  emailOptOut?: EmailTopic[];
   driverId: string | null;
   providerId: string | null;
   /** Drivers and fleets must finish onboarding before using their dashboard. Always complete for others. */
@@ -456,4 +458,55 @@ export type FleetHistory = {
 export type AdminStats = {
   bookings: Partial<Record<BookingStatus, number>>;
   pending: { drivers: number; providers: number; vehicles: number };
+  /** Rides starting soon (within `urgentWindowMinutes`) that still have no driver. Older API: missing. */
+  urgent?: number;
+  urgentWindowMinutes?: number;
+};
+
+/** Emails a person can turn off. */
+export type EmailTopic = "receipts" | "reminders" | "no-driver";
+
+/** A rider in the admin's list. */
+export type AdminCustomer = {
+  id: string; name: string; email: string; phone: string | null; status: "ACTIVE" | "SUSPENDED"; createdAt: string;
+  _count: { customerBookings: number };
+};
+/** One rider in full: rides by status and what they paid (after refunds). */
+export type AdminCustomerDetail = Omit<AdminCustomer, "_count"> & {
+  deletedAt: string | null;
+  rides: Partial<Record<BookingStatus, number>>;
+  paidCents: number;
+};
+/** One driver in full (GET /admin/drivers/:id). */
+export type AdminDriverDetail = AdminDriver;
+/** One fleet in full, with the people who run it. */
+export type AdminProviderDetail = AdminProvider & {
+  owners: { role: string; user: { id: string; name: string; email: string; phone: string | null; status: "ACTIVE" | "SUSPENDED" } }[];
+};
+/** One vehicle in full, with the drivers who may drive it. */
+export type AdminVehicleDetail = Vehicle & { drivers: { id: string; user: { name: string; email: string } }[] };
+
+/** A driver an admin can put on a ride, with the car they'd use. `busyWith`: another ride at that time. */
+export type AssignCandidate = {
+  driverId: string; driverName: string; driverPhone: string | null;
+  vehicleId: string; vehicle: string; licensePlate: string; fleet: string;
+  busyWith: string | null;
+};
+
+/** An email about a ride: sent, waiting or why it wasn't. */
+export type EmailLogEntry = {
+  id: string; template: string; createdAt: string; sentAt: string | null; attempts: number; lastError: string | null;
+  user: { name: string; email: string; role: ApiRole } | null;
+};
+
+/** A fleet's completed rides for one month (GET /providers/me/statement). */
+export type FleetStatement = {
+  /** The fleet's legal name, else its display name. */
+  fleet: string;
+  month: string; tz: string; from: string; to: string;
+  rides: {
+    reference: string; completedAt: string; route: string; driver: string | null; licensePlate: string | null; paidOnline: boolean;
+    fareCents: number; riderPaidCents: number; commissionCents: number; fleetShareCents: number; driverPayCents: number; tipCents: number; sentToFleetCents: number;
+  }[];
+  totals: { rides: number; fareCents: number; riderPaidCents: number; commissionCents: number; fleetShareCents: number; driverPayCents: number; tipCents: number; sentToFleetCents: number };
 };

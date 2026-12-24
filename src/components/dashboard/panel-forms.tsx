@@ -15,6 +15,7 @@ import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { FixedRoutesForm } from "./fixed-routes-form";
 import { AccountForm } from "./account-form";
+import { ScheduleCard } from "./schedule-card";
 import { PHOTO_MAX_BYTES, PHOTO_TYPES, shrinkPhoto } from "@/lib/photo-shrink";
 
 const card = "rounded-2xl bg-card p-5 ring-1 ring-foreground/5";
@@ -153,7 +154,7 @@ function CompensationForm({ percent, online }: { percent: number | null; online:
   return (
     <section className={card}>
       <h2 className="text-[15px] font-semibold tracking-tight">Driver pay</h2>
-      <p className="mt-1 text-sm text-muted-foreground">The share of your company&apos;s part of each fare (80% of the fare, after Rezerve&apos;s 20%) that goes to the driver. Drivers see it as estimated pay on each job. Tips always go straight to the driver.</p>
+      <p className="mt-1 text-sm text-muted-foreground">The share of your company&apos;s part of each fare (the fare after Rezerve&apos;s commission) that goes to the driver. Drivers see it as estimated pay on each job. Tips always go straight to the driver.</p>
       {online !== null && (
         <label className="mt-4 flex cursor-pointer items-start gap-3">
           <button
@@ -608,12 +609,14 @@ function PaymentsForm({ settings }: { settings: PaymentSettings }) {
   const { pending, error, submit } = useSubmit();
   const [partial, setPartial] = useState(settings.partialPaymentEnabled);
   const [percent, setPercent] = useState(String(settings.depositPercent));
+  const [commission, setCommission] = useState(String(settings.commissionPercent ?? ""));
   const pct = Number(percent);
+  const cut = settings.commissionPercent === undefined ? undefined : Number(commission);
   const example = 10000;
-  const changed = partial !== settings.partialPaymentEnabled || pct !== settings.depositPercent;
+  const changed = partial !== settings.partialPaymentEnabled || pct !== settings.depositPercent || cut !== settings.commissionPercent;
   return (
     <section className={card}>
-      <h2 className="text-[15px] font-semibold tracking-tight">Rider payments</h2>
+      <h2 className="text-[15px] font-semibold tracking-tight">Payments and commission</h2>
       <p className="mt-1 text-sm text-muted-foreground">Riders pay by card when they book. Applies to new bookings; booked rides keep the terms they were booked with.</p>
       {!settings.paymentsConnected && (
         <p className="mt-3 flex items-start gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
@@ -621,7 +624,7 @@ function PaymentsForm({ settings }: { settings: PaymentSettings }) {
           Stripe isn&apos;t connected, so riders book without paying online. Add the Stripe keys to the API and the website to turn payments on.
         </p>
       )}
-      <form className="mt-4 space-y-4" onSubmit={(e) => { e.preventDefault(); submit(() => updatePaymentSettings(partial, pct), "Payment settings saved"); }}>
+      <form className="mt-4 space-y-4" onSubmit={(e) => { e.preventDefault(); submit(() => updatePaymentSettings(partial, pct, cut), "Payment settings saved"); }}>
         <label className="flex cursor-pointer items-start gap-3">
           <button
             type="button" role="switch" aria-checked={partial} onClick={() => setPartial(!partial)}
@@ -642,6 +645,16 @@ function PaymentsForm({ settings }: { settings: PaymentSettings }) {
               <span className="text-sm text-muted-foreground">% of the fare</span>
             </div>
             {pct >= 10 && pct <= 90 && <p className="text-xs text-muted-foreground">On a {money(example)} ride: {money(Math.round(example * pct / 100))} when booking, {money(example - Math.round(example * pct / 100))} after the ride. If a rider cancels after a driver accepts, the deposit share is kept.</p>}
+          </div>
+        )}
+        {cut !== undefined && (
+          <div className="space-y-1.5 border-t pt-4">
+            <Label htmlFor="commission-percent">Rezerve commission</Label>
+            <div className="flex items-center gap-2">
+              <Input id="commission-percent" type="number" inputMode="numeric" min={0} max={50} step={1} required value={commission} onChange={(e) => setCommission(e.target.value)} className="h-9 w-24" />
+              <span className="text-sm text-muted-foreground">% of each fare</span>
+            </div>
+            {cut >= 0 && cut <= 50 && <p className="text-xs text-muted-foreground">On a {money(example)} ride: {money(Math.round(example * cut / 100))} to Rezerve, {money(example - Math.round(example * cut / 100))} to the fleet. Our own fleet keeps the full fare. Booked rides keep the commission they were booked with.</p>}
           </div>
         )}
         <Button type="submit" disabled={pending || !changed}>{pending && <Loader2 aria-hidden className="size-4 animate-spin" />}Save</Button>
@@ -846,6 +859,7 @@ export function PanelForms({ forms }: { forms: PanelForm[] }) {
           case "papers": return <PapersForm key="papers" vehicles={f.vehicles} />;
           case "stripe-connect": return <StripeConnectForm key="stripe-connect" role={f.role} state={f.state} owedCents={f.owedCents} />;
           case "license": return <LicenseForm key="license" licenseNumber={f.licenseNumber} licenseState={f.licenseState} licenseExpiresAt={f.licenseExpiresAt} />;
+          case "schedule": return <ScheduleCard key="schedule" days={f.days} />;
         }
       })}
     </div>
@@ -862,7 +876,7 @@ function HourlyForm({ enabled, minHours, maxHours, ratedClasses }: { enabled: bo
   return (
     <section className={card}>
       <h2 className="text-[15px] font-semibold tracking-tight">Hourly bookings</h2>
-      <p className="mt-1 text-sm text-muted-foreground">A car and driver for a number of hours, going wherever the rider asks. Priced at each class&apos;s hourly rate (set below, under &ldquo;By the hour&rdquo;).</p>
+      <p className="mt-1 text-sm text-muted-foreground">A car and driver for a number of hours, going wherever the rider asks. Priced at each class&apos;s hourly rate (set for each class under Vehicle classes, &ldquo;By the hour&rdquo;).</p>
       {on && ratedClasses === 0 && (
         <p className="mt-3 flex items-start gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
           <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />

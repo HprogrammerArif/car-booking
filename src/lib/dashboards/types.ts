@@ -1,4 +1,4 @@
-import type { AdminFixedRoute, SavedPlace } from "@/lib/api/types";
+import type { AdminFixedRoute, EmailTopic, SavedPlace } from "@/lib/api/types";
 import type { VehicleCategoryId } from "@/types";
 import type { RevenueRange } from "./revenue";
 
@@ -41,21 +41,18 @@ export type DashboardRow = {
   image?: string;
   /** "round" for a person's photo; square (rounded corners) otherwise. */
   imageShape?: "round";
-  /** Everything about the row, shown in a side panel when the row is clicked. */
-  details?: RowDetails;
+  /** Shown in red: needs someone now (e.g. a ride starting soon with no driver). */
+  urgent?: boolean;
 };
 
 export type RowButton = { label: string; href: string; icon: "navigate" | "phone" | "message" | "repeat" | "return" | "download" };
-
-/** A row's details panel: the groups of facts, plus photos (the first one large) and files to open. */
-export type RowDetails = WorkDetails & { photos?: string[]; links?: { label: string; href: string }[] };
 
 /** Lists that can fetch more rows, or rows matching a search or filter, from the server (lib/dashboards/lists.ts). */
 export type ListSource =
   | "customer.rides" | "customer.receipts"
   | "driver.history" | "driver.payouts"
   | "provider.bookings" | "provider.payouts"
-  | "admin.drivers" | "admin.providers" | "admin.vehicles" | "admin.audit" | "admin.payouts";
+  | "admin.drivers" | "admin.providers" | "admin.vehicles" | "admin.audit" | "admin.payouts" | "admin.customers" | "admin.bookings";
 
 /** A dropdown above a list; `key` is the API's query name (e.g. "status"). The first option should be "All". */
 export type ListFilter = { key: string; label: string; options: { value: string; label: string }[] };
@@ -119,6 +116,8 @@ export type AccountSettings = {
   hasPassword: boolean;
   /** Drivers only: emailed when a job they can take is posted. */
   jobAlerts?: boolean;
+  /** Emails they turned off; unset when the API can't say (older API). */
+  emailOptOut?: EmailTopic[];
   /** Riders and drivers delete their own account; fleets and admins go through support. */
   canDelete: boolean;
   /** Riders only: saved addresses offered first when booking. */
@@ -144,7 +143,15 @@ export type PanelForm =
   | { type: "hourly"; enabled: boolean; minHours: number; maxHours: number; ratedClasses: number }
   | { type: "fixed-routes"; routes: AdminFixedRoute[]; categories: { id: string; name: string }[] }
   | { type: "payments"; settings: PaymentSettings }
-  | { type: "trust-facts"; facts: string[]; defaults: string[]; usingDefaults: boolean };
+  | { type: "trust-facts"; facts: string[]; defaults: string[]; usingDefaults: boolean }
+  /** A fleet's next 7 days: who's driving what, by day. */
+  | { type: "schedule"; days: ScheduleDay[] };
+
+/** One day of a fleet's schedule. `clash`: the driver has another ride then. */
+export type ScheduleDay = {
+  label: string;
+  rides: { id: string; time: string; route: string; driver: string | null; car: string; href: string; clash?: string }[];
+};
 
 /** A vehicle class's fare settings, in cents. */
 export type PricingCategory = {
@@ -215,8 +222,6 @@ export type WorkItem = {
   /** Label of the link strip shown when the card has an `href`. */
   cta?: string;
   action?: { label: string; done: string; op: Op };
-  /** Buttons at the bottom of the details panel, e.g. an admin cancelling a ride. */
-  actions?: RowAction[];
   /**
    * Quick facts for a compact card with no picture (drivers' jobs): when, how far,
    * riders, bags. The first one spans the card's width.
@@ -224,21 +229,9 @@ export type WorkItem = {
   facts?: { icon: "clock" | "route" | "users" | "bag"; text: string }[];
   /** A real photo of the vehicle class; without one the card draws the car. */
   photo?: { src: string; alt: string };
-  /** Everything about the item, shown in a side panel when the card is opened (cards without an `href`). */
-  details?: WorkDetails;
+  /** The admin's bookings table: one line per booking. */
+  line?: { when: string; route: string; rider: string; driver: string; fare: string; urgent?: boolean };
 };
-
-export type WorkDetails = {
-  title: string;
-  subtitle?: string;
-  status?: string;
-  groups: { heading: string; rows: [label: string, value: string][]; empty?: string }[];
-  /** A ride's id: its step-by-step timeline is fetched when the panel opens. */
-  timeline?: string;
-};
-
-/** One step of a ride, as the details panel shows it. */
-export type TimelineStep = { label: string; at: string; by?: string; note?: string };
 
 export type FilterGroup = { key: string; label: string; kind: "checks" | "pills" };
 
@@ -259,6 +252,14 @@ export type WorkspaceData = {
   refreshEvery?: number;
   /** Drivers: whether they're taking jobs now. New-job emails go out only while it's on. */
   availability?: { on: boolean; emails: boolean };
+  /** "table": one line per item (the admin's bookings). Unset: cards. */
+  layout?: "table";
+  /** No price range in the filters. */
+  noPriceRange?: boolean;
+  /** A button beside the count, e.g. "Add vehicle". */
+  action?: { label: string; href: string };
+  /** Things to do now, shown as links above the list. */
+  todo?: { count: number; label: string; href: string; tone?: "danger" }[];
 };
 
 export type DashboardConfig = {
@@ -266,7 +267,11 @@ export type DashboardConfig = {
    * `short` is the label on the phone bottom bar, where space is tight. With
    * more views than fit there, those marked `tab` get the bar; the rest go under More.
    */
-  nav: { id: string; label: string; icon: IconName; short?: string; tab?: boolean }[];
+  nav: {
+    id: string; label: string; icon: IconName; short?: string; tab?: boolean;
+    /** Reached by a button, not the menu; `parent` lights up in the menu instead. */
+    hidden?: boolean; parent?: string;
+  }[];
   workspace: WorkspaceData;
   panels: Record<string, PanelData>;
   /** The view the dashboard opens on (its plain address). Unset: the first. */
@@ -276,4 +281,8 @@ export type DashboardConfig = {
 };
 
 /** How riders pay: the full fare upfront, or a deposit with the balance after the ride. */
-export type PaymentSettings = { partialPaymentEnabled: boolean; depositPercent: number; paymentsConnected: boolean };
+export type PaymentSettings = {
+  partialPaymentEnabled: boolean; depositPercent: number; paymentsConnected: boolean;
+  /** Rezerve's share of each fare, in %. Older API: missing. */
+  commissionPercent?: number;
+};

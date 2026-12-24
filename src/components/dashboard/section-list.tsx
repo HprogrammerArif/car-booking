@@ -11,7 +11,6 @@ import { loadRows } from "@/lib/dashboards/lists";
 import type { DashboardRow, DashboardSection } from "@/lib/dashboards/types";
 import { cn } from "@/lib/utils";
 import { Row } from "./panel-view";
-import { DetailsSheet } from "./work-details";
 
 /** Rows shown at first and added by each "Show more". */
 const STEP = 10;
@@ -58,7 +57,6 @@ export function SectionView({ section }: { section: DashboardSection }) {
     return { ...EMPTY, filters };
   });
   const [query, setQuery] = useState<Query>(linked);
-  const [openId, setOpenId] = useState<string | null>(null);
   // Pending while a request is out; an answer that arrives late is dropped below.
   const [loading, start] = useTransition();
   const months = useMemo(() => lastMonths(), []);
@@ -143,7 +141,6 @@ export function SectionView({ section }: { section: DashboardSection }) {
   const canMore = shown < rows.length || !!cursor;
   const filtered = !isEmpty(query);
   const tools = list && (list.search || list.filters?.length || list.months);
-  const open = openId === null ? undefined : rows.find((r) => r.id === openId);
 
   return (
     <section className="min-w-0 rounded-2xl bg-card px-5 pb-2 pt-5 ring-1 ring-foreground/5">
@@ -189,7 +186,7 @@ export function SectionView({ section }: { section: DashboardSection }) {
 
       {visible.length > 0 ? (
         <ul className={cn("mt-2 divide-y transition-opacity", loading && "opacity-60")}>
-          {visible.map((row, i) => <Row key={row.id} row={row} index={i % STEP} onOpen={() => setOpenId(row.id)} />)}
+          {visible.map((row, i) => <Row key={row.id} row={row} index={i % STEP} />)}
         </ul>
       ) : filtered ? (
         <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
@@ -217,7 +214,6 @@ export function SectionView({ section }: { section: DashboardSection }) {
         </div>
       )}
 
-      <DetailsSheet details={open?.details} actions={open?.actions} onClose={() => setOpenId(null)} />
     </section>
   );
 }

@@ -24,7 +24,7 @@ const POSITIVE = new Set([
   "Confirmed", "Paid", "Approved", "Active", "Available", "Assigned", "Accepted", "New", "Completed",
   "Driver assigned", "Driver on the way", "Driver arrived", "Ride in progress",
 ]);
-const NEGATIVE = new Set(["Disputed", "Rejected", "Suspended", "Cancelled", "Revoked", "Expired", "Papers expired", "Missing"]);
+const NEGATIVE = new Set(["Disputed", "Rejected", "Suspended", "Cancelled", "Revoked", "Expired", "Papers expired", "Missing", "Urgent", "Not sent"]);
 
 export function StatusPill({ label }: { label: string }) {
   return (
@@ -231,7 +231,7 @@ export function RowButtons({ buttons }: { buttons: RowButton[] }) {
   );
 }
 
-export function Row({ row, index, onOpen }: { row: DashboardRow; index: number; onOpen: () => void }) {
+export function Row({ row, index }: { row: DashboardRow; index: number }) {
   const body = (
     <>
       {row.image && (
@@ -240,7 +240,7 @@ export function Row({ row, index, onOpen }: { row: DashboardRow; index: number; 
         </span>
       )}
       <div className="min-w-[12rem] flex-1">
-        <p className="truncate text-sm font-medium">{row.title}</p>
+        <p className={cn("truncate text-sm font-medium", row.urgent && "text-destructive")}>{row.title}</p>
         <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{row.meta}</p>
         {row.links && row.links.length > 0 && (
           <p className="mt-1 flex flex-wrap gap-x-3 text-xs">
@@ -253,7 +253,7 @@ export function Row({ row, index, onOpen }: { row: DashboardRow; index: number; 
       <div className="ml-auto flex shrink-0 items-center gap-3">
         {row.value && <span className="text-sm font-semibold tabular-nums">{row.value}</span>}
         {row.status && <StatusPill label={row.status} />}
-        {(row.href || row.details) && <ChevronRight aria-hidden className="size-4 text-muted-foreground" />}
+        {row.href && <ChevronRight aria-hidden className="size-4 text-muted-foreground" />}
       </div>
     </>
   );
@@ -261,23 +261,11 @@ export function Row({ row, index, onOpen }: { row: DashboardRow; index: number; 
     <motion.li
       initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.4, delay: 0.12 + Math.min(index, 8) * 0.05, ease: EASE }}
-      className="py-3.5"
+      className={cn("py-3.5", row.urgent && "-mx-5 border-l-4 border-destructive bg-destructive/5 px-4")}
     >
       {row.href
         ? <Link href={row.href} className="-mx-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg px-2 py-1 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50">{body}</Link>
-        : row.details
-          ? (
-            // A div, not a button: the row can hold links (documents, photos), which a button can't contain.
-            <div
-              role="button" tabIndex={0} aria-haspopup="dialog" aria-label={`${row.title}: view details`}
-              onClick={(e) => { if (!(e.target as HTMLElement).closest("a")) onOpen(); }}
-              onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onOpen(); } }}
-              className="-mx-2 flex cursor-pointer flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg px-2 py-1 outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50"
-            >
-              {body}
-            </div>
-          )
-          : <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">{body}</div>}
+        : <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">{body}</div>}
       {row.buttons && row.buttons.length > 0 && <RowButtons buttons={row.buttons} />}
       {row.actions && row.actions.length > 0 && <div className="mt-2.5"><Actions actions={row.actions} /></div>}
     </motion.li>
@@ -323,7 +311,9 @@ export function PanelView({ panel }: { panel: PanelData }) {
 
         {panel.forms && <PanelForms forms={panel.forms} />}
 
-        {panel.chart && <BarChart chart={panel.chart} onStat={(st) => st.id && setReplaced({ from: panel, stats: { [st.id]: st } })} />}
+        {panel.chart && (panel.chart.range || panel.chart.bars.some((b) => b.value > 0)
+          ? <BarChart chart={panel.chart} onStat={(st) => st.id && setReplaced({ from: panel, stats: { [st.id]: st } })} />
+          : <p className="rounded-2xl bg-card px-5 py-4 text-sm text-muted-foreground ring-1 ring-foreground/5">No {panel.chart.title.toLowerCase()} yet ({panel.chart.caption.toLowerCase()}). The chart appears once there is something to show.</p>)}
 
         {panel.tabs && panel.sections.length > 1 ? (
           <Tabs defaultValue={panel.sections[0].title} className="gap-3">

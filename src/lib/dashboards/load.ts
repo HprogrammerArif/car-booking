@@ -2,7 +2,7 @@ import "server-only";
 import { connection } from "next/server";
 import { api } from "@/lib/api/server";
 import type {
-  AdminDriver, AdminProvider, AdminStats, Assignment, AuditEntry, Booking, BookingStatus, Category, Compensation, DriverEarnings, DriverHistory,
+  AdminCustomer, AdminDriver, AdminProvider, AdminStats, Assignment, AuditEntry, Booking, BookingStatus, Category, Compensation, DriverEarnings, DriverHistory,
   DriverInvitation, DriverProfile, FleetEarnings, FleetHistory, Invitation, Job, Me, Page, Payouts, PayoutItem, PayoutTotals, Provider, ProviderDriver, Vehicle, AdminFixedRoute, SavedPlace,
 } from "@/lib/api/types";
 import type { Role, SessionUser } from "@/lib/auth/roles";
@@ -13,12 +13,12 @@ import { TRUST_FACTS } from "@/lib/mock/content";
 import { getFleet, toVehicleCategory } from "@/lib/catalog";
 import { revenueChart, revenueStat, type Revenue } from "./revenue";
 import type {
-  AccountSettings, DashboardConfig, DashboardRow, DashboardSection, ListFilter, PanelData, PapersVehicle, PaymentSettings, PayoutRole, RowAction, RowButton, StripeConnectState, WorkItem,
+  AccountSettings, DashboardConfig, DashboardRow, DashboardSection, ListFilter, PanelData, PapersVehicle, PaymentSettings, PayoutRole, RowAction, RowButton, ScheduleDay, StripeConnectState, WorkItem,
 } from "./types";
-import { pickupWhen } from "@/lib/pickup-time";
+import { pickupWhen, pickupZone } from "@/lib/pickup-time";
 import {
-  adminBookingItem, adminRows, art, bookingImage, AUDIT_FILTERS, auditRow, carName, carPhoto, CLASS_PAINT, classPhotos, coverOf, customerRideRow, DONE, driverPastRow,
-  fareOf, fleetBookingRow, LIVE, nextRideSpot, rideHref, PAST_STATE_FILTER, STATE_FILTER, monthly, paint, PAYOUT_FILTERS, payoutDetails, payoutRow, plural, route,
+  adminBookingItem, adminHref, adminRows, art, customerRow, minutes, bookingImage, AUDIT_FILTERS, auditRow, carName, carPhoto, CLASS_PAINT, classPhotos, coverOf, customerRideRow, DONE, driverPastRow,
+  fareOf, fleetBookingRow, LIVE, nextRideSpot, rideHref, PAST_STATE_FILTER, STATE_FILTER, monthly, paint, PAYOUT_FILTERS, payoutRow, plural, route,
 } from "./rows";
 
 // ── Customer ──
@@ -416,12 +416,14 @@ async function driver(tz: string): Promise<DashboardConfig> {
 
 /** The admin's dashboard menu; also used by pages outside the tabs, like a ride's page. */
 export const ADMIN_NAV: DashboardConfig["nav"] = [
-  { id: "queue", label: "Bookings", icon: "list", tab: true },
   { id: "overview", label: "Overview", icon: "overview", tab: true },
+  { id: "queue", label: "Bookings", icon: "list", tab: true },
   { id: "verification", label: "Verification", short: "Verify", icon: "shield", tab: true },
   { id: "people", label: "Drivers & fleets", short: "People", icon: "users", tab: true },
+  { id: "riders", label: "Riders", icon: "user" },
   { id: "vehicles", label: "Vehicles", icon: "car" },
   { id: "payouts", label: "Payouts", icon: "wallet" },
+  { id: "settings", label: "Settings", icon: "card" },
   { id: "pricing", label: "Vehicle classes", short: "Classes", icon: "car" },
   { id: "fixed", label: "Fixed prices", short: "Fixed", icon: "plane" },
   { id: "site", label: "Site content", icon: "text" },
@@ -440,14 +442,61 @@ function providerNotice(p: Provider) {
 /** The fleet owner's dashboard menu; also used by pages outside the tabs, like a car's details. */
 export const PROVIDER_NAV: DashboardConfig["nav"] = [
   { id: "fleet", label: "Fleet", icon: "car", tab: true },
-  { id: "add-vehicle", label: "Add vehicle", short: "Add", icon: "plus" },
   { id: "papers", label: "Papers", icon: "file", tab: true },
   { id: "drivers", label: "Drivers", icon: "users", tab: true },
-  { id: "assignments", label: "Assignments", short: "Assign", icon: "list" },
   { id: "bookings", label: "Bookings", icon: "calendar", tab: true },
   { id: "company", label: "Company", icon: "building" },
   { id: "payouts", label: "Earnings & payouts", short: "Earnings", icon: "wallet" },
+  { id: "add-vehicle", label: "Add vehicle", icon: "plus", hidden: true, parent: "fleet" },
+  { id: "assignments", label: "Assignments", icon: "list", hidden: true, parent: "drivers" },
 ];
+
+/** This month and the 11 before it, newest first, as "YYYY-MM" and "December 2026", on the viewer's calendar. */
+function statementMonths(tz: string) {
+  const [y, m] = new Date().toLocaleDateString("en-CA", { timeZone: tz }).split("-").map(Number);
+  return Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(Date.UTC(y, m - 1 - i, 15));
+    return {
+      value: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`,
+      label: d.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }),
+    };
+  });
+}
+
+/** How long a ride keeps its driver busy, in minutes. */
+const busyMinutes = (b: Booking) => (b.tripType === "HOURLY" ? (b.hours ?? 1) * 60 : b.durationMinutes * (b.tripType === "ROUND_TRIP" ? 2 : 1));
+
+/** The fleet's rides for the next 7 days, by day on the pickup's clock, with rides one driver can't make both of. */
+function weekSchedule(upcoming: Booking[]): ScheduleDay[] {
+  const now = Date.now();
+  const soon = upcoming
+    .filter((b) => b.status !== "CANCELLED" && Date.parse(b.scheduledAt) < now + 7 * 24 * 60 * 60_000)
+    .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+  const span = (b: Booking) => [Date.parse(b.scheduledAt), Date.parse(b.scheduledAt) + busyMinutes(b) * 60_000] as const;
+  const clashOf = (b: Booking) => {
+    if (!b.driver) return undefined;
+    const [s, e] = span(b);
+    const other = soon.find((o) => o.id !== b.id && o.driver?.id === b.driver?.id && span(o)[0] < e && s < span(o)[1]);
+    return other ? `Overlaps ${other.reference}` : undefined;
+  };
+  const days = new Map<string, ScheduleDay>();
+  for (const b of soon) {
+    const zone = pickupZone(b.pickupLat, b.pickupLng);
+    const d = new Date(b.scheduledAt);
+    const key = d.toLocaleDateString("en-CA", { timeZone: zone });
+    if (!days.has(key)) days.set(key, { label: d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: zone }), rides: [] });
+    days.get(key)!.rides.push({
+      id: b.id,
+      time: d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: zone }),
+      route: route(b),
+      driver: b.driver?.user.name ?? null,
+      car: b.vehicle ? `${b.vehicle.make} ${b.vehicle.model} · ${b.vehicle.licensePlate}` : b.category.name,
+      href: rideHref("provider", b.id),
+      clash: clashOf(b),
+    });
+  }
+  return [...days.values()];
+}
 
 async function provider(tz: string): Promise<DashboardConfig> {
   const [company, vehicles, drivers, invitations, assignments, pay, bookings, categories] = await Promise.all([
@@ -533,6 +582,14 @@ async function provider(tz: string): Promise<DashboardConfig> {
     nav: PROVIDER_NAV,
     workspace: {
       noun: "vehicles in your fleet", nounOne: "vehicle in your fleet", priceLabel: "Completed fares", closestLabel: "Top earners", items, notice,
+      noPriceRange: true,
+      action: { label: "Add vehicle", href: "/dashboard/provider?view=add-vehicle" },
+      todo: [
+        { count: papers.filter((p) => p.due?.expired).length, label: "with expired papers", href: "/dashboard/provider?view=papers", tone: "danger" as const },
+        { count: papers.filter((p) => p.due && !p.due.expired).length, label: `with papers due in ${PAPERS_WARN_DAYS} days`, href: "/dashboard/provider?view=papers" },
+        { count: vehicles.filter((v) => v.status === "PENDING_VERIFICATION").length, label: "in review", href: `/dashboard/provider?status=${encodeURIComponent(VEHICLE_STATUS.PENDING_VERIFICATION)}` },
+        { count: assignable.filter((v) => !(v.assignments ?? []).length).length, label: "without a driver", href: "/dashboard/provider?view=assignments" },
+      ].filter((t) => t.count > 0),
       filters: [{ key: "Status", label: "Status", kind: "checks" }, { key: "Class", label: "Vehicle class", kind: "checks" }],
       empty: { title: "No vehicles yet", text: "Add your first vehicle with its registration and insurance details. We review each one before it can take rides.", href: "/dashboard/provider?view=add-vehicle", cta: "Add a vehicle" },
     },
@@ -552,6 +609,7 @@ async function provider(tz: string): Promise<DashboardConfig> {
       },
       drivers: {
         title: "Drivers", text: "Drivers who work with your company, and invitations you've sent. Open a driver's rides under Bookings.",
+        action: { label: "Assign cars", href: "/dashboard/provider?view=assignments" },
         stats: [{ k: String(drivers.length), v: "drivers" }, { k: String(drivers.filter((d) => d.verificationStatus === "APPROVED").length), v: "approved" }, { k: String(invitations.filter((i) => i.status === "PENDING").length), v: "invitations pending" }],
         forms: [{ type: "invite" }],
         sections: [
@@ -584,7 +642,7 @@ async function provider(tz: string): Promise<DashboardConfig> {
         ],
       },
       assignments: {
-        title: "Assignments", text: "Which driver may drive which vehicle. A driver sees jobs for the classes of the vehicles assigned to them.",
+        title: "Assignments", text: "Which driver may drive which vehicle. A driver sees jobs for the classes of the vehicles assigned to them. Back to Drivers in the menu.",
         stats: [{ k: String(assignments.length), v: "active assignments" }, { k: String(vehicles.filter((v) => !(v.assignments ?? []).length).length), v: "vehicles without a driver" }, { k: String(drivers.filter((d) => !d.assignments.length).length), v: "drivers without a vehicle" }],
         forms: [{
           type: "assign",
@@ -602,7 +660,8 @@ async function provider(tz: string): Promise<DashboardConfig> {
         }] : [])],
       },
       bookings: {
-        title: "Bookings", text: "Rides your drivers have taken. Open one for the rider's route, the car, the fare and each step of the trip.",
+        title: "Bookings", text: "Who's driving this week, and every ride your drivers have taken. Open one for the route, the car, the fare and each step of the trip.",
+        forms: [{ type: "schedule", days: weekSchedule(upcoming) }],
         stats: [
           { k: String(upcoming.length), v: "upcoming" },
           { k: String(earnedAll?.rides ?? bookings.items.filter((b) => DONE.includes(b.status)).length), v: "completed rides" },
@@ -640,7 +699,16 @@ async function provider(tz: string): Promise<DashboardConfig> {
       },
       payouts: payoutsPanel(payouts, "provider", {
         page: payoutPage, earnings: earnedYear,
-        breakdown: earnedYear && [
+        breakdown: [{
+          title: "Monthly statements",
+          rows: statementMonths(tz).map((m) => ({
+            id: m.value, title: m.label, meta: "Every completed ride: fare, Rezerve's commission, your share, driver pay and tips",
+            buttons: [
+              { label: "CSV", href: `/dashboard/provider/statement?month=${m.value}&format=csv`, icon: "download" as const },
+              { label: "PDF", href: `/dashboard/provider/statement?month=${m.value}&format=pdf`, icon: "download" as const },
+            ],
+          })),
+        }, ...(earnedYear ? [
           {
             title: "By driver (last 12 months)",
             rows: earnedYear.byDriver.map((d) => ({ id: d.id, title: d.name, meta: plural(d.rides, "completed ride"), value: money(d.cents), href: `/dashboard/provider?view=bookings&driverId=${d.id}` })),
@@ -651,14 +719,14 @@ async function provider(tz: string): Promise<DashboardConfig> {
             rows: earnedYear.byVehicle.map((v) => ({ id: v.id, title: v.name, meta: plural(v.rides, "completed ride"), value: money(v.cents), href: `/dashboard/provider/vehicles/${v.id}` })),
             empty: "No completed rides in the last 12 months.",
           },
-        ],
+        ] : [])],
       }),
     },
   };
 }
 
 /**
- * Riders pay Rezerve when they book. When a ride is done the fleet's 80% is
+ * Riders pay Rezerve when they book. When a ride is done the fleet's share (fare minus commission) is
  * split: the driver's percentage to the driver's Stripe (unless the fleet pays
  * drivers itself), the rest to the fleet's. Tips go to the driver in full.
  */
@@ -682,8 +750,8 @@ function payoutsPanel(
     title: "Earnings & payouts",
     text: fleet
       ? p?.payDriversOnline === false
-        ? "Riders pay Rezerve when they book. When a ride is completed, your company's 80% of the fare is sent to your Stripe account, and Stripe pays it out to your bank. You pay your drivers yourself; tips go straight to them."
-        : "Riders pay Rezerve when they book. When a ride is completed, your company's 80% of the fare is split: your driver's percentage goes to their Stripe account and the rest to yours. Tips go straight to the driver."
+        ? "Riders pay Rezerve when they book. When a ride is completed, your company's share of the fare (after Rezerve's commission) is sent to your Stripe account, and Stripe pays it out to your bank. You pay your drivers yourself; tips go straight to them."
+        : "Riders pay Rezerve when they book. When a ride is completed, your company's share of the fare (after Rezerve's commission) is split: your driver's percentage goes to their Stripe account and the rest to yours. Tips go straight to the driver."
       : "Your pay for each ride and every tip are sent to your Stripe account, and Stripe pays them out to your bank. Tips are all yours: the fleet and Rezerve take none of them.",
     stats: [
       earnings ? revenueStat(earnings, role) : { k: "—", v: fleet ? "completed fares" : "earned" },
@@ -729,6 +797,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
     api<AdminFixedRoute[]>("/admin/fixed-routes").catch(() => null),
     api<{ enabled: boolean; minHours: number; maxHours: number }>("/admin/hourly-settings").catch(() => null),
   ]);
+  const customers = await api<Page<AdminCustomer>>("/admin/customers", { query: { limit: 20 } }).catch(() => null);
 
   const photos = classPhotos(categories.map(toVehicleCategory));
   const build = adminRows({ tz, photos, vehicles: vehicles.items });
@@ -753,9 +822,11 @@ async function admin(tz: string): Promise<DashboardConfig> {
 
   return {
     // An older API has no fixed prices.
-    nav: ADMIN_NAV.filter((n) => n.id !== "fixed" || fixedRoutes),
+    nav: ADMIN_NAV.filter((n) => (n.id !== "fixed" || fixedRoutes) && (n.id !== "riders" || customers)),
+    workspaceView: "queue",
     workspace: {
       noun: "recent bookings", nounOne: "recent booking", priceLabel: "Fare", closestLabel: "Highest fare", items,
+      layout: "table", noPriceRange: true,
       filters: [{ key: "Status", label: "Status", kind: "checks" }, { key: "Class", label: "Vehicle class", kind: "checks" }],
       empty: { title: "No bookings yet", text: "Bookings appear here as riders make them." },
       server: { nextCursor: bookings.nextCursor, search: "Search by reference, rider, driver, fleet or place" },
@@ -776,16 +847,21 @@ async function admin(tz: string): Promise<DashboardConfig> {
         sections: [{
           title: "Needs attention",
           rows: [
-            { id: "searching", title: "Rides without a driver", meta: "Still looking for a driver", value: String(count(["SEARCHING"])), status: count(["SEARCHING"]) ? "Review" : undefined, href: `/dashboard/admin?status=${encodeURIComponent(BOOKING_STATUS.SEARCHING)}` },
+            ...(stats?.urgent !== undefined ? [{
+              id: "urgent", title: "Starting soon with no driver",
+              meta: stats.urgent ? `Pickup within ${minutes(stats.urgentWindowMinutes ?? 120)}. Assign a driver or cancel and refund.` : `Nothing starts in the next ${minutes(stats.urgentWindowMinutes ?? 120)} without a driver.`,
+              value: String(stats.urgent), status: stats.urgent ? "Urgent" : undefined, urgent: stats.urgent > 0,
+              href: "/dashboard/admin?view=queue&urgent=1",
+            }] : []),
+            { id: "searching", title: "Rides without a driver", meta: "Still looking for a driver", value: String(count(["SEARCHING"])), status: count(["SEARCHING"]) ? "Review" : undefined, href: `/dashboard/admin?view=queue&status=${encodeURIComponent(BOOKING_STATUS.SEARCHING)}` },
             { id: "verify", title: "Verification queue", meta: `${plural(pending.drivers, "driver")}, ${plural(pending.providers, "fleet")} and ${plural(pending.vehicles, "vehicle")}`, value: String(pendingCount), status: pendingCount ? "Review" : undefined, href: "/dashboard/admin?view=verification" },
-            ...(stats ? [{ id: "disputed", title: "Disputed rides", meta: "Riders disputed the charge", value: String(count(["DISPUTED"])), status: count(["DISPUTED"]) ? "Review" : undefined, href: `/dashboard/admin?status=${encodeURIComponent(BOOKING_STATUS.DISPUTED)}` }] : []),
+            ...(stats ? [{ id: "disputed", title: "Disputed rides", meta: "Riders disputed the charge", value: String(count(["DISPUTED"])), status: count(["DISPUTED"]) ? "Review" : undefined, href: `/dashboard/admin?view=queue&status=${encodeURIComponent(BOOKING_STATUS.DISPUTED)}` }] : []),
           ],
         }, {
           title: "Fleet payouts",
           rows: [
-            { id: "held", title: "Held for fleets", meta: "Their 80% of completed rides, waiting for the fleet to connect Stripe (or for a retry)", value: money(payoutTotals?.heldCents ?? 0), status: payoutTotals?.heldCents ? "Waiting" : undefined, details: payoutTotals?.held && payoutDetails("held", payoutTotals.held, tz) },
-            { id: "paid", title: "Sent to fleets", meta: "Transferred to fleets' Stripe accounts", value: money(payoutTotals?.paidCents ?? 0), details: payoutTotals?.paid && payoutDetails("paid", payoutTotals.paid, tz) },
-            ...(payoutPage ? [{ id: "all-payouts", title: "Every payout", meta: "Search the full history by fleet, status and month", href: "/dashboard/admin?view=payouts" }] : []),
+            { id: "held", title: "Held for fleets and drivers", meta: "Their share of completed rides, waiting for them to connect Stripe (or for a retry)", value: money(payoutTotals?.heldCents ?? 0), status: payoutTotals?.heldCents ? "Waiting" : undefined, href: "/dashboard/admin?view=payouts" },
+            { id: "paid", title: "Sent to fleets and drivers", meta: "Transferred to their Stripe accounts", value: money(payoutTotals?.paidCents ?? 0), href: "/dashboard/admin?view=payouts" },
           ],
         }],
       },
@@ -837,7 +913,17 @@ async function admin(tz: string): Promise<DashboardConfig> {
           { k: String(payoutTotals?.held?.byPayee.length ?? 0), v: "payees waiting" },
         ],
         notice: payoutPage ? undefined : "Couldn't load the payout history from the API. Try again in a moment.",
-        sections: [{
+        sections: [...(payoutTotals?.held ? [{
+          title: "Held for",
+          rows: payoutTotals.held.byPayee.map((g) => ({
+            id: `${g.payee.type}-${g.payee.id}`,
+            title: g.payee.name,
+            meta: `${g.payee.type === "DRIVER" ? "Driver" : "Fleet"} · ${plural(g.count, "payout")} waiting for Stripe`,
+            value: money(g.amountCents),
+            href: g.payee.type === "DRIVER" ? adminHref.driver(g.payee.id) : adminHref.fleet(g.payee.id),
+          })),
+          empty: "Nothing held right now.",
+        }] : []), {
           title: "Payout history", rows: (payoutPage?.items ?? []).map((i) => payoutRow(i, "admin")), empty: "No payouts yet.",
           list: payoutPage ? {
             source: "admin.payouts", nextCursor: payoutPage.nextCursor, months: true,
@@ -857,10 +943,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
           { k: categories.length ? `${money(Math.min(...categories.map((c) => c.perKmBandCents[0])))}/km` : "—", v: "lowest first-band rate" },
           { k: String(audit.items.filter((a) => a.action.startsWith("category.")).length), v: "recent price changes" },
         ],
-        forms: [
-          ...(paymentSettings ? [{ type: "payments" as const, settings: paymentSettings }] : []),
-          ...(hourly ? [{ type: "hourly" as const, ...hourly, ratedClasses: categories.filter((c) => c.active && c.hourlyRateCents).length }] : []),
-          {
+        forms: [{
           type: "pricing",
           categories: categories.map((c) => {
             const shown = toVehicleCategory(c);
@@ -878,6 +961,39 @@ async function admin(tz: string): Promise<DashboardConfig> {
         }],
         sections: [],
       },
+      settings: {
+        title: "Settings",
+        text: "How riders pay, Rezerve's commission and hourly bookings, in one place. Changes apply to new bookings; booked rides keep their terms.",
+        stats: [
+          { k: paymentSettings?.commissionPercent !== undefined ? `${paymentSettings.commissionPercent}%` : "—", v: "commission on each fare" },
+          { k: paymentSettings ? (paymentSettings.partialPaymentEnabled ? `${paymentSettings.depositPercent}%` : "Full fare") : "—", v: "paid when booking" },
+          { k: hourly ? (hourly.enabled ? `${hourly.minHours}–${hourly.maxHours} h` : "Off") : "—", v: "hourly bookings" },
+        ],
+        notice: paymentSettings ? undefined : "Couldn't load the payment settings from the API. Try again in a moment.",
+        forms: [
+          ...(paymentSettings ? [{ type: "payments" as const, settings: paymentSettings }] : []),
+          ...(hourly ? [{ type: "hourly" as const, ...hourly, ratedClasses: categories.filter((c) => c.active && c.hourlyRateCents).length }] : []),
+        ],
+        sections: [],
+      },
+      ...(customers && {
+        riders: {
+          title: "Riders",
+          text: "Everyone who books rides. Open a rider for their details and rides. Suspending an account signs them out everywhere and stops new bookings.",
+          stats: [
+            { k: String(customers.items.length) + (customers.nextCursor ? "+" : ""), v: "riders" },
+            { k: String(customers.items.filter((c) => c.status === "SUSPENDED").length), v: "suspended" },
+            { k: String(customers.items.reduce((n, c) => n + c._count.customerBookings, 0)), v: "rides by these riders" },
+          ],
+          sections: [{
+            title: "All riders", rows: customers.items.map(customerRow), empty: "No riders yet.",
+            list: {
+              source: "admin.customers", nextCursor: customers.nextCursor, search: "Search by name, email or phone",
+              filters: [{ key: "status", label: "Account", options: [{ value: "", label: "Any account" }, { value: "ACTIVE", label: "Active" }, { value: "SUSPENDED", label: "Suspended" }] }],
+            },
+          }],
+        },
+      }),
       ...(fixedRoutes && {
         fixed: {
           title: "Fixed airport prices",
@@ -927,6 +1043,7 @@ function withAccount(config: DashboardConfig, me: Me, role: Role, places?: Saved
   const account: AccountSettings = {
     role, name: me.name, email: me.email, phone: me.phone ?? "", hasPassword: me.hasPassword,
     ...(role === "driver" ? { jobAlerts: me.newJobEmails } : {}),
+    ...(me.emailOptOut ? { emailOptOut: me.emailOptOut } : {}),
     canDelete: role === "customer" || role === "driver",
     ...(places ? { places } : {}),
   };
@@ -941,8 +1058,8 @@ function withAccount(config: DashboardConfig, me: Me, role: Role, places?: Saved
       account: {
         title: "Account",
         text: role === "driver"
-          ? "Your name, phone, password and job alerts. Your license and documents are under Profile."
-          : role === "customer" ? "Your name, phone, password and saved places." : "Your name, phone and password.",
+          ? "Your name, phone, password and emails. Your license and documents are under Profile."
+          : role === "customer" ? "Your name, phone, password, saved places and emails." : "Your name, phone, password and emails.",
         stats: [],
         forms: [{ type: "account", account }],
         sections: [],

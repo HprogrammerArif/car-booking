@@ -28,9 +28,10 @@ export function SiteHeader() {
             <SheetTrigger render={<Button variant="ghost" size="icon" aria-label="Open menu" className="size-11 rounded-full" />}>
               <Menu className="size-5" />
             </SheetTrigger>
-            <SheetContent side="right" className="w-72">
-              <SheetTitle className="px-4 pt-4">{BRAND.name}</SheetTitle>
-              <nav aria-label="Mobile" className="flex flex-col gap-1 p-4">
+            {/* A panel that drops down from the top, full width: no side drawer. */}
+            <SheetContent side="top" className="max-h-dvh gap-0 overflow-y-auto rounded-b-2xl pb-2">
+              <SheetTitle className="flex h-14 items-center px-4 md:h-16">{BRAND.name}</SheetTitle>
+              <nav aria-label="Mobile" className="mx-auto flex w-full max-w-md flex-col gap-1 px-4 pb-4">
                 <MobileNavLinks />
                 <Suspense fallback={null}>
                   <MobileAccountNav />
