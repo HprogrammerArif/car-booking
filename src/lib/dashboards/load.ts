@@ -1,23 +1,24 @@
 import "server-only";
+import { connection } from "next/server";
 import { api } from "@/lib/api/server";
 import type {
   AdminDriver, AdminProvider, AdminStats, Assignment, AuditEntry, Booking, BookingStatus, Category, Compensation, DriverEarnings, DriverHistory,
   DriverInvitation, DriverProfile, FleetEarnings, FleetHistory, Invitation, Job, Me, Page, Payouts, PayoutItem, PayoutTotals, Provider, ProviderDriver, Vehicle, AdminFixedRoute,
 } from "@/lib/api/types";
 import type { Role, SessionUser } from "@/lib/auth/roles";
-import { BOOKING_STATUS, day, miles, money, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
+import { BOOKING_STATUS, day, duration, miles, money, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
 import { viewerTimeZone } from "@/lib/time-zone";
 import { PAPERS_WARN_DAYS, papersDue } from "./papers";
 import { TRUST_FACTS } from "@/lib/mock/content";
 import { getFleet, toVehicleCategory } from "@/lib/catalog";
 import { revenueChart, revenueStat, type Revenue } from "./revenue";
 import type {
-  AccountSettings, DashboardConfig, DashboardRow, DashboardSection, ListFilter, PanelData, PapersVehicle, PaymentSettings, PayoutRole, RowAction, StripeConnectState, WorkItem,
+  AccountSettings, DashboardConfig, DashboardRow, DashboardSection, ListFilter, PanelData, PapersVehicle, PaymentSettings, PayoutRole, RowAction, RowButton, StripeConnectState, WorkItem,
 } from "./types";
 import { pickupWhen } from "@/lib/pickup-time";
 import {
-  adminBookingItem, adminRows, art, AUDIT_FILTERS, auditRow, bookingDetails, carName, carPhoto, CLASS_PAINT, classPhotos, coverOf, customerRideRow, DONE, driverPastRow,
-  fareOf, fleetBookingRow, LIVE, PAST_STATE_FILTER, STATE_FILTER, monthly, paint, PAYOUT_FILTERS, payoutDetails, payoutRow, plural, route,
+  adminBookingItem, adminRows, art, bookingImage, AUDIT_FILTERS, auditRow, carName, carPhoto, CLASS_PAINT, classPhotos, coverOf, customerRideRow, DONE, driverPastRow,
+  fareOf, fleetBookingRow, LIVE, rideHref, PAST_STATE_FILTER, STATE_FILTER, monthly, paint, PAYOUT_FILTERS, payoutDetails, payoutRow, plural, route,
 } from "./rows";
 
 // ── Customer ──
@@ -69,9 +70,9 @@ async function customer(tz: string): Promise<DashboardConfig> {
         title: "My rides", text: "Your upcoming and past trips. Open a ride to track it, cancel it or see its receipt.",
         stats: [{ k: String(upcoming.length), v: "upcoming rides" }, { k: `${completed.length}${many}`, v: "completed rides" }, { k: money(spent), v: "spent on completed rides" }],
         sections: [
-          { title: "Upcoming", rows: upcoming.map((b) => customerRideRow(b)), empty: "No upcoming rides. Book one from the Vehicles tab." },
+          { title: "Upcoming", rows: upcoming.map((b) => customerRideRow(b, photos)), empty: "No upcoming rides. Book one from the Vehicles tab." },
           {
-            title: "All rides", rows: recent.items.map((b) => customerRideRow(b)), empty: "Your rides will show here.",
+            title: "All rides", rows: recent.items.map((b) => customerRideRow(b, photos)), empty: "Your rides will show here.",
             list: {
               source: "customer.rides", nextCursor: recent.nextCursor, search: "Search by reference or place", months: true,
               filters: [STATE_FILTER],
@@ -84,7 +85,7 @@ async function customer(tz: string): Promise<DashboardConfig> {
         stats: [{ k: `${completed.length}${many}`, v: "completed rides" }, { k: completed.length ? money(Math.round(spent / completed.length)) : "$0", v: "average fare" }, { k: money(spent), v: "total fares" }],
         chart: completed.length ? { title: "Monthly ride fares", caption: "Last 6 months", prefix: "$", bars: monthly(completed.map((b) => ({ at: b.completedAt ?? b.scheduledAt, value: fareOf(b) / 100 })), tz) } : undefined,
         sections: [{
-          title: "Completed rides", rows: completed.slice(0, 20).map((b) => customerRideRow(b)), empty: "No completed rides yet.",
+          title: "Completed rides", rows: completed.slice(0, 20).map((b) => customerRideRow(b, photos)), empty: "No completed rides yet.",
           list: { source: "customer.receipts", nextCursor: completed.length > 20 ? completed[19].id : donePage.nextCursor, search: "Search by reference or place", months: true },
         }],
       },
@@ -118,7 +119,96 @@ function driverNotice(profile: DriverProfile) {
   return undefined;
 }
 
+/** Accepted jobs still under way: the driver can navigate and reach the rider. */
+const UNDER_WAY: BookingStatus[] = ["DRIVER_ASSIGNED", "CONFIRMED", "DRIVER_EN_ROUTE", "DRIVER_ARRIVED", "IN_PROGRESS"];
+
+/** Directions in the driver's maps app: to the pickup, or to the drop-off once the trip started. */
+function directions(lat: number, lng: number): RowButton[] {
+  const at = `${lat},${lng}`;
+  return [
+    { label: "Google Maps", href: `https://www.google.com/maps/dir/?api=1&destination=${at}`, icon: "navigate" },
+    { label: "Apple Maps", href: `https://maps.apple.com/?daddr=${at}`, icon: "navigate" },
+    { label: "Waze", href: `https://waze.com/ul?ll=${at}&navigate=yes`, icon: "navigate" },
+  ];
+}
+
+/** Who the driver calls: the passenger when someone booked for them, else the rider who booked. */
+function contactButtons(b: Booking): RowButton[] {
+  const person = b.passengerName && b.passengerPhone
+    ? { name: b.passengerName, phone: b.passengerPhone }
+    : b.customer?.phone ? { name: b.customer.name, phone: b.customer.phone } : null;
+  if (!person) return [];
+  const first = person.name.trim().split(/\s+/)[0] || "rider";
+  const tel = person.phone.replace(/[^\d+]/g, "");
+  return [
+    { label: `Call ${first}`, href: `tel:${tel}`, icon: "phone" },
+    { label: `Text ${first}`, href: `sms:${tel}`, icon: "message" },
+  ];
+}
+
+/** A driver's next step on an accepted job (set off, arrived, start, finish), and releasing it before setting off. */
+export function driverJobActions(b: Booking, tz: string): RowAction[] {
+  const next = NEXT_STEP[b.status];
+  const actions: RowAction[] = [];
+  if (next) {
+    const opensAt = new Date(new Date(b.scheduledAt).getTime() - SET_OFF_WINDOW_HOURS * 3_600_000);
+    const early = next.status === "DRIVER_EN_ROUTE" && opensAt.getTime() > Date.now();
+    actions.push({
+      label: next.label, tone: "primary", op: { kind: "job.status", id: b.id, status: next.status },
+      disabled: early ? `You can set off from ${when(opensAt.toISOString(), tz)}` : undefined,
+    });
+  }
+  if (b.status === "DRIVER_ASSIGNED" || b.status === "CONFIRMED") actions.push({ label: "Release", tone: "danger", op: { kind: "job.release", id: b.id } });
+  return actions;
+}
+
+/** Directions and calling the rider, while the job is under way. */
+export function driverJobButtons(b: Booking): RowButton[] {
+  if (!UNDER_WAY.includes(b.status)) return [];
+  const started = b.status === "IN_PROGRESS";
+  return [...directions(started ? b.dropoffLat : b.pickupLat, started ? b.dropoffLng : b.pickupLng), ...contactButtons(b)];
+}
+
+/** The driver's dashboard menu; also used by pages outside the tabs, like a ride's page. */
+export const DRIVER_NAV: DashboardConfig["nav"] = [
+  { id: "jobs", label: "Available jobs", short: "Jobs", icon: "briefcase", tab: true },
+  { id: "mine", label: "My jobs", icon: "list", tab: true },
+  { id: "history", label: "Ride history", short: "History", icon: "clock", tab: true },
+  { id: "payouts", label: "Earnings & payouts", short: "Earnings", icon: "wallet", tab: true },
+  { id: "fleets", label: "Fleets & cars", short: "Fleets", icon: "building" },
+  { id: "profile", label: "Profile", icon: "file" },
+];
+
+/** Every dashboard ends its menu with the account settings. */
+export const ACCOUNT_NAV: DashboardConfig["nav"][number] = { id: "account", label: "Account", icon: "user" };
+
+/** Days from today to a calendar date. */
+function daysUntil(iso: string) {
+  const today = Date.parse(new Date().toISOString().slice(0, 10));
+  return Math.round((Date.parse(iso.slice(0, 10)) - today) / 86_400_000);
+}
+const inDays = (n: number) => (n === 1 ? "tomorrow" : `in ${n} days`);
+
+/** The license, and papers of the cars the driver drives, that run out within 30 days. */
+function expiringSoon(profile: DriverProfile): string[] {
+  const out: string[] = [];
+  if (profile.licenseExpiresAt) {
+    const n = daysUntil(profile.licenseExpiresAt);
+    if (n > 0 && n <= PAPERS_WARN_DAYS) out.push(`Your driver's license expires ${inDays(n)}. Renew it and enter the new date under Profile to keep getting jobs.`);
+  }
+  for (const v of profile.eligibleVehicles) {
+    const due = ([["registration", v.registrationExpiresAt], ["insurance", v.insuranceExpiresAt]] as const)
+      .flatMap(([what, iso]) => (iso ? [{ what, n: daysUntil(iso) }] : []))
+      .filter((d) => d.n > 0 && d.n <= PAPERS_WARN_DAYS)
+      .sort((a, b) => a.n - b.n)[0];
+    if (due) out.push(`The ${due.what} for the ${v.make} ${v.model} (${v.licensePlate}) expires ${inDays(due.n)}. Ask ${v.provider.displayName} to upload the new papers.`);
+  }
+  return out;
+}
+
 async function driver(tz: string): Promise<DashboardConfig> {
+  // Expiry warnings and set-off times depend on today: render per request.
+  await connection();
   const [board, active, past, profile, invitations, classes] = await Promise.all([
     api<{ canAcceptJobs: boolean; jobs: Job[]; blockers?: string[]; classes?: { id: string; name: string; seats: number }[] }>("/jobs"),
     api<Page<Booking>>("/jobs/mine", { query: { scope: "active", limit: 100 } }),
@@ -129,59 +219,65 @@ async function driver(tz: string): Promise<DashboardConfig> {
   ]);
   const photos = classPhotos(classes);
   // Newer API features: the dashboard still works without them.
-  const [payouts, payoutPage, earnedYear, earnedAll, history] = await Promise.all([
+  const [payouts, payoutPage, earnedYear, earnedAll, history, earnedWeek] = await Promise.all([
     api<Payouts>("/drivers/me/payouts").catch(() => null),
     api<Page<PayoutItem>>("/drivers/me/payouts/history", { query: { limit: 20 } }).catch(() => null),
     api<DriverEarnings>("/drivers/me/earnings", { query: { range: "year", tz } }).catch(() => null),
     api<DriverEarnings>("/drivers/me/earnings", { query: { range: "all", tz } }).catch(() => null),
     api<DriverHistory>("/drivers/me/history").catch(() => null),
+    api<DriverEarnings>("/drivers/me/earnings", { query: { range: "week", tz } }).catch(() => null),
   ]);
   // The API names exactly what stops this driver seeing jobs; fall back to the profile check.
   const blockers = board.blockers ?? [];
-  const notice = blockers.length ? `You can't see jobs yet. ${blockers.join(" ")}` : driverNotice(profile);
+  const notice = blockers.length
+    ? `You can't see jobs yet. ${blockers.join(" ")}`
+    : [driverNotice(profile), ...expiringSoon(profile)].filter(Boolean).join(" ") || undefined;
   const classNames = (board.classes ?? []).map((c) => c.name);
   const classList = classNames.length > 1 ? `${classNames.slice(0, -1).join(", ")} and ${classNames.at(-1)}` : classNames[0];
 
   const items: WorkItem[] = board.jobs.map((j) => ({
     id: j.id,
     title: route(j),
-    subtitle: j.timing === "IMMEDIATE" ? "Now" : pickupWhen(j.scheduledAt, j.pickupLat, j.pickupLng),
+    // How the pay reaches the driver, in plain words.
+    subtitle: j.estimatedPayCents === null ? "Your fleet sets the pay" : j.paidOnline === false ? "Your fleet pays you" : "Paid online after the ride",
     vehicle: art(j.categoryId),
-    photo: photos.get(j.categoryId),
     tint: CLASS_PAINT[art(j.categoryId)],
     price: (j.estimatedPayCents ?? 0) / 100,
     unit: j.estimatedPayCents === null ? "pay not set" : "est. pay",
     distance: j.distanceKm,
-    meta: `${j.tripType === "HOURLY" ? `By the hour, ${j.hours ?? "?"} h` : `${miles(j.distanceKm)}${j.tripType === "ROUND_TRIP" ? " each way" : ""}`} · ${plural(j.passengers, "rider")}${j.estimatedPayCents === null ? "" : j.paidOnline === false ? " · Pay from your fleet" : " · Pay to your Stripe"}`,
+    meta: `${j.category.name} · ${j.provider.name}`,
+    facts: [
+      { icon: "clock", text: j.timing === "IMMEDIATE" ? "Pick up now" : pickupWhen(j.scheduledAt, j.pickupLat, j.pickupLng) },
+      {
+        icon: "route",
+        text: j.tripType === "HOURLY"
+          ? j.hours ? `${plural(j.hours, "hour")}, by the hour` : "By the hour"
+          : `${miles(j.distanceKm)}${j.tripType === "ROUND_TRIP" ? " each way" : ""}, ${duration(j.durationMinutes)}`,
+      },
+      { icon: "users", text: plural(j.passengers, "rider") },
+      ...(j.luggage === undefined ? [] : [{ icon: "bag" as const, text: plural(j.luggage, "bag") }]),
+    ],
     status: "New",
     facets: { "Ride type": j.timing === "IMMEDIATE" ? "Now" : j.tripType === "ROUND_TRIP" ? "Round trip" : "Scheduled", Class: j.category.name, Company: j.provider.name },
     action: { label: "Accept", done: "Accepted", op: { kind: "job.accept", id: j.id } },
   }));
 
   const activeRow = (b: Booking): DashboardRow => {
-    const next = NEXT_STEP[b.status];
-    const actions: RowAction[] = [];
-    if (next) {
-      const opensAt = new Date(new Date(b.scheduledAt).getTime() - SET_OFF_WINDOW_HOURS * 3_600_000);
-      const early = next.status === "DRIVER_EN_ROUTE" && opensAt.getTime() > Date.now();
-      actions.push({
-        label: next.label, tone: "primary", op: { kind: "job.status", id: b.id, status: next.status },
-        disabled: early ? `You can set off from ${when(opensAt.toISOString(), tz)}` : undefined,
-      });
-    }
-    if (b.status === "DRIVER_ASSIGNED" || b.status === "CONFIRMED") actions.push({ label: "Release", tone: "danger", op: { kind: "job.release", id: b.id } });
+    const underWay = UNDER_WAY.includes(b.status);
+    const started = b.status === "IN_PROGRESS";
     return {
       id: b.id,
-      image: coverOf(b.vehicle),
+      image: bookingImage(b, photos),
       title: route(b),
-      meta: `${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} · ${b.vehicle ? `${b.vehicle.make} ${b.vehicle.model} ${b.vehicle.licensePlate}` : b.category.name} · ${plural(b.passengers, "rider")}${b.passengerName ? ` · Passenger: ${b.passengerName}${b.passengerPhone ? `, ${b.passengerPhone}` : ""}` : ""}${b.notes ? ` · Note: ${b.notes}` : ""}`,
+      meta: `${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} · ${b.vehicle ? `${b.vehicle.make} ${b.vehicle.model} ${b.vehicle.licensePlate}` : b.category.name} · ${plural(b.passengers, "rider")}${b.luggage ? ` · ${plural(b.luggage, "bag")}` : ""}${b.passengerName ? ` · Passenger: ${b.passengerName}${b.passengerPhone ? `, ${b.passengerPhone}` : ""}${b.customer ? `, booked by ${b.customer.name}` : ""}` : ""}${underWay ? ` · Directions to the ${started ? "drop-off" : "pickup"}` : ""}${b.notes ? ` · Note: ${b.notes}` : ""}`,
       value: money(fareOf(b)),
       status: BOOKING_STATUS[b.status],
-      actions,
-      details: bookingDetails(b, tz),
+      buttons: driverJobButtons(b),
+      actions: driverJobActions(b, tz),
+      href: rideHref("driver", b.id),
     };
   };
-  const pastRows = past.items.map((b) => driverPastRow(b, tz));
+  const pastRows = past.items.map((b) => driverPastRow(b, tz, photos));
   // Older API: no earnings figures, so count what's loaded.
   const doneLoaded = past.items.filter((b) => DONE.includes(b.status));
   const allTime = earnedAll ?? { rides: doneLoaded.length, totalCents: 0, tipCents: past.items.reduce((n, b) => n + (b.tip?.amountCents ?? 0), 0), payCents: 0 };
@@ -190,14 +286,7 @@ async function driver(tz: string): Promise<DashboardConfig> {
   const cars = history?.cars ?? [];
 
   return {
-    nav: [
-      { id: "jobs", label: "Available jobs", short: "Jobs", icon: "briefcase", tab: true },
-      { id: "mine", label: "My jobs", icon: "list", tab: true },
-      { id: "history", label: "Ride history", short: "History", icon: "clock", tab: true },
-      { id: "payouts", label: "Earnings & payouts", short: "Earnings", icon: "wallet", tab: true },
-      { id: "fleets", label: "Fleets & cars", short: "Fleets", icon: "building" },
-      { id: "profile", label: "Profile", icon: "file" },
-    ],
+    nav: DRIVER_NAV,
     workspace: {
       // The empty state already lists the blockers, so the notice would repeat them.
       noun: "jobs available", nounOne: "job available", priceLabel: "Estimated pay", closestLabel: "Shortest trip", items, notice: blockers.length ? undefined : notice,
@@ -294,10 +383,39 @@ async function driver(tz: string): Promise<DashboardConfig> {
           }] : []),
         ],
       },
-      payouts: payoutsPanel(payouts, "driver", { page: payoutPage, earnings: earnedYear }),
+      payouts: payoutsPanel(payouts, "driver", {
+        page: payoutPage,
+        earnings: earnedYear,
+        none: !!earnedAll && earnedAll.payCents + earnedAll.tipCents === 0,
+        breakdown: earnedWeek ? [{
+          title: "Last 7 days",
+          rows: [{
+            id: "week",
+            title: earnedWeek.rides ? plural(earnedWeek.rides, "completed ride") : "No completed rides",
+            meta: `${money(earnedWeek.payCents)} ride pay · ${money(earnedWeek.tipCents)} in tips`,
+            value: money(earnedWeek.payCents + earnedWeek.tipCents),
+          }],
+        }] : null,
+      }),
     },
   };
 }
+
+// ── Admin menu ──
+
+/** The admin's dashboard menu; also used by pages outside the tabs, like a ride's page. */
+export const ADMIN_NAV: DashboardConfig["nav"] = [
+  { id: "queue", label: "Bookings", icon: "list", tab: true },
+  { id: "overview", label: "Overview", icon: "overview", tab: true },
+  { id: "verification", label: "Verification", short: "Verify", icon: "shield", tab: true },
+  { id: "people", label: "Drivers & fleets", short: "People", icon: "users", tab: true },
+  { id: "vehicles", label: "Vehicles", icon: "car" },
+  { id: "payouts", label: "Payouts", icon: "wallet" },
+  { id: "pricing", label: "Vehicle classes", short: "Classes", icon: "car" },
+  { id: "fixed", label: "Fixed prices", short: "Fixed", icon: "plane" },
+  { id: "site", label: "Site content", icon: "text" },
+  { id: "audit", label: "Audit log", icon: "scroll" },
+];
 
 // ── Provider ──
 
@@ -480,9 +598,9 @@ async function provider(tz: string): Promise<DashboardConfig> {
           { k: money(earnedAll?.totalCents ?? 0), v: "completed fares, all time" },
         ],
         sections: [
-          { title: "Upcoming and in progress", rows: [...upcoming].sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt)).map((b) => fleetBookingRow(b, tz)), empty: "No upcoming rides." },
+          { title: "Upcoming and in progress", rows: [...upcoming].sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt)).map((b) => fleetBookingRow(b, tz, photos)), empty: "No upcoming rides." },
           {
-            title: "All rides", rows: bookings.items.map((b) => fleetBookingRow(b, tz)), empty: "No rides yet.",
+            title: "All rides", rows: bookings.items.map((b) => fleetBookingRow(b, tz, photos)), empty: "No rides yet.",
             list: { source: "provider.bookings", nextCursor: bookings.nextCursor, search: "Search by reference, rider, driver or place", filters: rideFilters, months: true },
           },
         ],
@@ -536,7 +654,13 @@ async function provider(tz: string): Promise<DashboardConfig> {
 function payoutsPanel(
   p: Payouts | null,
   role: PayoutRole,
-  extra: { page: Page<PayoutItem> | null; earnings: (Revenue & { tipCents?: number }) | null; breakdown?: DashboardSection[] | null },
+  extra: {
+    page: Page<PayoutItem> | null;
+    earnings: (Revenue & { tipCents?: number }) | null;
+    breakdown?: DashboardSection[] | null;
+    /** Nothing earned yet, ever: a plain note instead of an empty chart. */
+    none?: boolean;
+  },
 ): PanelData {
   const state: StripeConnectState = !p ? "off" : p.platformFleet ? "platform" : !p.connected ? "off" : p.account;
   const fleet = role === "provider";
@@ -555,7 +679,8 @@ function payoutsPanel(
       { k: money(p?.owedCents ?? 0), v: "waiting to be sent" },
       { k: money(p?.paidCents ?? 0), v: "sent to Stripe" },
     ],
-    chart: earnings ? revenueChart(earnings, role) : undefined,
+    notice: extra.none ? "No earnings yet. Your pay and tips show here after your first completed ride." : undefined,
+    chart: earnings && !extra.none ? revenueChart(earnings, role) : undefined,
     forms: [{ type: "stripe-connect", role, state, owedCents: p?.owedCents ?? 0 }],
     sections: [
       ...(extra.breakdown ?? []),
@@ -616,18 +741,8 @@ async function admin(tz: string): Promise<DashboardConfig> {
   const fleetOptions = [{ value: "", label: "Any fleet" }, ...providers.items.map((p) => ({ value: p.id, label: p.displayName }))];
 
   return {
-    nav: [
-      { id: "queue", label: "Bookings", icon: "list", tab: true },
-      { id: "overview", label: "Overview", icon: "overview", tab: true },
-      { id: "verification", label: "Verification", short: "Verify", icon: "shield", tab: true },
-      { id: "people", label: "Drivers & fleets", short: "People", icon: "users", tab: true },
-      { id: "vehicles", label: "Vehicles", icon: "car" },
-      { id: "payouts", label: "Payouts", icon: "wallet" },
-      { id: "pricing", label: "Vehicle classes", short: "Classes", icon: "car" },
-      ...(fixedRoutes ? [{ id: "fixed", label: "Fixed prices", short: "Fixed", icon: "plane" as const }] : []),
-      { id: "site", label: "Site content", icon: "text" },
-      { id: "audit", label: "Audit log", icon: "scroll" },
-    ],
+    // An older API has no fixed prices.
+    nav: ADMIN_NAV.filter((n) => n.id !== "fixed" || fixedRoutes),
     workspace: {
       noun: "recent bookings", nounOne: "recent booking", priceLabel: "Fare", closestLabel: "Highest fare", items,
       filters: [{ key: "Status", label: "Status", kind: "checks" }, { key: "Class", label: "Vehicle class", kind: "checks" }],
@@ -803,9 +918,12 @@ function withAccount(config: DashboardConfig, me: Me, role: Role): DashboardConf
     ...(role === "driver" ? { jobAlerts: me.newJobEmails } : {}),
     canDelete: role === "customer" || role === "driver",
   };
+  // Drivers who can take jobs go on and off shift above the jobs list (older API: no switch).
+  const shift = role === "driver" && config.workspace.refreshEvery && me.availableForJobs !== undefined;
   return {
     ...config,
-    nav: [...config.nav, { id: "account", label: "Account", icon: "user" }],
+    workspace: shift ? { ...config.workspace, availability: { on: me.availableForJobs !== false, emails: me.newJobEmails } } : config.workspace,
+    nav: [...config.nav, ACCOUNT_NAV],
     panels: {
       ...config.panels,
       account: {

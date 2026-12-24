@@ -4,10 +4,9 @@ import type {
 } from "@/lib/api/types";
 import { DOCUMENTS, type DocumentType } from "@/lib/onboarding/files";
 import { BOOKING_STATUS, day, money, shortPlace, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
-import { paymentTotals } from "@/lib/payments";
 import type { VehicleCategory, VehicleCategoryId } from "@/types";
 import { absoluteMediaUrl } from "@/lib/catalog";
-import type { DashboardRow, ListFilter, PayoutRole, RowAction, RowDetails, WorkDetails, WorkItem } from "./types";
+import type { DashboardRow, ListFilter, PayoutRole, RowAction, RowDetails, WorkItem } from "./types";
 import { pickupWhen } from "@/lib/pickup-time";
 
 /** Building blocks for the dashboards' rows and details panels, shared by the first load (load.ts) and "Show more" (lists.ts). */
@@ -58,6 +57,15 @@ export const classPhotos = (classes: VehicleCategory[]) =>
 
 /** A car's cover photo (the first the fleet uploaded), as a URL the browser can load. */
 export const coverOf = (car: { photos?: { url: string }[] } | null | undefined) => absoluteMediaUrl(car?.photos?.[0]?.url) ?? undefined;
+export type ClassPhotos = ReturnType<typeof classPhotos>;
+
+/** A booking's picture: its car's cover photo, else its class photo (no car yet, or none uploaded). */
+export const bookingImage = (b: Booking, photos?: ClassPhotos) => coverOf(b.vehicle) ?? photos?.get(b.category.id)?.src;
+
+/** Where each dashboard opens a ride in full. Riders have their own ride page. */
+export const rideHref = (role: "customer" | "driver" | "provider" | "admin", id: string) =>
+  role === "customer" ? `/rides/${id}` : `/dashboard/${role}/rides/${id}`;
+
 /** The car's own cover photo, else its class photo. */
 export const carPhoto = (car: { photos?: { url: string }[]; make: string; model: string } | null | undefined, classPhoto: WorkItem["photo"]): WorkItem["photo"] => {
   const cover = coverOf(car);
@@ -73,60 +81,6 @@ export const minutes = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 6
 /** Rows with an empty value are left out. */
 export const rows = (pairs: [string, string | null | undefined | false][]): [string, string][] =>
   pairs.filter((p): p is [string, string] => !!p[1]);
-
-/** A booking in full, for the admin's details panel. */
-export function bookingDetails(b: Booking, tz: string): WorkDetails {
-  const pay = paymentTotals(b);
-  const round = b.tripType === "ROUND_TRIP";
-  const paidHow = b.paymentMode === "FULL" ? "Paid in full online" : b.paymentMode === "DEPOSIT" ? `${b.depositPercent ?? 0}% deposit online, rest after the ride` : "Paid to the driver";
-  return {
-    title: b.reference,
-    subtitle: `Booked ${when(b.createdAt, tz)}`,
-    status: BOOKING_STATUS[b.status],
-    timeline: b.id,
-    groups: [
-      {
-        heading: "Trip",
-        rows: rows([
-          ["Pickup", b.pickupAddress],
-          ["Drop-off", b.dropoffAddress],
-          [b.timing === "IMMEDIATE" ? "Requested for" : "Scheduled for", pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)],
-          ["Trip", round ? "Round trip" : "One way"],
-          ["Distance", `${b.distanceMiles.toFixed(1)} mi · about ${minutes(b.durationMinutes)}${round ? " each way" : ""}`],
-          ["Vehicle class", b.category.name],
-          ["Passengers", String(b.passengers)],
-          ["Notes", b.notes],
-          ["Completed", b.completedAt && when(b.completedAt, tz)],
-          ["Cancelled", b.cancelledAt && when(b.cancelledAt, tz)],
-          ["Cancel reason", b.cancelReason],
-        ]),
-      },
-      ...(b.customer ? [{ heading: "Rider", rows: rows([["Name", b.customer.name], ["Email", b.customer.email]]) }] : []),
-      {
-        heading: "Driver & vehicle",
-        rows: rows([
-          ["Driver", b.driver?.user.name],
-          ["Fleet", b.provider?.displayName],
-          ["Vehicle", b.vehicle && `${b.vehicle.year} ${b.vehicle.make} ${b.vehicle.model} · ${b.vehicle.color}`],
-          ["Plate", b.vehicle?.licensePlate],
-        ]),
-        empty: "No driver yet.",
-      },
-      {
-        heading: "Payment",
-        rows: rows([
-          ["Quoted fare", money(b.quotedFareCents)],
-          ["Final fare", b.finalFareCents !== null && money(b.finalFareCents)],
-          ["How", paidHow],
-          ["Paid", pay.paid > 0 && money(pay.paid)],
-          ["Refunded", pay.refunded > 0 && money(pay.refunded)],
-          ["Still due", b.paymentMode !== null && pay.due > 0 && b.status !== "CANCELLED" && money(pay.due)],
-          ["Tip", pay.tip > 0 && money(pay.tip)],
-        ]),
-      },
-    ],
-  };
-}
 
 /** "1 Main St, Arlington, VA 22201", or null when nothing is filled in. */
 export const address = (a: { addressLine: string | null; city: string | null; state: string | null; postalCode: string | null }) =>
@@ -353,8 +307,9 @@ export const PAYOUT_STATUS: Record<Payouts["items"][number]["status"], string> =
 };
 
 /** A rider's ride: opens the ride page (track, cancel, receipt). */
-export const customerRideRow = (b: Booking): DashboardRow => ({
+export const customerRideRow = (b: Booking, photos?: ClassPhotos): DashboardRow => ({
   id: b.id,
+  image: bookingImage(b, photos),
   title: route(b),
   meta: `${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} · ${b.category.name} · ${b.reference}`,
   value: money(fareOf(b)),
@@ -362,26 +317,26 @@ export const customerRideRow = (b: Booking): DashboardRow => ({
   href: `/rides/${b.id}`,
 });
 
-/** A driver's finished or cancelled ride, with its details and timeline. */
-export const driverPastRow = (b: Booking, tz: string): DashboardRow => ({
+/** A driver's finished or cancelled ride: opens its ride page. */
+export const driverPastRow = (b: Booking, _tz: string, photos?: ClassPhotos): DashboardRow => ({
   id: b.id,
-  image: coverOf(b.vehicle),
+  image: bookingImage(b, photos),
   title: route(b),
   meta: `${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} · ${b.reference}${b.provider ? ` · ${b.provider.displayName}` : ""}${b.tip ? ` · ${money(b.tip.amountCents)} tip` : ""}`,
   value: money(fareOf(b)),
   status: BOOKING_STATUS[b.status],
-  details: bookingDetails(b, tz),
+  href: rideHref("driver", b.id),
 });
 
-/** A ride by one of the fleet's drivers, with its details and timeline. */
-export const fleetBookingRow = (b: Booking, tz: string): DashboardRow => ({
+/** A ride by one of the fleet's drivers: opens its ride page. */
+export const fleetBookingRow = (b: Booking, _tz: string, photos?: ClassPhotos): DashboardRow => ({
   id: b.id,
-  image: coverOf(b.vehicle),
+  image: bookingImage(b, photos),
   title: route(b),
   meta: `${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} · ${b.reference} · ${b.driver?.user.name ?? "No driver"} · ${b.vehicle ? b.vehicle.licensePlate : b.category.name}`,
   value: money(fareOf(b)),
   status: BOOKING_STATUS[b.status],
-  details: bookingDetails(b, tz),
+  href: rideHref("provider", b.id),
 });
 
 /** A payout in a fleet's, driver's or the admin's list. */
@@ -506,8 +461,8 @@ export function adminRows({ tz, photos, vehicles }: AdminRowContext) {
   };
 }
 
-/** A booking card in the admin's grid, with its details panel. */
-export const adminBookingItem = (b: Booking, tz: string, photos: Map<string, { src: string; alt: string }>): WorkItem => ({
+/** A booking card in the admin's grid: opens its ride page. */
+export const adminBookingItem = (b: Booking, _tz: string, photos: ClassPhotos): WorkItem => ({
   id: b.id,
   photo: carPhoto(b.vehicle, photos.get(b.category.id)),
   title: b.reference,
@@ -520,16 +475,15 @@ export const adminBookingItem = (b: Booking, tz: string, photos: Map<string, { s
   meta: b.driver ? `${b.driver.user.name} · ${b.provider?.displayName ?? ""}` : "No driver yet",
   status: BOOKING_STATUS[b.status],
   facets: { Status: BOOKING_STATUS[b.status], Class: b.category.name },
-  details: bookingDetails(b, tz),
-  actions: (CANCELLABLE as readonly string[]).includes(b.status)
-    ? [{
-      label: "Cancel and refund",
-      tone: "danger",
-      ask: "Reason for the rider, e.g. no driver available",
-      op: { kind: "booking.cancel", id: b.id },
-    }]
-    : undefined,
+  href: rideHref("admin", b.id),
+  cta: "View booking",
 });
+
+/** What an admin can do to a ride: cancel it and refund the rider, until it starts. */
+export const adminRideActions = (b: Booking): RowAction[] =>
+  (CANCELLABLE as readonly string[]).includes(b.status)
+    ? [{ label: "Cancel and refund", tone: "danger", ask: "Reason for the rider, e.g. no driver available", op: { kind: "booking.cancel", id: b.id } }]
+    : [];
 
 /** Rides an admin can still cancel: until the ride starts. */
 const CANCELLABLE = ["PENDING", "SEARCHING", "AWAITING_PROVIDER", "DRIVER_ASSIGNED", "CONFIRMED", "DRIVER_EN_ROUTE", "DRIVER_ARRIVED"] as const;

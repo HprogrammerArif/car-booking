@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { forwardRef } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowRight, Check, Heart, Loader2, Navigation, Star } from "lucide-react";
+import { ArrowRight, Briefcase, Check, Clock, Heart, Loader2, Navigation, Route, Star, Users } from "lucide-react";
 import { EASE } from "@/components/landing/reveal";
 import type { WorkItem } from "@/lib/dashboards/types";
 import { money } from "@/lib/format";
@@ -24,10 +24,23 @@ type Props = {
   onOpen?: () => void;
 };
 
+const FACT_ICON = { clock: Clock, route: Route, users: Users, bag: Briefcase } as const;
+
 export const WorkCard = forwardRef<HTMLElement, Props>(function WorkCard({ item, index, favourite, onFavourite, done, pending, onAction, onOpen }, ref) {
   const reduce = !!useReducedMotion();
   const whole = item.price >= 500;
   const opens = !item.href && !!item.details && !!onOpen;
+  const title = item.href
+    ? <Link href={item.href} className="rounded-sm outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-ring/60">{item.title}</Link>
+    : opens
+      ? <button type="button" onClick={onOpen} aria-haspopup="dialog" className="rounded-sm text-left outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-ring/60">{item.title}</button>
+      : item.title;
+  const price = (
+    <p className="shrink-0 text-right">
+      <span className="text-[15px] font-semibold tabular-nums">{whole ? `${Math.round(item.price).toLocaleString("en-US")}` : money(Math.round(item.price * 100))}</span>
+      <span className="ml-1 text-[11px] text-muted-foreground">{item.unit}</span>
+    </p>
+  );
 
   return (
     <motion.article
@@ -64,7 +77,27 @@ export const WorkCard = forwardRef<HTMLElement, Props>(function WorkCard({ item,
         ) : item.status && <StatusPill label={done ? (item.action?.done ?? item.status) : item.status} />}
       </div>
 
-      {item.photo ? (
+      {item.facts ? (
+        // Compact: what a driver decides on, no picture.
+        <>
+          <h3 className="mt-3 line-clamp-2 text-[15px] font-semibold leading-snug tracking-tight">{title}</h3>
+          <ul className="mb-3 mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[13px]">
+            {item.facts.map((f, i) => {
+              const Icon = FACT_ICON[f.icon];
+              return (
+                <li key={f.icon} className={cn("flex min-w-0 items-center gap-1.5", i === 0 && "col-span-2")}>
+                  <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                  <span className="truncate">{f.text}</span>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="mt-auto flex items-end justify-between gap-3 border-t border-foreground/5 pt-3">
+            <p className="min-w-0 truncate text-xs text-muted-foreground">{item.subtitle}</p>
+            {price}
+          </div>
+        </>
+      ) : item.photo ? (
         <div className="relative my-3 aspect-[16/10] overflow-hidden rounded-xl bg-muted">
           <VehiclePhoto src={item.photo.src} alt={item.photo.alt} sizes="(min-width: 1120px) 22rem, (min-width: 640px) 45vw, 92vw" className="transition-transform duration-500 ease-out group-hover/card:scale-[1.04]" />
         </div>
@@ -75,22 +108,15 @@ export const WorkCard = forwardRef<HTMLElement, Props>(function WorkCard({ item,
         </div>
       )}
 
-      <div className="mt-auto flex items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="truncate text-[15px] font-semibold tracking-tight">
-            {item.href
-              ? <Link href={item.href} className="rounded-sm outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-ring/60">{item.title}</Link>
-              : opens
-                ? <button type="button" onClick={onOpen} aria-haspopup="dialog" className="rounded-sm text-left outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-ring/60">{item.title}</button>
-                : item.title}
-          </h3>
-          <p className="truncate text-xs text-muted-foreground">{item.subtitle}</p>
+      {!item.facts && (
+        <div className="mt-auto flex items-end justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="truncate text-[15px] font-semibold tracking-tight">{title}</h3>
+            <p className="truncate text-xs text-muted-foreground">{item.subtitle}</p>
+          </div>
+          {price}
         </div>
-        <p className="shrink-0 text-right">
-          <span className="text-[15px] font-semibold tabular-nums">{whole ? `$${Math.round(item.price).toLocaleString("en-US")}` : money(Math.round(item.price * 100))}</span>
-          <span className="ml-1 text-[11px] text-muted-foreground">{item.unit}</span>
-        </p>
-      </div>
+      )}
 
       {item.href && (
         <span aria-hidden className="mt-3 flex h-9 items-center justify-center gap-1.5 rounded-full bg-muted/70 text-[13px] font-medium transition-colors duration-200 group-hover/card:bg-primary group-hover/card:text-primary-foreground">
