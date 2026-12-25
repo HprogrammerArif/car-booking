@@ -36,13 +36,15 @@ function currentPosition() {
 const airportLabel = (a: Airport) => `${a.name} (${a.code})`;
 
 /**
- * Pickup picker. Focusing an empty box lists the airports we serve; typing filters
- * them and also searches addresses anywhere in the US (Mapbox), so a ride can start
- * at an airport or any address. Typing after a pick clears it, so the coordinates
- * always match the text.
+ * Pickup (and drop-off) picker. Focusing an empty box lists the rider's saved places
+ * and the airports we serve; typing filters them and also searches addresses anywhere
+ * in the US (Mapbox), so a ride can start or end at an airport or any address. Typing
+ * after a pick clears it, so the coordinates always match the text.
  */
-export function PickupInput({ id, value, onChange, placeholder = "Airport or address", invalid, inputClassName, listClassName, locate }: {
+export function PickupInput({ id, value, onChange, placeholder = "Airport or address", invalid, inputClassName, listClassName, locate, label = "Pickup" }: {
   id: string;
+  /** Names the list for screen readers. */
+  label?: string;
   /** Offer "Use my current location" first (Ride now). */
   locate?: boolean;
   value: PickupValue;
@@ -183,7 +185,7 @@ export function PickupInput({ id, value, onChange, placeholder = "Airport or add
       {problem && <p id={`${listId}-problem`} className="sr-only">{problem}</p>}
       {showList && (
         <ul
-          id={listId} role="listbox" aria-label="Pickup"
+          id={listId} role="listbox" aria-label={label}
           ref={measure}
           onScroll={(e) => measure(e.currentTarget)}
           className={cn(

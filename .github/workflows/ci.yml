@@ -11,6 +11,7 @@ name: CI / CD
 #   NEXT_PUBLIC_MAPBOX_TOKEN
 #   NEXT_PUBLIC_GOOGLE_CLIENT_ID         optional
 #   NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY   optional
+#   NEXT_PUBLIC_UMAMI_WEBSITE_ID         optional: visitor stats (Umami on the server)
 # and these SECRETS: SSH_HOST, SSH_USER, SSH_PORT (optional), SSH_PRIVATE_KEY, SSH_KNOWN_HOSTS.
 
 on:
@@ -97,6 +98,7 @@ jobs:
             NEXT_PUBLIC_MAPBOX_TOKEN=${{ vars.NEXT_PUBLIC_MAPBOX_TOKEN }}
             NEXT_PUBLIC_GOOGLE_CLIENT_ID=${{ vars.NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
             NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=${{ vars.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }}
+            NEXT_PUBLIC_UMAMI_WEBSITE_ID=${{ vars.NEXT_PUBLIC_UMAMI_WEBSITE_ID }}
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
 

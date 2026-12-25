@@ -20,6 +20,19 @@ const securityHeaders = [
   { key: "X-Accel-Buffering", value: "no" },
 ];
 
+/**
+ * Visitor stats: the site serves Umami's script and collector from its own domain, so
+ * nothing loads from a third party and ad blockers don't drop it. Umami runs next to the
+ * website on the server (deploy/compose.yml in the API repo). Only with a website id.
+ */
+const umamiUrl = (process.env.UMAMI_INTERNAL_URL || "http://rezerve-umami:3000").replace(/\/+$/, "");
+const umamiRewrites = process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID
+  ? [
+      { source: "/rzv/s.js", destination: `${umamiUrl}/s.js` },
+      { source: "/rzv/api/send", destination: `${umamiUrl}/api/send` },
+    ]
+  : [];
+
 const nextConfig: NextConfig = {
   // Self-contained server (.next/standalone) for the Docker image.
   output: "standalone",
@@ -30,6 +43,9 @@ const nextConfig: NextConfig = {
     // Uploaded photos get a new URL when they change, so optimized copies can be kept a long time
     // (saves re-encoding CPU on a shared server).
     minimumCacheTTL: 60 * 60 * 24 * 30,
+  },
+  async rewrites() {
+    return umamiRewrites;
   },
   async headers() {
     return [{ source: "/:path*{/}?", headers: securityHeaders }];

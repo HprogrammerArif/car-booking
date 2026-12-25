@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "next-themes";
+import { Suspense } from "react";
+import { Analytics } from "@/components/analytics/analytics";
 import { TimeZoneCookie } from "@/components/common/time-zone-cookie";
 import { Toaster } from "@/components/ui/sonner";
 import { BRAND } from "@/lib/config";
@@ -42,6 +44,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           {children}
           <Toaster richColors position="top-center" />
           <TimeZoneCookie />
+          <Suspense fallback={null}>
+            <Analytics />
+          </Suspense>
         </ThemeProvider>
       </body>
     </html>

@@ -22,6 +22,7 @@ import { paymentTotals, refundIfCancelled, STRIPE_KEY } from "@/lib/payments";
 import { viewerTimeZone } from "@/lib/time-zone";
 import { clockAt, pickupWhen, pickupZone, zoneName } from "@/lib/pickup-time";
 import { againHref } from "@/lib/dashboards/rows";
+import { TrackBooked } from "@/components/analytics/track-booked";
 
 export const metadata: Metadata = { title: "Your ride", robots: { index: false } };
 
@@ -166,6 +167,9 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
 
   return (
     <LiveRide bookingId={booking.id} status={status}>
+    {(query.booked || query.paid || query.payment_intent) && !unpaid && !cancelled && (
+      <TrackBooked bookingId={booking.id} fareCents={booking.quotedFareCents} trip={booking.tripType} />
+    )}
     <div className="mx-auto max-w-site space-y-6 px-4 py-6 md:space-y-8 md:py-10">
       <div className="flex items-start gap-3">
         {unpaid ? <CreditCard className="mt-0.5 size-8 shrink-0 text-amber-500 md:size-9" /> : cancelled ? <XCircle className="mt-0.5 size-8 shrink-0 text-muted-foreground md:size-9" /> : <CheckCircle2 className="mt-0.5 size-8 shrink-0 text-emerald-500 md:size-9" />}
