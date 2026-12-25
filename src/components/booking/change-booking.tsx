@@ -44,7 +44,7 @@ export function ChangeBooking({ id, date, time, zone, notes, passengerName, pass
         notes: text("notes"),
         passenger: forSomeone ? { name: text("passengerName"), phone } : null,
       });
-      if (!res.ok) return setError(res.error);
+      if (!res.ok) { toast.error(res.error); return setError(res.error); }
       toast.success("Booking changed");
       setOpen(false);
       router.refresh();

@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import { z } from "zod";
 import { FormField } from "@/components/common/field";
 import { PasswordInput } from "@/components/common/password-input";
@@ -59,8 +60,10 @@ export function AccountForm({ role }: { role: AccountRole }) {
           if (field in v) setError(field as keyof Values, { message });
         }
         setServerError(res.error);
+        toast.error(res.error);
         return;
       }
+      toast.success("Your account is ready");
       // A rider goes back to the ride they were booking, if that's where they came from.
       router.replace(role === "CUSTOMER" && next && canAccess("customer", next) ? next : res.path);
       router.refresh();

@@ -5,6 +5,7 @@ import { loadStripe, type Stripe } from "@stripe/stripe-js";
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { useTheme } from "next-themes";
 import { FlaskConical, Loader2, Lock } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { money } from "@/lib/format";
 import { STRIPE_KEY, stripeTestMode } from "@/lib/payments";
@@ -66,7 +67,10 @@ function PayForm({ amountCents, label, returnPath, onPaid, sticky, className }: 
       confirmParams: { return_url: new URL(returnPath, window.location.origin).toString() },
     });
     if (failed) {
-      setError(failed.message ?? "Your card couldn't be charged. Try another card.");
+      const msg = failed.message ?? "Your card couldn't be charged. Try another card.";
+      setError(msg);
+      // Stripe already marks an incomplete card on the form itself.
+      if (failed.type !== "validation_error") toast.error(msg);
       setPaying(false);
       return;
     }
@@ -75,6 +79,7 @@ function PayForm({ amountCents, label, returnPath, onPaid, sticky, className }: 
       return; // keep the spinner while the page moves on
     }
     setError("The payment didn't finish. Please try again.");
+    toast.error("The payment didn't finish. Please try again.");
     setPaying(false);
   }
 

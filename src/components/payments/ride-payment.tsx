@@ -49,7 +49,7 @@ export function FinishPayment({ bookingId, kind, amountCents, note }: { bookingI
             className="mt-4 w-full sm:w-auto" size="lg" disabled={pending}
             onClick={() => start(async () => {
               const res = kind === "advance" ? await startPayment(bookingId) : await startBalancePayment(bookingId);
-              if (!res.ok) return setError(res.error);
+              if (!res.ok) { toast.error(res.error); return setError(res.error); }
               setPayment(res.payment);
             })}
           >
@@ -112,7 +112,7 @@ export function TipDriver({ bookingId, driverName, fareCents }: { bookingId: str
             onClick={() => start(async () => {
               setError(undefined);
               const res = await tipDriver(bookingId, amount);
-              if (!res.ok) return setError(res.error);
+              if (!res.ok) { toast.error(res.error); return setError(res.error); }
               if (res.paid) return done();
               setPayment(res.payment);
             })}

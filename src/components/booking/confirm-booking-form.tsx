@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { createBooking, syncPayment } from "@/lib/bookings/actions";
 import { money } from "@/lib/format";
 import type { PayNow } from "@/lib/payments";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 /**
  * Books the quoted ride. The price comes from the signed quote, so it can't be changed here.
@@ -31,6 +32,7 @@ export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, held
 }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(createBooking, undefined);
+  useErrorToast(state);
   const left = useCountdown(heldForMs);
   const expired = left === 0;
   const fresh = () => router.refresh();

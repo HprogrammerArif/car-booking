@@ -8,7 +8,8 @@ import { REFRESH_COOKIE } from "@/lib/api/tokens";
 import type { AuthResult } from "@/lib/api/types";
 import { canAccess, homePath, ROLE_INFO, roleFromApi, safeReturnPath } from "./roles";
 
-export type FormState = { error?: string; fields?: Record<string, string> } | undefined;
+/** `email` is what was typed, so a failed try doesn't clear it. */
+export type FormState = { error?: string; fields?: Record<string, string>; email?: string } | undefined;
 
 const loginSchema = z.object({
   email: z.string().trim().email("Enter a valid email"),
@@ -19,13 +20,14 @@ const loginSchema = z.object({
 /** Signs in with email and password, then goes to the page the user came from or their dashboard. */
 export async function login(_: FormState, formData: FormData): Promise<FormState> {
   const parsed = loginSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { fields: Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0]), i.message])) };
+  const typed = String(formData.get("email") ?? "");
+  if (!parsed.success) return { fields: Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0]), i.message])), email: typed };
   const { email, password, next } = parsed.data;
   let result: AuthResult;
   try {
     result = await api<AuthResult>("/auth/login", { method: "POST", body: { email, password }, auth: false });
   } catch (error) {
-    return { error: errorMessage(error) };
+    return { error: errorMessage(error), email: typed };
   }
   await setSessionCookies(result);
   const role = roleFromApi(result.user.role);

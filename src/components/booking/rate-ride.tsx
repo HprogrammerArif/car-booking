@@ -75,7 +75,7 @@ export function RateRide({ id, driverName, rating }: { id: string; driverName: s
         disabled={pending || !driverScore || !vehicleScore}
         onClick={() => start(async () => {
           const res = await rateRide({ id, driverScore, vehicleScore, comment });
-          if (!res.ok) return setError(res.error);
+          if (!res.ok) { toast.error(res.error); return setError(res.error); }
           toast.success("Thanks for rating your ride");
           router.refresh();
         })}

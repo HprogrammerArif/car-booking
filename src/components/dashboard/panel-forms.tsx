@@ -36,6 +36,7 @@ function useSubmit() {
       if (!res.ok) {
         setError(res.error);
         setFields(res.fields ?? {});
+        toast.error(res.error);
         return;
       }
       toast.success(success);
@@ -820,7 +821,7 @@ function StripeConnectForm({ role, state, owedCents }: { role: PayoutRole; state
     start(async () => {
       setError(undefined);
       const res = await stripeLink(role, kind);
-      if (!res.ok || !res.data) { setError(res.ok ? "Stripe didn't send a link." : res.error); return; }
+      if (!res.ok || !res.data) { const msg = res.ok ? "Stripe didn't send a link." : res.error; setError(msg); toast.error(msg); return; }
       if (kind === "dashboard") window.open(res.data.url, "_blank", "noopener,noreferrer");
       else window.location.assign(res.data.url);
     });
@@ -838,7 +839,7 @@ function StripeConnectForm({ role, state, owedCents }: { role: PayoutRole; state
     if (back === "refresh" && state !== "enabled") { open("onboard"); return; }
     start(async () => {
       const res = await refreshPayouts(role);
-      if (!res.ok) { setError(res.error); return; }
+      if (!res.ok) { setError(res.error); toast.error(res.error); return; }
       router.refresh();
     });
     // Runs once, on arrival.

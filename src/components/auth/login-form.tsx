@@ -9,12 +9,14 @@ import { PasswordInput } from "@/components/common/password-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { login } from "@/lib/auth/actions";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 export function LoginForm() {
   const params = useSearchParams();
   const next = params.get("next") ?? "";
   const justReset = params.get("reset") === "1";
   const [state, action, pending] = useActionState(login, undefined);
+  useErrorToast(state);
   const err = (k: string) => (state?.fields?.[k] ? { type: "server", message: state.fields[k] } : undefined);
 
   return (
@@ -27,7 +29,7 @@ export function LoginForm() {
       )}
       <input type="hidden" name="next" value={next} />
       <FormField id="email" label="Email" error={err("email")}>
-        <Input id="email" name="email" type="email" autoComplete="email" required aria-invalid={!!err("email")} />
+        <Input id="email" name="email" type="email" autoComplete="email" defaultValue={state?.email} required aria-invalid={!!err("email")} />
       </FormField>
       <FormField id="password" label="Password" error={err("password")}>
         <PasswordInput id="password" name="password" autoComplete="current-password" required aria-invalid={!!err("password")} />

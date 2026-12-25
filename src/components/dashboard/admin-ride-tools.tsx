@@ -24,7 +24,7 @@ function useAction() {
     setError(undefined);
     start(async () => {
       const res = await fn();
-      if (!res.ok) return setError(res.error);
+      if (!res.ok) { toast.error(res.error); return setError(res.error); }
       toast.success(done);
       after?.();
       router.refresh();

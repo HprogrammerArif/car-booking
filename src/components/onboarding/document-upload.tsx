@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, FileText, ImageUp, Loader2, RefreshCw, UploadCloud } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -68,7 +69,9 @@ export function DocumentUpload({ id, type, value, onChange, invalid, selfieHint 
       const storageKey = await uploadFile(type, file, setProgress);
       onChange({ storageKey, fileName: file.name, isImage: file.type.startsWith("image/"), previewUrl: URL.createObjectURL(file) });
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : "The upload failed. Check your connection and try again.");
+      const msg = e instanceof Error && e.message ? e.message : "The upload failed. Check your connection and try again.";
+      setError(msg);
+      toast.error(msg);
     } finally {
       setProgress(null);
       if (input.current) input.current.value = "";

@@ -119,7 +119,7 @@ function RouteForm({ route, categories, onDone }: { route?: AdminFixedRoute; cat
         areaName: areaName || shortPlace(area.address), areaLat: area.lat, areaLng: area.lng, areaRadiusKm: radius,
         prices, bothWays, active,
       });
-      if (!res.ok) return setError(res.error);
+      if (!res.ok) { toast.error(res.error); return setError(res.error); }
       toast.success(route ? "Route saved" : "Route added");
       router.refresh();
       onDone();

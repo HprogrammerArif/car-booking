@@ -31,7 +31,7 @@ export function CancelBooking({ id, refundNote }: { id: string; refundNote?: str
           variant="destructive" disabled={pending}
           onClick={() => start(async () => {
             const res = await cancelBooking(id, reason);
-            if (!res.ok) return setError(res.error);
+            if (!res.ok) { toast.error(res.error); return setError(res.error); }
             toast.success(refundNote ? "Your ride was cancelled. Your refund is on its way." : "Your ride was cancelled");
             setOpen(false);
             router.refresh();
