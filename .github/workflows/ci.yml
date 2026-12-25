@@ -37,7 +37,7 @@ jobs:
       # The build doesn't need a running API: pages that read it fill in at run time.
       API_URL: http://127.0.0.1:4000
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -68,7 +68,7 @@ jobs:
     env:
       SHA: ${{ github.sha }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       # Docker image names must be lowercase, and the account name has capitals.
       - name: Image name
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
