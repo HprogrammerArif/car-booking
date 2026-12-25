@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, ChevronDown, Inbox, Info, Loader2, Plus, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
+import { Check, ChevronDown, Inbox, Info, Loader2, Plus, Search, SearchX, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { runOp } from "@/lib/dashboards/actions";
@@ -14,7 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import type { WorkItem, WorkspaceData } from "@/lib/dashboards/types";
 import { cn } from "@/lib/utils";
 import { AvailabilitySwitch } from "./availability-switch";
-import { FilterPanel, type Filters } from "./filter-panel";
+import { FilterBar, type Filters } from "./filter-panel";
 import { BookingTable } from "./booking-table";
 import { WorkCard } from "./work-card";
 
@@ -53,7 +53,6 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
   const [search, setSearch] = useState<ServerSearch>(() => ({
     ...NO_SEARCH, driverId: params.get("driverId") ?? "", providerId: params.get("providerId") ?? "", urgent: params.get("urgent") === "1",
   }));
-  const [filtersOpen, setFiltersOpen] = useState(false);
   const [loadingMore, startLoading] = useTransition();
   // What the server sent for the current search; stale once the page refreshes with new bookings.
   const current = found && found.base === baseItems ? found : null;
@@ -181,8 +180,8 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
     + (filters.favouritesOnly ? 1 : 0);
   const reset = () => setFilters(initial);
 
-  const panel = (
-    <FilterPanel
+  const filterBar = (
+    <FilterBar
       groups={groups} items={items} priceLabel={noPriceRange ? undefined : priceLabel} bounds={bounds} filters={filters}
       showFavourites={favourites} onChange={setFilters} onReset={reset} dirty={activeCount > 0}
     />
@@ -205,14 +204,12 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
 
   return (
     <div className="flex min-h-0 flex-1">
-      <aside aria-label="Filters" className="hidden w-72 shrink-0 overflow-y-auto border-r bg-background xl:block">{panel}</aside>
-
       <div className="min-w-0 flex-1 overflow-y-auto p-4 md:p-5">
         {notice && <Notice text={notice} />}
         {availability && <AvailabilitySwitch {...availability} />}
         {todo && todo.length > 0 && <TodoStrip items={todo} />}
         {server && (
-          <div role="search" aria-label="Search bookings" className="mb-4 flex flex-wrap items-center gap-2">
+          <div role="search" aria-label="Search and filter bookings" className="mb-4 flex flex-wrap items-center gap-2">
             <div className="relative min-w-56 flex-1">
               <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -225,6 +222,7 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
               <option value="">Any month</option>
               {months.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
             </select>
+            {filterBar}
             {search.urgent && (
               <Button type="button" variant="secondary" size="sm" className="h-9 rounded-full text-destructive" onClick={() => changeSearch({ ...search, urgent: false }, true)}>
                 Starting soon, no driver <X aria-hidden className="size-3.5" />
@@ -244,20 +242,13 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
             <motion.span key={visible.length} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }} className="inline-block tabular-nums">{visible.length}</motion.span>{" "}
             {visible.length === 1 ? nounOne : noun}
           </h1>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {!server && filterBar}
             {action && (
               <Link href={action.href} className={cn(buttonVariants(), "h-9 rounded-full px-4 text-[13px]")}>
                 <Plus aria-hidden className="size-3.5" />{action.label}
               </Link>
             )}
-            <Button
-              type="button" variant="outline" className="h-9 rounded-full px-3.5 text-[13px] xl:hidden"
-              aria-expanded={filtersOpen} aria-controls="workspace-filters" onClick={() => setFiltersOpen((o) => !o)}
-            >
-              <SlidersHorizontal aria-hidden className="size-3.5" />
-              Filters{activeCount > 0 && <span className="grid size-4.5 place-items-center rounded-full bg-primary text-[10px] text-primary-foreground">{activeCount}</span>}
-              <ChevronDown aria-hidden className={cn("size-3.5 transition-transform", filtersOpen && "rotate-180")} />
-            </Button>
             <Popover open={sortOpen} onOpenChange={setSortOpen}>
               <PopoverTrigger aria-label={`Sort by ${sorts.find((s) => s.id === sort)?.label}`} className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-medium outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50">
                 {sorts.find((s) => s.id === sort)?.label}
@@ -274,19 +265,6 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
             </Popover>
           </div>
         </div>
-
-        <AnimatePresence initial={false}>
-          {filtersOpen && (
-            <motion.div
-              id="workspace-filters" key="filters"
-              initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.22 }}
-              className="mb-4 overflow-hidden rounded-2xl bg-card ring-1 ring-foreground/5 xl:hidden"
-            >
-              {panel}
-            </motion.div>
-          )}
-        </AnimatePresence>
 
         {visible.length > 0 && layout === "table" ? (
           <BookingTable items={visible} />
