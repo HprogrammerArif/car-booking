@@ -963,7 +963,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
       },
       settings: {
         title: "Settings",
-        text: "How riders pay, Rezerve's commission and hourly bookings, in one place. Changes apply to new bookings; booked rides keep their terms.",
+        text: "How riders pay, Rezerve's commission, the cancellation policy and hourly bookings, in one place. Changes apply to new bookings; booked rides keep their terms.",
         stats: [
           { k: paymentSettings?.commissionPercent !== undefined ? `${paymentSettings.commissionPercent}%` : "—", v: "commission on each fare" },
           { k: paymentSettings ? (paymentSettings.partialPaymentEnabled ? `${paymentSettings.depositPercent}%` : "Full fare") : "—", v: "paid when booking" },
@@ -972,6 +972,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
         notice: paymentSettings ? undefined : "Couldn't load the payment settings from the API. Try again in a moment.",
         forms: [
           ...(paymentSettings ? [{ type: "payments" as const, settings: paymentSettings }] : []),
+          ...(paymentSettings?.cancelFeePercent !== undefined ? [{ type: "cancellation" as const, feePercent: paymentSettings.cancelFeePercent, freeHours: paymentSettings.freeCancelHours ?? 0 }] : []),
           ...(hourly ? [{ type: "hourly" as const, ...hourly, ratedClasses: categories.filter((c) => c.active && c.hourlyRateCents).length }] : []),
         ],
         sections: [],

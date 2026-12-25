@@ -144,6 +144,8 @@ export type PanelForm =
   | { type: "fixed-routes"; routes: AdminFixedRoute[]; categories: { id: string; name: string }[] }
   | { type: "payments"; settings: PaymentSettings }
   | { type: "trust-facts"; facts: string[]; defaults: string[]; usingDefaults: boolean }
+  /** What a rider pays to cancel after a driver accepts. */
+  | { type: "cancellation"; feePercent: number; freeHours: number }
   /** A fleet's next 7 days: who's driving what, by day. */
   | { type: "schedule"; days: ScheduleDay[] };
 
@@ -285,4 +287,7 @@ export type PaymentSettings = {
   partialPaymentEnabled: boolean; depositPercent: number; paymentsConnected: boolean;
   /** Rezerve's share of each fare, in %. Older API: missing. */
   commissionPercent?: number;
+  /** Kept when a rider cancels after a driver accepts, in %; free this many hours before pickup. Older API: missing. */
+  cancelFeePercent?: number;
+  freeCancelHours?: number;
 };

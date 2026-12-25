@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { acceptInvitation, addVehicle, updateHourlySettings, assignVehicle, inviteDriver, renewPapers, updateCompany, updateVehicle, setDriverPay, updateLicense, updatePaymentSettings, updatePricing, updateTrustFacts, updateCategoryDisplay, uploadCategoryImage, removeCategoryImage, stripeLink, refreshPayouts, setDriverPayOnline, type Result } from "@/lib/dashboards/actions";
+import { acceptInvitation, addVehicle, updateHourlySettings, assignVehicle, inviteDriver, renewPapers, updateCompany, updateVehicle, setDriverPay, updateLicense, updatePaymentSettings, updateCancellationPolicy, updatePricing, updateTrustFacts, updateCategoryDisplay, uploadCategoryImage, removeCategoryImage, stripeLink, refreshPayouts, setDriverPayOnline, type Result } from "@/lib/dashboards/actions";
 import type { CategoryDisplay, CompanyValues, PanelForm, PapersVehicle, PaymentSettings, PayoutRole, PricingCategory, StripeConnectState } from "@/lib/dashboards/types";
 import { isLocalUrl } from "@/lib/catalog-shared";
 import { money } from "@/lib/format";
@@ -644,7 +644,7 @@ function PaymentsForm({ settings }: { settings: PaymentSettings }) {
               <Input id="deposit-percent" type="number" inputMode="numeric" min={10} max={90} step={1} required value={percent} onChange={(e) => setPercent(e.target.value)} className="h-9 w-24" />
               <span className="text-sm text-muted-foreground">% of the fare</span>
             </div>
-            {pct >= 10 && pct <= 90 && <p className="text-xs text-muted-foreground">On a {money(example)} ride: {money(Math.round(example * pct / 100))} when booking, {money(example - Math.round(example * pct / 100))} after the ride. If a rider cancels after a driver accepts, the deposit share is kept.</p>}
+            {pct >= 10 && pct <= 90 && <p className="text-xs text-muted-foreground">On a {money(example)} ride: {money(Math.round(example * pct / 100))} when booking, {money(example - Math.round(example * pct / 100))} after the ride. Cancellation fees are set under Cancellation policy below.</p>}
           </div>
         )}
         {cut !== undefined && (
@@ -658,6 +658,48 @@ function PaymentsForm({ settings }: { settings: PaymentSettings }) {
           </div>
         )}
         <Button type="submit" disabled={pending || !changed}>{pending && <Loader2 aria-hidden className="size-4 animate-spin" />}Save</Button>
+      </form>
+      <Problem text={error} />
+    </section>
+  );
+}
+
+/** Admin: what a rider pays to cancel once a driver has accepted. */
+function CancellationForm({ feePercent, freeHours }: { feePercent: number; freeHours: number }) {
+  const { pending, error, submit } = useSubmit();
+  const [fee, setFee] = useState(String(feePercent));
+  const [hours, setHours] = useState(String(freeHours));
+  const f = Number(fee), h = Number(hours);
+  const example = 10000;
+  const valid = Number.isInteger(f) && f >= 0 && f <= 100 && Number.isInteger(h) && h >= 0 && h <= 72;
+  const changed = f !== feePercent || h !== freeHours;
+  return (
+    <section className={card}>
+      <h2 className="text-[15px] font-semibold tracking-tight">Cancellation policy</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Cancelling before a driver accepts is always free. After that, a fee is kept for the driver&apos;s time; the fleet gets its share of it. Applies to new bookings; booked rides keep their policy.</p>
+      <form className="mt-4 space-y-4" onSubmit={(e) => { e.preventDefault(); submit(() => updateCancellationPolicy(f, h), "Cancellation policy saved"); }}>
+        <div className="flex flex-wrap gap-5">
+          <div className="space-y-1.5">
+            <Label htmlFor="cancel-fee">Fee after a driver accepts</Label>
+            <div className="flex items-center gap-2">
+              <Input id="cancel-fee" type="number" inputMode="numeric" min={0} max={100} step={1} required value={fee} onChange={(e) => setFee(e.target.value)} className="h-9 w-24" />
+              <span className="text-sm text-muted-foreground">% of the fare</span>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="cancel-hours">Still free until</Label>
+            <div className="flex items-center gap-2">
+              <Input id="cancel-hours" type="number" inputMode="numeric" min={0} max={72} step={1} required value={hours} onChange={(e) => setHours(e.target.value)} className="h-9 w-24" />
+              <span className="text-sm text-muted-foreground">hours before pickup</span>
+            </div>
+          </div>
+        </div>
+        {valid && (
+          <p className="text-xs text-muted-foreground">
+            On a {money(example)} ride: free before a driver accepts{h > 0 ? `, and free up to ${h} ${h === 1 ? "hour" : "hours"} before pickup` : ""}. {f > 0 ? `After that, ${money(Math.round(example * f / 100))} is kept and the rest refunded.` : "After that, still a full refund."} Riders only pay a fee up to what they&apos;ve already paid.
+          </p>
+        )}
+        <Button type="submit" disabled={pending || !changed || !valid}>{pending && <Loader2 aria-hidden className="size-4 animate-spin" />}Save</Button>
       </form>
       <Problem text={error} />
     </section>
@@ -860,6 +902,7 @@ export function PanelForms({ forms }: { forms: PanelForm[] }) {
           case "stripe-connect": return <StripeConnectForm key="stripe-connect" role={f.role} state={f.state} owedCents={f.owedCents} />;
           case "license": return <LicenseForm key="license" licenseNumber={f.licenseNumber} licenseState={f.licenseState} licenseExpiresAt={f.licenseExpiresAt} />;
           case "schedule": return <ScheduleCard key="schedule" days={f.days} />;
+          case "cancellation": return <CancellationForm key="cancellation" feePercent={f.feePercent} freeHours={f.freeHours} />;
         }
       })}
     </div>

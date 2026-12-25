@@ -31,10 +31,18 @@ export function paymentTotals(b: Booking) {
   return { paid, refunded, advance, balance, net: paid - refunded, due: Math.max(0, fare - paid), tip: b.tip?.amountCents ?? 0 };
 }
 
-/** What cancelling now would refund (mirrors the API): all before a driver accepts, else all but the deposit share. */
-export function refundIfCancelled(b: Booking) {
+/**
+ * What cancelling now would refund, under the ride's own cancellation policy (mirrors the API):
+ * everything before a driver accepts, or at least `freeCancelHours` before pickup;
+ * otherwise all but `cancelFeePercent` of the fare. Older rides keep the deposit share.
+ * `freeUntil`: until when cancelling stays free although a driver accepted.
+ */
+export function refundIfCancelled(b: Booking, now = Date.now()) {
   const { net } = paymentTotals(b);
-  const free = ["PENDING", "SEARCHING", "AWAITING_PROVIDER"].includes(b.status);
-  const keep = free ? 0 : Math.min(net, Math.round((b.quotedFareCents * (b.depositPercent ?? 0)) / 100));
-  return { refund: net - keep, keep };
+  const percent = b.cancelFeePercent ?? b.depositPercent ?? 0;
+  const hours = b.freeCancelHours ?? 0;
+  const freeUntil = hours > 0 ? Date.parse(b.scheduledAt) - hours * 3_600_000 : null;
+  const free = ["PENDING", "SEARCHING", "AWAITING_PROVIDER"].includes(b.status) || (freeUntil !== null && now <= freeUntil);
+  const keep = free ? 0 : Math.min(net, Math.round((b.quotedFareCents * percent) / 100));
+  return { refund: net - keep, keep, percent, freeUntil: freeUntil !== null && now <= freeUntil ? new Date(freeUntil).toISOString() : null };
 }

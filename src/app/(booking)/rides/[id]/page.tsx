@@ -82,7 +82,9 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
   const totals = paymentTotals(booking);
   const unpaid = status === "PENDING" && online;
   const refundNote = online && CANCELLABLE.includes(status) && totals.net > 0
-    ? (({ refund, keep }) => keep > 0 ? `You'll get ${money(refund)} back. ${money(keep)} (the ${booking.depositPercent}% deposit share) is kept because a driver has already accepted.` : `You'll get the full ${money(refund)} back to your card.`)(refundIfCancelled(booking))
+    ? (({ refund, keep, percent, freeUntil }) => keep > 0
+      ? `You'll get ${money(refund)} back. ${money(keep)} (the ${percent}% cancellation fee) is kept because a driver has already accepted.`
+      : `You'll get the full ${money(refund)} back to your card.${freeUntil && booking.driver ? ` Free until ${pickupWhen(freeUntil, booking.pickupLat, booking.pickupLng)}; after that, ${percent}% of the fare is kept.` : ""}`)(refundIfCancelled(booking))
     : undefined;
   const round = booking.tripType === "ROUND_TRIP";
   const zone = pickupZone(booking.pickupLat, booking.pickupLng);
