@@ -33,6 +33,7 @@ function useAction() {
       if (!res.ok) {
         setError(res.error);
         setFields(res.fields ?? {});
+        toast.error(res.error);
         return;
       }
       toast.success(success);

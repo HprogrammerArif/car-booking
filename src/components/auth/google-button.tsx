@@ -4,6 +4,7 @@ import Script from "next/script";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import { googleSignIn } from "@/lib/auth/actions";
 
 const CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
@@ -93,7 +94,7 @@ function GoogleIdentityButton({ role = "CUSTOMER", next, context = "signin" }: G
     setError(undefined);
     startTransition(async () => {
       const res = await googleSignIn({ idToken: credential, ...latest.current });
-      if (!res.ok) return setError(res.error);
+      if (!res.ok) { toast.error(res.error); return setError(res.error); }
       router.replace(res.path);
       router.refresh();
     });

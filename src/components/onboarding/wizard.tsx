@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { FieldValues, Path, UseFormReturn } from "react-hook-form";
 import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
+import { toast } from "sonner";
 import { EASE } from "@/components/landing/reveal";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -49,6 +50,7 @@ export function Wizard<T extends FieldValues>({ form, steps, onSubmit, onStepCom
     const at = steps.findIndex((s) => s.fields.some((f) => bad.includes(f)));
     if (at >= 0) setI(at);
     setError(res.error);
+    toast.error(res.error);
   }
 
   async function next() {

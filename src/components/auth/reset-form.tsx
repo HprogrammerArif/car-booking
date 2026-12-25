@@ -7,10 +7,12 @@ import { FormField } from "@/components/common/field";
 import { PasswordInput } from "@/components/common/password-input";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { resetPassword } from "@/lib/auth/password";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 /** The new-password form opened from the reset email's link. */
 export function ResetForm({ token }: { token: string }) {
   const [state, action, pending] = useActionState(resetPassword, undefined);
+  useErrorToast(state);
   const err = (k: string) => (state?.fields?.[k] ? { type: "server", message: state.fields[k] } : undefined);
 
   if (state?.expired) {

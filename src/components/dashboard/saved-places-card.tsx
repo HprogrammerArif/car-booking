@@ -35,7 +35,7 @@ export function SavedPlacesCard({ places }: { places: SavedPlace[] }) {
     setError(undefined);
     start(async () => {
       const res = await savePlace({ label, address: place.address, lat: place.lat, lng: place.lng });
-      if (!res.ok) return setError(res.error);
+      if (!res.ok) { toast.error(res.error); return setError(res.error); }
       toast.success(`${label.trim()} saved`);
       setPlace({ address: "" });
       setCustom("");

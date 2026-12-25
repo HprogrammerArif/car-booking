@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { LoadingFrame } from "@/components/dashboard/dashboard-loading";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -44,7 +45,7 @@ async function EditVehicle({ params }: Pick<PageProps<"/dashboard/provider/vehic
 
 export default function Page({ params }: PageProps<"/dashboard/provider/vehicles/[id]/edit">) {
   return (
-    <Suspense fallback={<div aria-hidden className="h-dvh bg-background" />}>
+    <Suspense fallback={<LoadingFrame role="provider" active="fleet" />}>
       <EditVehicle params={params} />
     </Suspense>
   );

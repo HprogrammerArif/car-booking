@@ -6,9 +6,11 @@ import { FormField } from "@/components/common/field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { requestPasswordReset } from "@/lib/auth/password";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 export function ForgotForm({ email: initialEmail = "" }: { email?: string }) {
   const [state, action, pending] = useActionState(requestPasswordReset, undefined);
+  useErrorToast(state);
   const err = (k: string) => (state?.fields?.[k] ? { type: "server", message: state.fields[k] } : undefined);
 
   if (state?.sent) {

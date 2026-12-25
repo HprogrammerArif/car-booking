@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { LoadingFrame } from "@/components/dashboard/dashboard-loading";
 import { Suspense } from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowLeft, Clock, Pencil } from "lucide-react";
@@ -132,7 +133,7 @@ async function VehicleDetails({ params }: Pick<PageProps<"/dashboard/provider/ve
 
 export default function Page({ params }: PageProps<"/dashboard/provider/vehicles/[id]">) {
   return (
-    <Suspense fallback={<div aria-hidden className="h-dvh bg-background" />}>
+    <Suspense fallback={<LoadingFrame role="provider" active="fleet" />}>
       <VehicleDetails params={params} />
     </Suspense>
   );

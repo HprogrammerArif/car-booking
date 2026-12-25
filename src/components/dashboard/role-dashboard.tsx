@@ -3,6 +3,7 @@ import type { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/session";
 import { loadDashboard } from "@/lib/dashboards/load";
 import { DashboardShell } from "./dashboard-shell";
+import { LoadingFrame } from "./dashboard-loading";
 
 async function Content({ role }: { role: Role }) {
   const user = await requireRole(role);
@@ -12,7 +13,7 @@ async function Content({ role }: { role: Role }) {
 
 export function RoleDashboard({ role }: { role: Role }) {
   return (
-    <Suspense fallback={<div aria-hidden className="h-dvh bg-background" />}>
+    <Suspense fallback={<LoadingFrame role={role} />}>
       <Content role={role} />
     </Suspense>
   );
