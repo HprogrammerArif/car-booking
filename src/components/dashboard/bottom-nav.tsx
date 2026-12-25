@@ -22,7 +22,7 @@ const SPRING = { type: "spring", stiffness: 520, damping: 38 } as const;
  * the bottom, like a native app. With more views than fit, the rest live in a
  * "More" sheet, which also holds support, the site and log out.
  */
-export function BottomNav({ user, nav, view, onSelect }: { user: SessionUser; nav: Nav; view: string; onSelect: (id: string) => void }) {
+export function BottomNav({ user, nav, view, onSelect }: { user: SessionUser | null; nav: Nav; view: string; onSelect: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const overflow = nav.length > MAX_TABS;
   const marked = nav.filter((n) => n.tab);
@@ -59,8 +59,8 @@ export function BottomNav({ user, nav, view, onSelect }: { user: SessionUser; na
           <div aria-hidden className="mx-auto mt-3 h-1.5 w-10 rounded-full bg-muted-foreground/30" />
           <div className="flex items-center justify-between gap-3 px-5 pb-3 pt-4">
             <div className="min-w-0">
-              <SheetTitle className="truncate text-base">{overflow ? "More" : user.name}</SheetTitle>
-              <SheetDescription className="truncate">{user.email}</SheetDescription>
+              <SheetTitle className="truncate text-base">{overflow ? "More" : user?.name}</SheetTitle>
+              <SheetDescription className="truncate">{user?.email}</SheetDescription>
             </div>
             <ThemeToggle className="size-11 shrink-0 rounded-full" />
           </div>

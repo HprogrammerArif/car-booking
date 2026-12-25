@@ -58,11 +58,7 @@ async function customer(tz: string): Promise<DashboardConfig> {
 
   return {
     // Riders come to check a trip: open on My rides. The vehicle classes are how to book one.
-    nav: [
-      { id: "rides", label: "My rides", icon: "calendar", tab: true },
-      { id: "book", label: "Book a ride", short: "Book", icon: "car", tab: true },
-      { id: "receipts", label: "Receipts", icon: "receipt", tab: true },
-    ],
+    nav: CUSTOMER_NAV,
     workspaceView: "book",
     workspace: {
       noun: "vehicle classes", nounOne: "vehicle class", priceLabel: "Minimum fare", items, favourites: true, closestLabel: "Recommended",
@@ -192,6 +188,13 @@ export const DRIVER_NAV: DashboardConfig["nav"] = [
 
 /** Every dashboard ends its menu with the account settings. */
 export const ACCOUNT_NAV: DashboardConfig["nav"][number] = { id: "account", label: "Account", icon: "user" };
+
+/** The rider's dashboard menu. */
+export const CUSTOMER_NAV: DashboardConfig["nav"] = [
+  { id: "rides", label: "My rides", icon: "calendar", tab: true },
+  { id: "book", label: "Book a ride", short: "Book", icon: "car", tab: true },
+  { id: "receipts", label: "Receipts", icon: "receipt", tab: true },
+];
 
 /** Days from today to a calendar date. */
 function daysUntil(iso: string) {

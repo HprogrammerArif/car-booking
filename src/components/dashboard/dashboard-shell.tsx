@@ -26,13 +26,12 @@ function Rail({ nav, view, onSelect, layoutId }: { nav: DashboardConfig["nav"]; 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 p-3">
       <nav aria-label="Dashboard" className="-mx-1 min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-1 [scrollbar-width:thin]">
-        {nav.map((n, i) => {
+        {nav.map((n) => {
           const Icon = ICONS[n.icon];
           const on = view === n.id;
           return (
             <motion.button
               key={n.id} type="button" aria-current={on ? "page" : undefined} onClick={() => onSelect(n.id)}
-              initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.4, delay: i * 0.04, ease: EASE }}
               className={cn(railItem, on ? "text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
             >
               {on && <motion.span layoutId={layoutId} className="absolute inset-0 rounded-xl bg-primary" transition={{ type: "spring", stiffness: 480, damping: 36 }} />}
@@ -55,9 +54,13 @@ function Rail({ nav, view, onSelect, layoutId }: { nav: DashboardConfig["nav"]; 
 
 type Nav = DashboardConfig["nav"];
 
-/** The dashboard's header, side rail (desktop) or bottom bar (phones and tablets), and main area. */
+/**
+ * The dashboard's header, side rail (desktop) or bottom bar (phones and tablets), and main area.
+ * It stays still between pages (no entrance animation), so moving from a list to a record and
+ * back only changes the main area. `user` is null while a page loads (see DashboardLoading).
+ */
 export function DashboardFrame({ user, nav, view, onSelect, children }: {
-  user: SessionUser; nav: Nav; view: string; onSelect: (id: string) => void; children: React.ReactNode;
+  user: SessionUser | null; nav: Nav; view: string; onSelect: (id: string) => void; children: React.ReactNode;
 }) {
   const main = useRef<HTMLElement>(null);
   // Views reached by a button (e.g. Add vehicle) stay out of the menu and light up their parent.
@@ -75,20 +78,19 @@ export function DashboardFrame({ user, nav, view, onSelect, children }: {
   return (
     <MotionProvider>
       <div className="flex h-dvh flex-col overflow-hidden bg-background">
-        <motion.header
-          initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: EASE }}
-          className="flex h-16 shrink-0 items-center gap-3 border-b px-3 md:px-5"
-        >
+        <header className="flex h-16 shrink-0 items-center gap-3 border-b px-3 md:px-5">
           <div className="min-w-0 lg:w-44"><Logo /></div>
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <ThemeToggle className="hidden size-10 rounded-full min-[360px]:inline-flex" />
-            <AccountMenu user={user} />
+            {user ? <AccountMenu user={user} /> : <span aria-hidden className="h-10 w-[60px] animate-pulse rounded-full border bg-muted lg:w-40" />}
           </div>
-        </motion.header>
+        </header>
 
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <aside className="hidden h-full w-52 shrink-0 overflow-hidden border-r lg:block"><Rail nav={shown} view={lit} onSelect={select} layoutId="rail-active" /></aside>
-          <main ref={main} className="flex min-w-0 flex-1 flex-col bg-muted/50">{children}</main>
+          {/* relative: positioned bits inside (screen-reader labels, badges) are placed and clipped
+              here, not against the page, which otherwise grew taller and scrolled the header away. */}
+          <main ref={main} className="relative flex min-w-0 flex-1 flex-col bg-muted/50">{children}</main>
         </div>
         <BottomNav user={user} nav={shown} view={lit} onSelect={select} />
       </div>
@@ -118,6 +120,36 @@ export function DashboardShell({ user, config }: { user: SessionUser; config: Da
           {isWorkspace ? <WorkspaceView workspace={config.workspace} /> : <PanelView panel={config.panels[view]} />}
         </motion.div>
       </AnimatePresence>
+    </DashboardFrame>
+  );
+}
+
+/**
+ * What a dashboard page shows while its data loads: the same frame, with the right menu item lit,
+ * and grey blocks where the content goes. Without it the whole screen went blank on every
+ * page change, which looked like a full reload.
+ */
+export function DashboardLoading({ nav, active, path }: { nav: Nav; active: string; path: string }) {
+  const router = useRouter();
+  return (
+    <DashboardFrame user={null} nav={nav} view={active} onSelect={(id) => router.push(id === nav[0].id ? path : `${path}?view=${id}`)}>
+      <div aria-busy="true" className="min-h-0 flex-1 overflow-hidden p-4 md:p-6">
+        <span role="status" className="sr-only">Loading</span>
+        <div aria-hidden className="mx-auto max-w-6xl space-y-5">
+          <div className="h-4 w-32 animate-pulse rounded bg-muted" />
+          <div className="space-y-2">
+            <div className="h-8 w-64 max-w-full animate-pulse rounded-lg bg-muted" />
+            <div className="h-4 w-96 max-w-full animate-pulse rounded bg-muted" />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {[0, 1, 2].map((i) => <div key={i} className="h-24 animate-pulse rounded-2xl bg-card ring-1 ring-foreground/5" />)}
+          </div>
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <div className="h-80 animate-pulse rounded-2xl bg-card ring-1 ring-foreground/5" />
+            <div className="h-56 animate-pulse rounded-2xl bg-card ring-1 ring-foreground/5" />
+          </div>
+        </div>
+      </div>
     </DashboardFrame>
   );
 }
