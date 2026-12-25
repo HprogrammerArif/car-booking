@@ -467,7 +467,7 @@ export type AdminStats = {
 };
 
 /** Emails a person can turn off. */
-export type EmailTopic = "receipts" | "reminders" | "no-driver";
+export type EmailTopic = "receipts" | "reminders" | "no-driver" | "new-bookings";
 
 /** A rider in the admin's list. */
 export type AdminCustomer = {
@@ -494,6 +494,16 @@ export type AssignCandidate = {
   driverId: string; driverName: string; driverPhone: string | null;
   vehicleId: string; vehicle: string; licensePlate: string; fleet: string;
   busyWith: string | null;
+  /** The ride's driver and car now (when changing the driver). */
+  current?: boolean;
+};
+
+/** An open ride one of the fleet's drivers could take (GET /providers/me/open-jobs). Rider details stay hidden. */
+export type OpenJob = {
+  id: string; reference: string; timing: "IMMEDIATE" | "SCHEDULED"; tripType: "ONE_WAY" | "ROUND_TRIP" | "HOURLY"; hours: number | null;
+  passengers: number; luggage: number; pickupAddress: string; pickupLat: number; pickupLng: number; dropoffAddress: string;
+  scheduledAt: string; distanceMiles: string | number; durationMinutes: number; createdAt: string; category: { name: string };
+  fleetShareCents: number; candidates: AssignCandidate[];
 };
 
 /** An email about a ride: sent, waiting or why it wasn't. */

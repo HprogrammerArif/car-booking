@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { api } from "@/lib/api/server";
 import type {
   AdminCustomer, AdminDriver, AdminProvider, AdminStats, Assignment, AuditEntry, Booking, BookingStatus, Category, Compensation, DriverEarnings, DriverHistory,
-  DriverInvitation, DriverProfile, FleetEarnings, FleetHistory, Invitation, Job, Me, Page, Payouts, PayoutItem, PayoutTotals, Provider, ProviderDriver, Vehicle, AdminFixedRoute, SavedPlace,
+  DriverInvitation, DriverProfile, FleetEarnings, FleetHistory, Invitation, Job, Me, OpenJob, Page, Payouts, PayoutItem, PayoutTotals, Provider, ProviderDriver, Vehicle, AdminFixedRoute, SavedPlace,
 } from "@/lib/api/types";
 import type { Role, SessionUser } from "@/lib/auth/roles";
 import { BOOKING_STATUS, day, duration, miles, money, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
@@ -13,7 +13,7 @@ import { TRUST_FACTS } from "@/lib/mock/content";
 import { getFleet, toVehicleCategory } from "@/lib/catalog";
 import { revenueChart, revenueStat, type Revenue } from "./revenue";
 import type {
-  AccountSettings, DashboardConfig, DashboardRow, DashboardSection, ListFilter, PanelData, PapersVehicle, PaymentSettings, PayoutRole, RowAction, RowButton, ScheduleDay, StripeConnectState, WorkItem,
+  AccountSettings, DashboardConfig, DashboardRow, DashboardSection, ListFilter, OpenJobItem, PanelData, PapersVehicle, PaymentSettings, PayoutRole, RowAction, RowButton, ScheduleDay, StripeConnectState, WorkItem,
 } from "./types";
 import { pickupWhen, pickupZone } from "@/lib/pickup-time";
 import {
@@ -449,7 +449,25 @@ export const PROVIDER_NAV: DashboardConfig["nav"] = [
   { id: "payouts", label: "Earnings & payouts", short: "Earnings", icon: "wallet" },
   { id: "add-vehicle", label: "Add vehicle", icon: "plus", hidden: true, parent: "fleet" },
   { id: "assignments", label: "Assignments", icon: "list", hidden: true, parent: "drivers" },
+  { id: "open-jobs", label: "Open rides", icon: "briefcase", hidden: true, parent: "bookings" },
 ];
+
+const TRIP_NAME: Record<OpenJob["tripType"], string> = { ONE_WAY: "One way", ROUND_TRIP: "Round trip", HOURLY: "By the hour" };
+
+/** An open ride for the fleet's "Open rides" list, its time on the pickup's clock. */
+function openJobItem(j: OpenJob): OpenJobItem {
+  const length = j.tripType === "HOURLY"
+    ? `${plural(j.hours ?? 0, "hour")}`
+    : `${Number(j.distanceMiles).toFixed(1)} mi${j.tripType === "ROUND_TRIP" ? " each way" : ""}`;
+  return {
+    id: j.id, reference: j.reference,
+    when: j.timing === "IMMEDIATE" ? `Now · booked ${pickupWhen(j.createdAt, j.pickupLat, j.pickupLng)}` : pickupWhen(j.scheduledAt, j.pickupLat, j.pickupLng),
+    pickup: j.pickupAddress, dropoff: j.dropoffAddress || "No set drop-off (by the hour)",
+    meta: `${j.category.name} · ${TRIP_NAME[j.tripType]}, ${length} · ${plural(j.passengers, "passenger")}, ${plural(j.luggage, "bag")}`,
+    share: money(j.fleetShareCents),
+    candidates: j.candidates,
+  };
+}
 
 /** This month and the 11 before it, newest first, as "YYYY-MM" and "December 2026", on the viewer's calendar. */
 function statementMonths(tz: string) {
@@ -518,6 +536,7 @@ async function provider(tz: string): Promise<DashboardConfig> {
     api<FleetEarnings>("/providers/me/earnings", { query: { range: "all", tz } }).catch(() => null),
     api<FleetHistory>("/providers/me/history").catch(() => null),
   ]);
+  const openJobs = (await api<OpenJob[]>("/providers/me/open-jobs").catch(() => [] as OpenJob[])).map(openJobItem);
   const papers: PapersVehicle[] = vehicles
     .filter((v) => v.status !== "SUSPENDED" && v.status !== "REJECTED")
     .map((v) => ({
@@ -585,6 +604,7 @@ async function provider(tz: string): Promise<DashboardConfig> {
       noPriceRange: true,
       action: { label: "Add vehicle", href: "/dashboard/provider?view=add-vehicle" },
       todo: [
+        { count: openJobs.length, label: openJobs.length === 1 ? "open ride your drivers can take" : "open rides your drivers can take", href: "/dashboard/provider?view=open-jobs" },
         { count: papers.filter((p) => p.due?.expired).length, label: "with expired papers", href: "/dashboard/provider?view=papers", tone: "danger" as const },
         { count: papers.filter((p) => p.due && !p.due.expired).length, label: `with papers due in ${PAPERS_WARN_DAYS} days`, href: "/dashboard/provider?view=papers" },
         { count: vehicles.filter((v) => v.status === "PENDING_VERIFICATION").length, label: "in review", href: `/dashboard/provider?status=${encodeURIComponent(VEHICLE_STATUS.PENDING_VERIFICATION)}` },
@@ -659,8 +679,18 @@ async function provider(tz: string): Promise<DashboardConfig> {
           empty: "Assignments you end show here.",
         }] : [])],
       },
+      "open-jobs": {
+        title: "Open rides", text: "Rides waiting for a driver that your drivers and cars fit. Give one to a driver; they and the rider are emailed. Back to Bookings in the menu.",
+        stats: [
+          { k: String(openJobs.length), v: openJobs.length === 1 ? "open ride" : "open rides" },
+          { k: String(upcoming.length), v: "upcoming for your fleet" },
+        ],
+        forms: [{ type: "open-jobs", jobs: openJobs }],
+        sections: [],
+      },
       bookings: {
-        title: "Bookings", text: "Who's driving this week, and every ride your drivers have taken. Open one for the route, the car, the fare and each step of the trip.",
+        title: "Bookings", text: "Who's driving this week, and every ride your drivers have taken. Open one for the route, the car, the fare and each step of the trip, or to change its driver.",
+        action: { label: openJobs.length ? `Open rides (${openJobs.length})` : "Open rides", href: "/dashboard/provider?view=open-jobs" },
         forms: [{ type: "schedule", days: weekSchedule(upcoming) }],
         stats: [
           { k: String(upcoming.length), v: "upcoming" },

@@ -41,6 +41,8 @@ function listOf(role: RideRole, b: Booking) {
 /** Statuses where an admin may change a ride, and where its time may still move (no driver yet). As the API checks. */
 const ADMIN_EDITABLE: Booking["status"][] = ["PENDING", "SEARCHING", "AWAITING_PROVIDER", "DRIVER_ASSIGNED", "CONFIRMED", "DRIVER_EN_ROUTE", "DRIVER_ARRIVED"];
 const TIME_EDITABLE: Booking["status"][] = ["PENDING", "SEARCHING", "AWAITING_PROVIDER"];
+/** Statuses where the driver may still be changed (assigned, not on the way yet). As the API checks. */
+const REASSIGNABLE: Booking["status"][] = ["DRIVER_ASSIGNED", "CONFIRMED"];
 
 /** What each email is, for the admin's email log. */
 const EMAIL_LABEL: Record<string, string> = {
@@ -51,6 +53,10 @@ const EMAIL_LABEL: Record<string, string> = {
   "no-driver-admin": "No driver yet (to admins)",
   "no-driver-rider": "Still finding a driver (to the rider)",
   "new-job-driver": "New job (to a driver)",
+  "new-booking-admin": "New booking (to admins)",
+  "new-job-fleet": "New ride (to a fleet)",
+  "job-assigned-driver": "Ride given (to the driver)",
+  "job-removed-driver": "Ride moved off (to the driver)",
 };
 
 const TRIP: Record<Booking["tripType"], string> = { ONE_WAY: "One way", ROUND_TRIP: "Round trip", HOURLY: "By the hour" };
@@ -77,14 +83,14 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
     throw error;
   }
   const [tz, classes] = await Promise.all([viewerTimeZone(), getFleet()]);
-  // Admins: who could take a ride with no driver, and every email about the ride.
+  // Admins give a ride with no driver to one; admins and the fleet can move a ride to another driver until it starts.
   const waiting = role === "admin" && b.status === "SEARCHING" && !b.driver;
-  const [candidates, emails] = role === "admin"
-    ? await Promise.all([
-      waiting ? api<AssignCandidate[]>(`/admin/bookings/${key}/candidates`).catch(() => null) : Promise.resolve(null),
-      api<EmailLogEntry[]>(`/admin/bookings/${key}/emails`).catch(() => null),
-    ])
-    : [null, null];
+  const changeable = (role === "admin" || role === "provider") && !!b.driver && REASSIGNABLE.includes(b.status);
+  const candidatesUrl = role === "admin" ? `/admin/bookings/${key}/candidates` : `/providers/me/bookings/${key}/candidates`;
+  const [candidates, emails] = await Promise.all([
+    waiting || changeable ? api<AssignCandidate[]>(candidatesUrl).catch(() => null) : Promise.resolve(null),
+    role === "admin" ? api<EmailLogEntry[]>(`/admin/bookings/${key}/emails`).catch(() => null) : Promise.resolve(null),
+  ]);
   const zone = pickupZone(b.pickupLat, b.pickupLng);
   const clock = clockAt(zone, new Date(b.scheduledAt));
   const editable = role === "admin" && ADMIN_EDITABLE.includes(b.status);
@@ -265,7 +271,12 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
         </div>
 
         <div className="space-y-5">
-          {waiting && <AssignDriverCard bookingId={b.id} candidates={candidates} urgent={isUrgent(b)} />}
+          {(waiting || changeable) && (
+            <AssignDriverCard
+              bookingId={b.id} candidates={candidates} urgent={waiting && isUrgent(b)}
+              scope={role === "provider" ? "provider" : "admin"} change={changeable}
+            />
+          )}
           {editable && (
             <EditBookingCard
               bookingId={b.id} zone={zone} zoneLabel={zoneName(zone, new Date(b.scheduledAt))}
