@@ -10,10 +10,12 @@ import { DatePicker } from "@/components/common/date-picker";
 import { TimePicker } from "@/components/common/time-picker";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { trackEvent } from "@/lib/analytics";
 import { clockAt, pickupZone, zonedInstant, zoneName } from "@/lib/pickup-time";
 import { draftFromParams, draftToParams, hoursLabel, MAX_BAGS, MAX_PASSENGERS, TRIP_TYPES } from "@/lib/booking";
 import type { HourlyOptions } from "@/lib/booking-options";
-import { AddressInput, addressProblem, type PlaceValue } from "./address-input";
+import { addressProblem, type PlaceValue } from "./address-input";
+import { AIRPORTS } from "@/lib/airports";
 import { PickupInput, type PickupValue } from "./pickup-input";
 import { Counter } from "./trip-needs";
 import type { BookingDraft, TripType } from "@/types";
@@ -87,6 +89,9 @@ export function QuickBookForm({
   const zoneLabel = mounted && draft.pickupLat !== undefined ? zoneName(zone) : undefined;
   const set = <K extends keyof BookingDraft>(k: K, v: BookingDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const destinationValue: PlaceValue = { address: draft.destination, lat: draft.destinationLat, lng: draft.destinationLng };
+  // A drop-off picked from the airport list shows as that airport, like the pickup does.
+  const destinationCode = AIRPORTS.find((a) => a.lat === draft.destinationLat && a.lng === draft.destinationLng)?.code;
+  const destinationPick = { ...destinationValue, code: destinationCode };
   const pickupValue: PickupValue = { code: draft.pickupCode, address: draft.pickup, lat: draft.pickupLat, lng: draft.pickupLng };
   const setPickup = (v: PickupValue) =>
     setDraft((d) => ({ ...d, pickupCode: v.code, pickup: v.address, pickupLat: v.lat, pickupLng: v.lng }));
@@ -146,6 +151,7 @@ export function QuickBookForm({
     }
     setErrors({});
     const at = draft.tripType === "immediate" ? undefined : zonedInstant(draft.date, draft.time, zone).toISOString();
+    trackEvent("Search", { trip: draft.tripType, airport: !!draft.pickupCode });
     router.push(`/book/vehicles?${draftToParams({ ...draft, at }).toString()}`);
   }
 
@@ -198,10 +204,10 @@ export function QuickBookForm({
           <span aria-hidden className="mx-4 h-px bg-border md:mx-0 md:my-3 md:h-auto md:w-px" />
 
           <BarSegment id="destination-bar" label={dropoffLabel} invalid={!!errors.destination} marker={<span className="size-2.5 rounded-[3px] bg-foreground" />} className="md:flex-[1.1]">
-            <AddressInput
-              id="destination-bar" value={destinationValue} onChange={setDestination}
+            <PickupInput
+              id="destination-bar" value={destinationPick} onChange={setDestination} label="Drop-off"
               placeholder={dropoffPlaceholder} invalid={!!errors.destination}
-              inputClassName="w-full bg-transparent pr-6 text-[15px] outline-none placeholder:text-muted-foreground"
+              inputClassName="w-full truncate bg-transparent pr-6 text-[15px] outline-none placeholder:text-muted-foreground"
             />
           </BarSegment>
 
@@ -301,10 +307,10 @@ export function QuickBookForm({
           />
           <div className="ml-11 mr-4 border-t" />
           <label htmlFor="destination" className="sr-only">Destination</label>
-          <AddressInput
-            id="destination" value={destinationValue} onChange={setDestination}
+          <PickupInput
+            id="destination" value={destinationPick} onChange={setDestination} label="Drop-off"
             placeholder={dropoffPlaceholder} invalid={!!errors.destination}
-            inputClassName="h-14 w-full rounded-b-xl bg-transparent pl-11 pr-10 text-[15px] outline-none placeholder:text-muted-foreground"
+            inputClassName="h-14 w-full truncate rounded-b-xl bg-transparent pl-11 pr-10 text-[15px] outline-none placeholder:text-muted-foreground"
           />
         </div>
         {locationError && <p role="alert" className="mt-1.5 text-xs text-destructive">{locationError}</p>}

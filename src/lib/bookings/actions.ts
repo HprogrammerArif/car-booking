@@ -49,7 +49,7 @@ export async function createBooking(_: BookResult | undefined, formData: FormDat
   }
   if (booking.status === "PENDING" && booking.payment?.clientSecret)
     return { ok: true, bookingId: booking.id, payment: booking.payment };
-  redirect(`/rides/${booking.id}`);
+  redirect(`/rides/${booking.id}?booked=1`);
 }
 
 const idSchema = z.string().min(1).max(64);
