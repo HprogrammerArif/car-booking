@@ -3,7 +3,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 import { api, ApiError, errorMessage } from "@/lib/api/server";
-import type { Invitation } from "@/lib/api/types";
+import type { Category, Invitation } from "@/lib/api/types";
 import { getSessionUser } from "@/lib/auth/session";
 import type { Role } from "@/lib/auth/roles";
 import { SITE_CONTENT_TAG } from "@/lib/site-content-tag";
@@ -305,7 +305,10 @@ export async function updatePricing(categoryId: string, values: { baseFare: stri
   return result;
 }
 
+const className = z.string().trim().min(2, "Give the class a name").max(60, "Keep the name under 60 characters");
+
 const displaySchema = z.object({
+  name: className,
   description: z.string().trim().min(2, "Add a short description").max(300, "Keep the description under 300 characters"),
   examples: z.string().trim().max(200, "Keep the examples under 200 characters"),
   etaLabel: z.string().trim().max(20, "Keep the wait time short, e.g. 5 min"),
@@ -322,6 +325,55 @@ export async function updateCategoryDisplay(categoryId: string, values: Record<s
   const parsed = displaySchema.safeParse(values);
   if (!id.safeParse(categoryId).success || !parsed.success) return { ok: false, error: parsed.error?.issues[0]?.message ?? "Please check the form." };
   const result = await run(() => api(`/admin/vehicle-categories/${path(categoryId)}`, { method: "PATCH", body: parsed.data }), "admin");
+  if (result.ok) updateTag(CATALOG_TAG);
+  return result;
+}
+
+const newCategorySchema = displaySchema.pick({ name: true, description: true, passengers: true, luggage: true }).extend({
+  baseFareCents: dollars(500),
+  perKmCents: dollars(20),
+  minimumFareCents: dollars(500),
+});
+
+/** A class id from its name: "Executive SUV" → "executive-suv", made unique against `taken`. */
+function classId(name: string, taken: string[]) {
+  let base = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 28).replace(/-+$/, "");
+  if (!/^[a-z][a-z0-9-]+$/.test(base)) base = `class-${base}`.replace(/-+$/, "").slice(0, 28);
+  let id = base;
+  for (let n = 2; taken.includes(id); n++) id = `${base}-${n}`;
+  return id;
+}
+
+/**
+ * Adds a vehicle class. It starts hidden from riders, so the admin can add its
+ * photo and check its prices before showing it. The API audits it.
+ */
+export async function createCategory(values: Record<string, string>): Promise<Result<{ id: string }>> {
+  const denied = await signedIn("admin");
+  if (denied) return denied;
+  const parsed = newCategorySchema.safeParse(values);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const { perKmCents, ...rest } = parsed.data;
+  try {
+    const existing = await api<Category[]>("/admin/vehicle-categories");
+    if (existing.some((c) => c.name.trim().toLowerCase() === rest.name.toLowerCase())) return { ok: false, error: `There's already a class called ${rest.name}.` };
+    const id = classId(rest.name, existing.map((c) => c.id));
+    const sortOrder = Math.min(1000, Math.max(0, ...existing.map((c) => c.sortOrder ?? 0)) + 1);
+    await api("/admin/vehicle-categories", { method: "POST", body: { id, ...rest, perKmBandCents: [perKmCents], active: false, sortOrder } });
+    updateTag(CATALOG_TAG);
+    revalidatePath("/dashboard/admin");
+    return { ok: true, data: { id } };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e), fields: e instanceof ApiError ? e.fields : undefined };
+  }
+}
+
+/** Shows a vehicle class to riders, or hides it. Booked rides in it are kept. */
+export async function setCategoryActive(categoryId: string, active: boolean): Promise<Result> {
+  const denied = await signedIn("admin");
+  if (denied) return denied;
+  if (!id.safeParse(categoryId).success) return { ok: false, error: "Unknown vehicle class" };
+  const result = await run(() => api(`/admin/vehicle-categories/${path(categoryId)}`, { method: "PATCH", body: { active } }), "admin");
   if (result.ok) updateTag(CATALOG_TAG);
   return result;
 }

@@ -3,12 +3,12 @@
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpRight, Check, CircleCheck, Copy, ImagePlus, Landmark, Loader2, Minus, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpRight, Check, CircleCheck, Copy, Eye, EyeOff, ImagePlus, Landmark, Loader2, Minus, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { acceptInvitation, addVehicle, updateHourlySettings, assignVehicle, inviteDriver, renewPapers, updateCompany, updateVehicle, setDriverPay, updateLicense, updatePaymentSettings, updateCancellationPolicy, updatePricing, updateTrustFacts, updateCategoryDisplay, uploadCategoryImage, removeCategoryImage, stripeLink, refreshPayouts, setDriverPayOnline, type Result } from "@/lib/dashboards/actions";
+import { acceptInvitation, addVehicle, updateHourlySettings, assignVehicle, inviteDriver, renewPapers, updateCompany, updateVehicle, setDriverPay, updateLicense, updatePaymentSettings, updateCancellationPolicy, updatePricing, updateTrustFacts, updateCategoryDisplay, uploadCategoryImage, removeCategoryImage, createCategory, setCategoryActive, stripeLink, refreshPayouts, setDriverPayOnline, type Result } from "@/lib/dashboards/actions";
 import type { CategoryDisplay, CompanyValues, PanelForm, PapersVehicle, PaymentSettings, PayoutRole, PricingCategory, StripeConnectState } from "@/lib/dashboards/types";
 import { isLocalUrl } from "@/lib/catalog-shared";
 import { money } from "@/lib/format";
@@ -406,8 +406,9 @@ function exampleFareCents(base: number, minimum: number, bands: number[], km: nu
   return Math.max(Math.round(total), minimum);
 }
 
-function PricingCard({ category }: { category: PricingCategory }) {
+function PricingCard({ category, lastShown }: { category: PricingCategory; lastShown: boolean }) {
   const { pending, error, submit } = useSubmit();
+  const visibility = useSubmit();
   const [baseFare, setBaseFare] = useState(toDollars(category.baseFareCents));
   const [minimumFare, setMinimumFare] = useState(toDollars(category.minimumFareCents));
   const [bands, setBands] = useState(category.perKmBandCents.map(toDollars));
@@ -416,10 +417,21 @@ function PricingCard({ category }: { category: PricingCategory }) {
   const field = `${category.id}-`;
 
   return (
-    <section className={card}>
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-[15px] font-semibold tracking-tight">{category.name}</h2>
-        {!category.active && <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">Hidden from riders</span>}
+    <section id={`class-${category.id}`} className={cn(card, "scroll-mt-4")}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <h2 className="truncate text-[15px] font-semibold tracking-tight">{category.name}</h2>
+          {!category.active && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">Hidden from riders</span>}
+        </div>
+        <Button
+          type="button" size="sm" variant="outline" className="h-8 text-xs"
+          disabled={visibility.pending || (category.active && lastShown)}
+          title={category.active && lastShown ? "Riders need at least one class to book" : undefined}
+          onClick={() => visibility.submit(() => setCategoryActive(category.id, !category.active), category.active ? `${category.name} is hidden from riders` : `${category.name} is now shown to riders`)}
+        >
+          {visibility.pending ? <Loader2 aria-hidden className="size-3.5 animate-spin" /> : category.active ? <EyeOff aria-hidden className="size-3.5" /> : <Eye aria-hidden className="size-3.5" />}
+          {category.active ? "Hide from riders" : "Show to riders"}
+        </Button>
       </div>
       <CategoryDisplayForm id={category.id} name={category.name} display={category.display} />
       <h3 className="mt-6 border-t pt-5 text-sm font-semibold">Prices</h3>
@@ -493,7 +505,7 @@ function CategoryDisplayForm({ id, name, display }: { id: string; name: string; 
   const { pending, error, submit } = useSubmit();
   const photo = useSubmit();
   const [values, setValues] = useState({
-    description: display.description, examples: display.examples, etaLabel: display.etaLabel,
+    name, description: display.description, examples: display.examples, etaLabel: display.etaLabel,
     passengers: String(display.passengers), luggage: String(display.luggage),
     imageAlt: display.imageAlt, photoCredit: display.photoCredit,
   });
@@ -549,8 +561,12 @@ function CategoryDisplayForm({ id, name, display }: { id: string; name: string; 
 
         <form
           className="space-y-3"
-          onSubmit={(e) => { e.preventDefault(); submit(() => updateCategoryDisplay(id, values), `${name} details saved`); }}
+          onSubmit={(e) => { e.preventDefault(); submit(() => updateCategoryDisplay(id, values), `${values.name.trim() || name} details saved`); }}
         >
+          <div className="space-y-1.5">
+            <Label htmlFor={`${field}name`}>Class name</Label>
+            <Input id={`${field}name`} required minLength={2} maxLength={60} value={values.name} onChange={set("name")} className="h-9" />
+          </div>
           <div className="space-y-1.5">
             <Label htmlFor={`${field}description`}>Description</Label>
             <textarea id={`${field}description`} required minLength={2} maxLength={300} rows={2} value={values.description} onChange={set("description")}
@@ -802,8 +818,85 @@ function TrustFactsForm({ facts: saved, defaults, usingDefaults }: { facts: stri
 }
 
 function PricingForm({ categories }: { categories: PricingCategory[] }) {
-  if (!categories.length) return <section className={card}><p className="text-sm text-muted-foreground">No vehicle classes yet.</p></section>;
-  return <div className="grid gap-5 lg:grid-cols-2">{categories.map((c) => <PricingCard key={c.id} category={c} />)}</div>;
+  const [adding, setAdding] = useState(false);
+  const added = useRef<string | null>(null);
+  const shown = categories.filter((c) => c.active).length;
+  // Once the new class arrives with the refresh, bring its card into view.
+  useEffect(() => {
+    const id = added.current;
+    if (!id || !categories.some((c) => c.id === id)) return;
+    added.current = null;
+    document.getElementById(`class-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [categories]);
+
+  return (
+    <div className="space-y-5">
+      {adding ? (
+        <NewCategoryForm onCancel={() => setAdding(false)} onAdded={(id) => { added.current = id; setAdding(false); }} />
+      ) : (
+        <div className="flex justify-end">
+          <Button type="button" className="rounded-full px-4" onClick={() => setAdding(true)}><Plus aria-hidden className="size-4" />Add vehicle class</Button>
+        </div>
+      )}
+      {categories.length === 0 && !adding && <section className={card}><p className="text-sm text-muted-foreground">No vehicle classes yet. Add one to start taking bookings.</p></section>}
+      <div className="grid gap-5 lg:grid-cols-2">{categories.map((c) => <PricingCard key={c.id} category={c} lastShown={shown <= 1} />)}</div>
+    </div>
+  );
+}
+
+/** A new vehicle class: name, capacity and starting prices. Photo and the rest are set on its card after. */
+function NewCategoryForm({ onCancel, onAdded }: { onCancel: () => void; onAdded: (id: string) => void }) {
+  const { pending, error, submit } = useSubmit();
+  const [values, setValues] = useState({ name: "", description: "", passengers: "4", luggage: "2", baseFare: "", perKm: "", minimumFare: "" });
+  const set = (k: keyof typeof values) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setValues((v) => ({ ...v, [k]: e.target.value }));
+  const money$ = (k: "baseFare" | "perKm" | "minimumFare") => (v: string) => setValues((s) => ({ ...s, [k]: v }));
+
+  return (
+    <section className={card} aria-labelledby="new-class-title">
+      <h2 id="new-class-title" className="text-[15px] font-semibold tracking-tight">New vehicle class</h2>
+      <p className="mt-1 text-sm text-muted-foreground">It starts hidden from riders. Add its photo and check its prices on its card, then show it.</p>
+      <form
+        className="mt-4 space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const name = values.name.trim();
+          submit(() => createCategory({ name, description: values.description, passengers: values.passengers, luggage: values.luggage, baseFareCents: values.baseFare, perKmCents: values.perKm, minimumFareCents: values.minimumFare || "0" }),
+            `${name} added. It's hidden from riders until you show it.`, (data) => data && onAdded(data.id));
+        }}
+      >
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_6rem_6rem]">
+          <div className="space-y-1.5">
+            <Label htmlFor="new-class-name">Class name</Label>
+            <Input id="new-class-name" required minLength={2} maxLength={60} value={values.name} onChange={set("name")} placeholder="Executive SUV" className="h-9" autoFocus />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="new-class-passengers">Passengers</Label>
+            <Input id="new-class-passengers" type="number" min={1} max={16} required value={values.passengers} onChange={set("passengers")} className="h-9" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="new-class-luggage">Bags</Label>
+            <Input id="new-class-luggage" type="number" min={0} max={16} required value={values.luggage} onChange={set("luggage")} className="h-9" />
+          </div>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="new-class-description">Description</Label>
+          <textarea id="new-class-description" required minLength={2} maxLength={300} rows={2} value={values.description} onChange={set("description")} placeholder="Roomy SUVs with leather seats, for groups and business trips."
+            className="w-full rounded-md border bg-transparent px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <MoneyInput id="new-class-base" label="Base fare" value={values.baseFare} onChange={money$("baseFare")} max={500} />
+          <MoneyInput id="new-class-km" label="Rate per km" value={values.perKm} onChange={money$("perKm")} max={20} />
+          <MoneyInput id="new-class-min" label="Minimum fare" value={values.minimumFare} onChange={money$("minimumFare")} max={500} />
+        </div>
+        <p className="text-xs text-muted-foreground">One rate per km to start. You can add distance bands and an hourly rate on its card.</p>
+        <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+          <Button type="button" variant="ghost" onClick={onCancel} disabled={pending}>Cancel</Button>
+          <Button type="submit" disabled={pending}>{pending && <Loader2 aria-hidden className="size-4 animate-spin" />}Add class</Button>
+        </div>
+        <Problem text={error} />
+      </form>
+    </section>
+  );
 }
 
 /**

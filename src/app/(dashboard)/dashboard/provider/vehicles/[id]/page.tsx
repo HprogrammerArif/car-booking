@@ -11,7 +11,7 @@ import { fleetBookingRow, STATE_FILTER } from "@/lib/dashboards/rows";
 import { viewerTimeZone } from "@/lib/time-zone";
 import { VehiclePhoto } from "@/components/dashboard/vehicle-photo";
 import { VehiclePhotos } from "@/components/dashboard/vehicle-photos";
-import { absoluteMediaUrl } from "@/lib/catalog";
+import { absoluteMediaUrl, getFleet } from "@/lib/catalog";
 import { DashboardSubpage } from "@/components/dashboard/dashboard-shell";
 import { loadOwnVehicle } from "@/components/dashboard/vehicle-data";
 import { PROVIDER_NAV } from "@/lib/dashboards/load";
@@ -19,7 +19,6 @@ import { buttonVariants } from "@/components/ui/button";
 import { requireRole } from "@/lib/auth/session";
 import { papersDue } from "@/lib/dashboards/papers";
 import { day, VEHICLE_STATUS } from "@/lib/format";
-import { VEHICLE_CATEGORIES } from "@/lib/mock/vehicle-categories";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Vehicle details", robots: { index: false } };
@@ -34,12 +33,13 @@ function editBlocked(status: string) {
 async function VehicleDetails({ params }: Pick<PageProps<"/dashboard/provider/vehicles/[id]">, "params">) {
   const { id } = await params;
   const user = await requireRole("provider", `/dashboard/provider/vehicles/${id}`);
-  const [v, rides, tz] = await Promise.all([
+  const [v, rides, tz, fleet] = await Promise.all([
     loadOwnVehicle(id),
     api<Page<Booking>>("/providers/me/bookings", { query: { vehicleId: id, limit: 20 } }).catch(() => null),
     viewerTimeZone(),
+    getFleet(),
   ]);
-  const look = VEHICLE_CATEGORIES.find((c) => c.id === v.categoryId);
+  const look = fleet.find((c) => c.id === v.categoryId);
   const due = papersDue(v);
   const blocked = editBlocked(v.status);
   const photos = (v.photos ?? []).map((p) => ({ id: p.id, src: absoluteMediaUrl(p.url)! }));
@@ -68,7 +68,7 @@ async function VehicleDetails({ params }: Pick<PageProps<"/dashboard/provider/ve
           <div className="relative aspect-[4/3] w-full shrink-0 overflow-hidden rounded-xl bg-muted sm:w-48">
             {cover
               ? <VehiclePhoto src={cover.src} alt={`${v.year} ${v.make} ${v.model}`} sizes="(min-width: 640px) 192px, 100vw" />
-              : <VehiclePhoto src={look!.image} alt={`${look!.name} class: ${look!.imageAlt.toLowerCase()}`} sizes="(min-width: 640px) 192px, 100vw" />}
+              : <VehiclePhoto src={look!.image} alt={look!.imageAlt ? `${look!.name} class: ${look!.imageAlt.toLowerCase()}` : `${look!.name} class`} sizes="(min-width: 640px) 192px, 100vw" />}
           </div>
         )}
         <div className="flex-1 space-y-2">
