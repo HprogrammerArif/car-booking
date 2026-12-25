@@ -1,36 +1,41 @@
 "use client";
 
-import { useId, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { ChevronDown, X } from "lucide-react";
+import { useId } from "react";
+import { Check, ChevronDown, Heart, X } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
-import { EASE } from "@/components/landing/reveal";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { FilterGroup, WorkItem } from "@/lib/dashboards/types";
+import { usd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { PriceHistogram } from "./price-histogram";
 
 export type Filters = { selected: Record<string, string[]>; range: [number, number]; favouritesOnly: boolean };
 
-function Group({ label, children }: { label: string; children: React.ReactNode }) {
-  const [open, setOpen] = useState(true);
+const chip = "inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium outline-none ring-1 transition-colors focus-visible:ring-2 focus-visible:ring-ring/50";
+const chipOff = "bg-background ring-foreground/10 hover:bg-muted";
+const chipOn = "bg-primary/15 ring-primary/40 text-foreground";
+
+/** A filter button that opens its choices underneath. `count` is how many are picked. */
+function FilterButton({ label, count, active, wide, children }: { label: string; count?: number; active: boolean; wide?: boolean; children: React.ReactNode }) {
   return (
-    <div className="border-t py-3.5">
-      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex w-full items-center justify-between rounded-md py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-        <span className="eyebrow text-[11px]">{label}</span>
-        <ChevronDown aria-hidden className={cn("size-3.5 text-muted-foreground transition-transform duration-300", open && "rotate-180")} />
-      </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.28, ease: EASE }} className="overflow-hidden">
-            <div className="pt-3">{children}</div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+    <Popover>
+      <PopoverTrigger className={cn(chip, active ? chipOn : chipOff)}>
+        {label}
+        {!!count && <span className="grid size-4.5 place-items-center rounded-full bg-primary text-[10px] tabular-nums text-primary-foreground">{count}</span>}
+        <ChevronDown aria-hidden className="size-3.5 text-muted-foreground" />
+      </PopoverTrigger>
+      <PopoverContent align="start" sideOffset={6} className={cn("gap-0.5 rounded-xl", wide ? "w-80 p-3" : "w-56 p-1.5")}>
+        {children}
+      </PopoverContent>
+    </Popover>
   );
 }
 
-export function FilterPanel({ groups, items, priceLabel, bounds, filters, showFavourites, onChange, onReset, dirty }: {
+/**
+ * The list's filters as a row of buttons, each opening its choices: one per
+ * group (status, class…), the price range, and favourites. Sits in the toolbar.
+ */
+export function FilterBar({ groups, items, priceLabel, bounds, filters, showFavourites, onChange, onReset, dirty }: {
   groups: FilterGroup[];
   items: WorkItem[];
   /** Unset: no price range. */
@@ -43,77 +48,79 @@ export function FilterPanel({ groups, items, priceLabel, bounds, filters, showFa
   dirty: boolean;
 }) {
   const uid = useId();
-
   const setValues = (key: string, values: string[]) => onChange({ ...filters, selected: { ...filters.selected, [key]: values } });
   const toggle = (key: string, option: string) => {
     const current = filters.selected[key] ?? [];
     setValues(key, current.includes(option) ? current.filter((v) => v !== option) : [...current, option]);
   };
+  const priceNarrowed = filters.range[0] !== bounds[0] || filters.range[1] !== bounds[1];
 
   return (
-    <div className="px-4 py-4">
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-[15px] font-semibold tracking-tight">Filter by</h2>
-        <button type="button" onClick={onReset} disabled={!dirty} className="inline-flex items-center gap-1 rounded-md text-xs text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40">
-          Reset all <X aria-hidden className="size-3" />
-        </button>
-      </div>
-
-      {showFavourites && (
-        <label className="flex cursor-pointer items-center justify-between border-t py-3.5">
-          <span className="eyebrow text-[11px]">Favourites only</span>
-          <span className="relative">
-            <input type="checkbox" role="switch" checked={filters.favouritesOnly} onChange={(e) => onChange({ ...filters, favouritesOnly: e.target.checked })} className="peer sr-only" />
-            <span className={cn("flex h-6 w-10 items-center rounded-full p-0.5 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-ring/50", filters.favouritesOnly ? "justify-end bg-primary" : "justify-start bg-foreground/20")}>
-              <motion.span layout transition={{ type: "spring", stiffness: 600, damping: 34 }} className="size-5 rounded-full bg-background shadow-sm" />
-            </span>
-          </span>
-        </label>
-      )}
-
-      {priceLabel && (
-        <Group label={priceLabel}>
-          <PriceHistogram label={priceLabel} prices={items.map((i) => i.price)} bounds={bounds} value={filters.range} onChange={(range) => onChange({ ...filters, range })} />
-        </Group>
-      )}
-
+    <>
       {groups.map((group) => {
-        const options = [...new Set(items.map((i) => i.facets[group.key]))];
+        const options = [...new Set(items.map((i) => i.facets[group.key]))].filter(Boolean);
+        if (options.length === 0) return null;
         const current = filters.selected[group.key] ?? [];
+        if (group.kind === "checks") {
+          return (
+            <FilterButton key={group.key} label={group.label} count={current.length} active={current.length > 0}>
+              {options.map((o) => {
+                const id = `${uid}-${group.key}-${o}`;
+                return (
+                  <label key={o} htmlFor={id} className="flex h-9 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-[13px] hover:bg-muted">
+                    <Checkbox id={id} checked={current.includes(o)} onCheckedChange={() => toggle(group.key, o)} />
+                    <span className="truncate">{o}</span>
+                  </label>
+                );
+              })}
+              {current.length > 0 && (
+                <button type="button" onClick={() => setValues(group.key, [])} className="mt-0.5 flex h-8 items-center rounded-lg px-2.5 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground">Clear</button>
+              )}
+            </FilterButton>
+          );
+        }
         return (
-          <Group key={group.key} label={group.label}>
-            {group.kind === "checks" ? (
-              <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
-                {options.map((o) => {
-                  const id = `${uid}-${group.key}-${o}`;
-                  return (
-                    <label key={o} htmlFor={id} className="flex min-w-0 cursor-pointer items-center gap-2 text-sm">
-                      <Checkbox id={id} checked={current.includes(o)} onCheckedChange={() => toggle(group.key, o)} />
-                      <span className="truncate">{o}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            ) : (
-              <div role="radiogroup" aria-label={group.label} className="flex flex-wrap gap-1.5">
-                {["Any", ...options].map((o) => {
-                  const on = o === "Any" ? current.length === 0 : current[0] === o;
-                  return (
-                    <button
-                      key={o} type="button" role="radio" aria-checked={on}
-                      onClick={() => setValues(group.key, o === "Any" ? [] : [o])}
-                      className={cn("relative h-8 rounded-full px-3 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50", on ? "text-primary-foreground" : "bg-muted/60 text-muted-foreground hover:text-foreground")}
-                    >
-                      {on && <motion.span layoutId={`${uid}-${group.key}`} className="absolute inset-0 rounded-full bg-primary" transition={{ type: "spring", stiffness: 500, damping: 36 }} />}
-                      <span className="relative">{o}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </Group>
+          <FilterButton key={group.key} label={current[0] ?? group.label} active={current.length > 0}>
+            <div role="radiogroup" aria-label={group.label} className="flex flex-col gap-0.5">
+              {["Any", ...options].map((o) => {
+                const on = o === "Any" ? current.length === 0 : current[0] === o;
+                return (
+                  <button
+                    key={o} type="button" role="radio" aria-checked={on}
+                    onClick={() => setValues(group.key, o === "Any" ? [] : [o])}
+                    className="flex h-9 items-center justify-between rounded-lg px-2.5 text-left text-[13px] outline-none hover:bg-muted focus-visible:bg-muted"
+                  >
+                    {o === "Any" ? `Any ${group.label.toLowerCase()}` : o}
+                    {on && <Check aria-hidden className="size-3.5 text-brand-ink" />}
+                  </button>
+                );
+              })}
+            </div>
+          </FilterButton>
         );
       })}
-    </div>
+
+      {priceLabel && items.length > 1 && (
+        <FilterButton label={priceNarrowed ? `${usd(filters.range[0])} – ${usd(filters.range[1])}` : priceLabel} active={priceNarrowed} wide>
+          <PriceHistogram label={priceLabel} prices={items.map((i) => i.price)} bounds={bounds} value={filters.range} onChange={(range) => onChange({ ...filters, range })} />
+        </FilterButton>
+      )}
+
+      {showFavourites && (
+        <button
+          type="button" aria-pressed={filters.favouritesOnly}
+          onClick={() => onChange({ ...filters, favouritesOnly: !filters.favouritesOnly })}
+          className={cn(chip, filters.favouritesOnly ? chipOn : chipOff)}
+        >
+          <Heart aria-hidden className={cn("size-3.5", filters.favouritesOnly && "fill-current")} />Favourites
+        </button>
+      )}
+
+      {dirty && (
+        <button type="button" onClick={onReset} className="inline-flex h-9 items-center gap-1 rounded-full px-2.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
+          Clear filters <X aria-hidden className="size-3.5" />
+        </button>
+      )}
+    </>
   );
 }
