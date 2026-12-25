@@ -15,7 +15,8 @@ import { ApiError } from "@/lib/api/server";
 import type { QuoteResponse } from "@/lib/api/types";
 import { draftFromParams, draftToParams, canPrice, paramsFromRecord } from "@/lib/booking";
 import { getQuotes } from "@/lib/bookings/quotes";
-import { VEHICLE_CATEGORIES } from "@/lib/mock/vehicle-categories";
+import { getFleet } from "@/lib/catalog";
+import { isLocalUrl } from "@/lib/catalog-shared";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +27,8 @@ async function VehiclesPageContent({ searchParams }: Pick<PageProps<"/book/vehic
   const edit = `/book?${draftToParams(draft).toString()}`;
   if (!canPrice(draft)) redirect(edit);
 
+  // Each class's photo as the admin set it, so a newly added class shows its own.
+  const fleet = await getFleet();
   let priced: QuoteResponse | null = null;
   let problem: string | null = null;
   try {
@@ -54,12 +57,12 @@ async function VehiclesPageContent({ searchParams }: Pick<PageProps<"/book/vehic
           {quotes.map((q) => {
             const href = `/book/review?${draftToParams({ ...draft, categoryId: q.categoryId }).toString()}`;
             const picked = q.categoryId === draft.categoryId;
-            const look = VEHICLE_CATEGORIES.find((c) => c.id === q.categoryId);
+            const look = fleet.find((c) => c.id === q.categoryId);
             return (
               <div key={q.categoryId} className={cn("grid grid-cols-[6rem_minmax(0,1fr)] gap-x-4 gap-y-3 rounded-2xl border bg-card p-4 sm:flex sm:items-center sm:p-5", picked && "border-primary ring-2 ring-primary/30")}>
                 {look ? (
                   <div className="relative aspect-[4/3] w-24 shrink-0 self-start overflow-hidden rounded-xl bg-muted sm:w-36 sm:self-center">
-                    <Image src={look.image} alt={`${q.categoryName} class: ${look.imageAlt.toLowerCase()}`} fill sizes="(min-width: 640px) 144px, 96px" className="object-cover" />
+                    <Image src={look.image} alt={look.imageAlt ? `${q.categoryName} class: ${look.imageAlt.toLowerCase()}` : `${q.categoryName} class`} fill sizes="(min-width: 640px) 144px, 96px" unoptimized={isLocalUrl(look.image)} className="object-cover" />
                   </div>
                 ) : (
                   <div className="grid aspect-[4/3] w-24 shrink-0 place-items-center self-start rounded-xl bg-primary/10 text-brand-ink sm:w-36 sm:self-center"><CarFront className="size-7" /></div>
