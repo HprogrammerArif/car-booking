@@ -65,7 +65,7 @@ export async function setJobAlerts(on: boolean): Promise<AccountResult> {
   return call(() => api("/me", { method: "PATCH", body: { newJobEmails: on === true } }));
 }
 
-const TOPICS = ["receipts", "reminders", "no-driver"] as const;
+const TOPICS = ["receipts", "reminders", "no-driver", "new-bookings"] as const;
 
 /** The emails the person turned off (the rest still come). */
 export async function setEmailOptOut(off: string[]): Promise<AccountResult> {

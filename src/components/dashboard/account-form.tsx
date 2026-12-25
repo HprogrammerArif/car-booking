@@ -161,8 +161,14 @@ function PasswordCard({ hasPassword }: { hasPassword: boolean }) {
 const EMAIL_CHOICES: Record<AccountSettings["role"], { topic: EmailTopic; label: string; hint: string }[]> = {
   customer: [{ topic: "receipts", label: "Receipts after each ride", hint: "You can still download every receipt from My rides." }],
   driver: [{ topic: "reminders", label: "Reminders before my license expires", hint: "30 and 7 days before. An expired license stops new jobs." }],
-  provider: [{ topic: "reminders", label: "Reminders before papers expire", hint: "Your cars' registration and insurance, and your drivers' licenses, 30 and 7 days before." }],
-  admin: [{ topic: "no-driver", label: "Rides starting soon with no driver", hint: "Sent when pickup is under 2 hours away and no driver has accepted." }],
+  provider: [
+    { topic: "new-bookings", label: "New rides my drivers can take", hint: "Sent when a ride is booked that one of your drivers and cars fits, so you can assign it." },
+    { topic: "reminders", label: "Reminders before papers expire", hint: "Your cars' registration and insurance, and your drivers' licenses, 30 and 7 days before." },
+  ],
+  admin: [
+    { topic: "new-bookings", label: "Every new booking", hint: "Sent when a ride is booked (and paid, when paying online)." },
+    { topic: "no-driver", label: "Rides starting soon with no driver", hint: "Sent when pickup is under 2 hours away and no driver has accepted." },
+  ],
 };
 
 function EmailsCard({ account }: { account: AccountSettings }) {

@@ -1,4 +1,4 @@
-import type { AdminFixedRoute, EmailTopic, SavedPlace } from "@/lib/api/types";
+import type { AdminFixedRoute, AssignCandidate, EmailTopic, SavedPlace } from "@/lib/api/types";
 import type { VehicleCategoryId } from "@/types";
 import type { RevenueRange } from "./revenue";
 
@@ -147,7 +147,19 @@ export type PanelForm =
   /** What a rider pays to cancel after a driver accepts. */
   | { type: "cancellation"; feePercent: number; freeHours: number }
   /** A fleet's next 7 days: who's driving what, by day. */
-  | { type: "schedule"; days: ScheduleDay[] };
+  | { type: "schedule"; days: ScheduleDay[] }
+  /** Open rides the fleet's drivers could take, to give to one of them. */
+  | { type: "open-jobs"; jobs: OpenJobItem[] };
+
+/** An open ride as the fleet's "Open rides" list shows it. */
+export type OpenJobItem = {
+  id: string; reference: string; when: string; pickup: string; dropoff: string;
+  /** "Comfort · One way, 9.1 mi · 2 passengers, 1 bag". */
+  meta: string;
+  /** The fleet's share of the fare, formatted. */
+  share: string;
+  candidates: AssignCandidate[];
+};
 
 /** One day of a fleet's schedule. `clash`: the driver has another ride then. */
 export type ScheduleDay = {

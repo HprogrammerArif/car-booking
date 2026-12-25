@@ -493,12 +493,17 @@ export async function updateHourlySettings(values: { enabled: boolean; minHours:
 }
 
 /** Admin: put a driver and one of their cars on a ride that has none. */
-export async function assignDriver(bookingId: string, driverId: string, vehicleId: string): Promise<Result> {
-  const denied = await signedIn("admin");
+/** Gives a ride to a driver and car, or moves it to another: admins for any ride, a fleet for open rides and its own. */
+export async function assignDriver(bookingId: string, driverId: string, vehicleId: string, scope: "admin" | "provider" = "admin"): Promise<Result> {
+  const denied = await signedIn(scope);
   if (denied) return denied;
   if (![bookingId, driverId, vehicleId].every((v) => id.safeParse(v).success)) return { ok: false, error: "Choose a driver" };
-  const res = await run(() => api(`/admin/bookings/${path(bookingId)}/assign`, { method: "POST", body: { driverId, vehicleId } }), "admin");
-  if (res.ok) revalidatePath(`/dashboard/admin/rides/${bookingId}`);
+  const url = scope === "admin" ? `/admin/bookings/${path(bookingId)}/assign` : `/providers/me/bookings/${path(bookingId)}/assign`;
+  const res = await run(() => api(url, { method: "POST", body: { driverId, vehicleId } }), scope);
+  if (res.ok) {
+    revalidatePath(`/dashboard/${scope}/rides/${bookingId}`);
+    if (scope === "provider") revalidatePath("/dashboard/provider");
+  }
   return res;
 }
 

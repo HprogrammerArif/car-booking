@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { FixedRoutesForm } from "./fixed-routes-form";
 import { AccountForm } from "./account-form";
 import { ScheduleCard } from "./schedule-card";
+import { OpenJobsCard } from "./admin-ride-tools";
 import { PHOTO_MAX_BYTES, PHOTO_TYPES, shrinkPhoto } from "@/lib/photo-shrink";
 
 const card = "rounded-2xl bg-card p-5 ring-1 ring-foreground/5";
@@ -903,6 +904,7 @@ export function PanelForms({ forms }: { forms: PanelForm[] }) {
           case "license": return <LicenseForm key="license" licenseNumber={f.licenseNumber} licenseState={f.licenseState} licenseExpiresAt={f.licenseExpiresAt} />;
           case "schedule": return <ScheduleCard key="schedule" days={f.days} />;
           case "cancellation": return <CancellationForm key="cancellation" feePercent={f.feePercent} freeHours={f.freeHours} />;
+          case "open-jobs": return <OpenJobsCard key="open-jobs" jobs={f.jobs} />;
         }
       })}
     </div>
