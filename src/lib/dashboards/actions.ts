@@ -18,7 +18,7 @@ const id = z.string().min(1).max(64);
 const note = z.string().trim().min(2, "Give a short reason").max(500).optional();
 
 const opSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("job.accept"), id }),
+  z.object({ kind: z.literal("job.accept"), id, seatsConfirmed: z.boolean().optional() }),
   z.object({ kind: z.literal("job.status"), id, status: z.enum(["DRIVER_EN_ROUTE", "DRIVER_ARRIVED", "IN_PROGRESS", "COMPLETED"]) }),
   z.object({ kind: z.literal("job.release"), id }),
   z.object({ kind: z.literal("vehicle.availability"), id, status: z.enum(["AVAILABLE", "TEMPORARILY_UNAVAILABLE", "MAINTENANCE"]) }),
@@ -77,7 +77,7 @@ export async function runOp(raw: Op, input?: string): Promise<Result> {
   return run(() => {
     switch (op.kind) {
       case "job.accept":
-        return api(`/jobs/${path(op.id)}/accept`, { method: "POST", body: {} });
+        return api(`/jobs/${path(op.id)}/accept`, { method: "POST", body: op.seatsConfirmed ? { seatsConfirmed: true } : {} });
       case "job.status":
         return api(`/jobs/${path(op.id)}/status`, { method: "POST", body: { status: op.status } });
       case "job.release":
@@ -557,12 +557,12 @@ export async function updateChildSeatFee(feeCents: number): Promise<Result> {
 
 /** Admin: put a driver and one of their cars on a ride that has none. */
 /** Gives a ride to a driver and car, or moves it to another: admins for any ride, a fleet for open rides and its own. */
-export async function assignDriver(bookingId: string, driverId: string, vehicleId: string, scope: "admin" | "provider" = "admin"): Promise<Result> {
+export async function assignDriver(bookingId: string, driverId: string, vehicleId: string, scope: "admin" | "provider" = "admin", seatsConfirmed = false): Promise<Result> {
   const denied = await signedIn(scope);
   if (denied) return denied;
   if (![bookingId, driverId, vehicleId].every((v) => id.safeParse(v).success)) return { ok: false, error: "Choose a driver" };
   const url = scope === "admin" ? `/admin/bookings/${path(bookingId)}/assign` : `/providers/me/bookings/${path(bookingId)}/assign`;
-  const res = await run(() => api(url, { method: "POST", body: { driverId, vehicleId } }), scope);
+  const res = await run(() => api(url, { method: "POST", body: { driverId, vehicleId, ...(seatsConfirmed && { seatsConfirmed: true }) } }), scope);
   if (res.ok) {
     revalidatePath(`/dashboard/${scope}/rides/${bookingId}`);
     if (scope === "provider") revalidatePath("/dashboard/provider");

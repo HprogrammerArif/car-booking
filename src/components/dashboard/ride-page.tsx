@@ -180,7 +180,7 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
             {facts.map(([k, v]) => (
               <div key={k} className="bg-card px-3.5 py-3">
                 <dt className="text-xs text-muted-foreground">{k}</dt>
-                <dd className="mt-0.5 truncate text-[15px] font-semibold tabular-nums">{v}</dd>
+                <dd className="mt-0.5 text-[15px] font-semibold leading-snug tabular-nums [overflow-wrap:anywhere]">{v}</dd>
               </div>
             ))}
           </dl>
@@ -304,7 +304,7 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
           {(waiting || changeable) && (
             <AssignDriverCard
               bookingId={b.id} candidates={candidates} urgent={waiting && isUrgent(b)}
-              scope={role === "provider" ? "provider" : "admin"} change={changeable}
+              scope={role === "provider" ? "provider" : "admin"} change={changeable} seats={seats || undefined}
             />
           )}
           {editable && (

@@ -39,8 +39,10 @@ const pairOf = (c: AssignCandidate) => `${c.driverId}:${c.vehicleId}`;
  * A driver-and-car picker with its button. Busy drivers are listed but can't be
  * picked; the ride's current driver is left out. `showFleet` names each car's fleet (admins).
  */
-function AssignForm({ bookingId, candidates, scope, change, inputId, showFleet, compact, onDone }: {
+function AssignForm({ bookingId, candidates, scope, change, inputId, showFleet, compact, seats, onDone }: {
   bookingId: string; candidates: AssignCandidate[]; scope: "admin" | "provider"; change: boolean; inputId: string; showFleet: boolean; compact?: boolean;
+  /** "1 toddler seat": the ride needs these, so whoever assigns confirms the driver will bring them. */
+  seats?: string;
   /** Runs once the ride is given, e.g. to take it off a list. */
   onDone?: () => void;
 }) {
@@ -49,13 +51,14 @@ function AssignForm({ bookingId, candidates, scope, change, inputId, showFleet, 
   const free = others.filter((c) => !c.busyWith);
   const [choice, setChoice] = useState(free[0] ? pairOf(free[0]) : "");
   const [driverId, vehicleId] = choice.split(":");
+  const [seatsOk, setSeatsOk] = useState(false);
   const label = change ? "Change driver" : "Assign driver";
   if (others.length === 0)
     return <p className={cn("text-sm text-muted-foreground", !compact && "mt-4")}>{change ? "No other driver has a car that fits this ride." : "None of your drivers has a car that fits this ride."}</p>;
   return (
     <form
-      className={cn(compact ? "flex flex-col gap-2 sm:flex-row sm:items-end" : "mt-4 space-y-3")}
-      onSubmit={(e) => { e.preventDefault(); if (driverId) go(() => assignDriver(bookingId, driverId, vehicleId, scope), change ? "Driver changed" : "Driver assigned", onDone); }}
+      className={cn(compact ? "flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end" : "mt-4 space-y-3")}
+      onSubmit={(e) => { e.preventDefault(); if (driverId) go(() => assignDriver(bookingId, driverId, vehicleId, scope, !!seats && seatsOk), change ? "Driver changed" : "Driver assigned", onDone); }}
     >
       <div className="min-w-0 flex-1 space-y-1.5">
         <Label htmlFor={inputId} className={cn(compact && "sr-only")}>{change ? "New driver and car" : "Driver and car"}</Label>
@@ -68,7 +71,13 @@ function AssignForm({ bookingId, candidates, scope, change, inputId, showFleet, 
           ))}
         </select>
       </div>
-      <Button type="submit" disabled={pending || !driverId} className={cn(compact && "shrink-0")}>{pending && <Loader2 aria-hidden className="size-4 animate-spin" />}{label}</Button>
+      {seats && (
+        <label className={cn("flex cursor-pointer items-start gap-2.5 rounded-lg bg-primary/10 px-3 py-2 text-sm", compact && "sm:order-first sm:basis-full")}>
+          <input type="checkbox" required checked={seatsOk} onChange={(e) => setSeatsOk(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-primary" />
+          <span><span className="font-medium">The driver will bring and install {seats}</span><span className="block text-muted-foreground">Check with them first: the rider is counting on it.</span></span>
+        </label>
+      )}
+      <Button type="submit" disabled={pending || !driverId || (!!seats && !seatsOk)} className={cn(compact && "shrink-0")}>{pending && <Loader2 aria-hidden className="size-4 animate-spin" />}{label}</Button>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </form>
   );
@@ -78,8 +87,8 @@ function AssignForm({ bookingId, candidates, scope, change, inputId, showFleet, 
  * Admin or fleet: give a ride with no driver to one, or (`change`) move a ride to
  * another driver and car before it sets off.
  */
-export function AssignDriverCard({ bookingId, candidates, urgent, scope = "admin", change = false }: {
-  bookingId: string; candidates: AssignCandidate[] | null; urgent: boolean; scope?: "admin" | "provider"; change?: boolean;
+export function AssignDriverCard({ bookingId, candidates, urgent, scope = "admin", change = false, seats }: {
+  bookingId: string; candidates: AssignCandidate[] | null; urgent: boolean; scope?: "admin" | "provider"; change?: boolean; seats?: string;
 }) {
   const fleet = scope === "provider";
   return (
@@ -100,7 +109,7 @@ export function AssignDriverCard({ bookingId, candidates, urgent, scope = "admin
       ) : candidates.length === 0 && !change ? (
         <p className="mt-4 text-sm text-muted-foreground">No driver has a car that fits this ride. Cancel and refund it, or ask a fleet to add one.</p>
       ) : (
-        <AssignForm bookingId={bookingId} candidates={candidates} scope={scope} change={change} inputId="assign-driver" showFleet={!fleet} />
+        <AssignForm bookingId={bookingId} candidates={candidates} scope={scope} change={change} inputId="assign-driver" showFleet={!fleet} seats={seats} />
       )}
     </section>
   );
@@ -132,7 +141,7 @@ export function OpenJobsCard({ jobs: all }: { jobs: OpenJobItem[] }) {
                 <p className="truncate text-muted-foreground">to {j.dropoff}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{j.meta} · {j.reference}</p>
               </div>
-              <AssignForm bookingId={j.id} candidates={j.candidates} scope="provider" change={false} inputId={`open-${j.id}`} showFleet={false} compact onDone={() => setGiven((g) => [...g, j.id])} />
+              <AssignForm bookingId={j.id} candidates={j.candidates} scope="provider" change={false} inputId={`open-${j.id}`} showFleet={false} compact seats={j.seats} onDone={() => setGiven((g) => [...g, j.id])} />
             </li>
           ))}
         </ul>
