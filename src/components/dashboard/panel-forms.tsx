@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { acceptInvitation, addVehicle, updateHourlySettings, assignVehicle, inviteDriver, renewPapers, updateCompany, updateVehicle, setDriverPay, updateLicense, updatePaymentSettings, updateCancellationPolicy, updatePricing, updateTrustFacts, updateCategoryDisplay, uploadCategoryImage, removeCategoryImage, createCategory, setCategoryActive, stripeLink, refreshPayouts, setDriverPayOnline, type Result } from "@/lib/dashboards/actions";
+import { acceptInvitation, addVehicle, updateHourlySettings, updateChildSeatFee, assignVehicle, inviteDriver, renewPapers, updateCompany, updateVehicle, setDriverPay, updateLicense, updatePaymentSettings, updateCancellationPolicy, updatePricing, updateTrustFacts, updateCategoryDisplay, uploadCategoryImage, removeCategoryImage, createCategory, setCategoryActive, stripeLink, refreshPayouts, setDriverPayOnline, type Result } from "@/lib/dashboards/actions";
 import type { CategoryDisplay, CompanyValues, PanelForm, PapersVehicle, PaymentSettings, PayoutRole, PricingCategory, StripeConnectState } from "@/lib/dashboards/types";
 import { isLocalUrl } from "@/lib/catalog-shared";
 import { money } from "@/lib/format";
@@ -989,6 +989,7 @@ export function PanelForms({ forms }: { forms: PanelForm[] }) {
           case "vehicle": return <VehicleForm key="vehicle" categories={f.categories} />;
           case "pricing": return <PricingForm key="pricing" categories={f.categories} />;
           case "hourly": return <HourlyForm key="hourly" enabled={f.enabled} minHours={f.minHours} maxHours={f.maxHours} ratedClasses={f.ratedClasses} />;
+          case "child-seats": return <ChildSeatsForm key="child-seats" feeCents={f.feeCents} />;
           case "fixed-routes": return <FixedRoutesForm key="fixed-routes" routes={f.routes} categories={f.categories} />;
           case "payments": return <PaymentsForm key="payments" settings={f.settings} />;
           case "trust-facts": return <TrustFactsForm key="trust-facts" facts={f.facts} defaults={f.defaults} usingDefaults={f.usingDefaults} />;
@@ -1006,6 +1007,28 @@ export function PanelForms({ forms }: { forms: PanelForm[] }) {
 }
 
 /** Hourly bookings: whether riders can book a car by the hour, and for how long. */
+function ChildSeatsForm({ feeCents }: { feeCents: number }) {
+  const { pending, error, submit } = useSubmit();
+  const [fee, setFee] = useState((feeCents / 100).toFixed(2));
+  const cents = Math.round(Number(fee) * 100);
+  const valid = fee.trim() !== "" && Number.isFinite(cents) && cents >= 0;
+  return (
+    <section className={card}>
+      <h2 className="text-[15px] font-semibold tracking-tight">Child car seats</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Riders can ask for up to 3 infant, toddler or booster seats. The driver brings and installs them. Set 0 to include them free; any fee is added once per seat to the fare.</p>
+      <form className="mt-4 flex flex-wrap items-end gap-4" onSubmit={(e) => { e.preventDefault(); submit(() => updateChildSeatFee(cents), "Child seat fee saved"); }}>
+        <div className="space-y-1.5">
+          <Label htmlFor="child-seat-fee">Fee per seat</Label>
+          <div className="flex items-center gap-2"><span className="text-sm text-muted-foreground">$</span><Input id="child-seat-fee" type="number" inputMode="decimal" min={0} max={100} step={0.01} required value={fee} onChange={(e) => setFee(e.target.value)} className="h-9 w-24" /></div>
+        </div>
+        <Button type="submit" disabled={pending || !valid || cents === feeCents}>{pending && <Loader2 aria-hidden className="size-4 animate-spin" />}Save</Button>
+        <p className="w-full text-sm text-muted-foreground">{valid ? (cents === 0 ? "Riders see: Free of charge." : `Riders see: $${(cents / 100).toFixed(2)} per seat.`) : "Enter an amount, or 0 for free."}</p>
+        <Problem text={error} />
+      </form>
+    </section>
+  );
+}
+
 function HourlyForm({ enabled, minHours, maxHours, ratedClasses }: { enabled: boolean; minHours: number; maxHours: number; ratedClasses: number }) {
   const { pending, error, submit } = useSubmit();
   const [on, setOn] = useState(enabled);

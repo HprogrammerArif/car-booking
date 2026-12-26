@@ -13,6 +13,7 @@ import { createBooking, syncPayment } from "@/lib/bookings/actions";
 import { money } from "@/lib/format";
 import type { PayNow } from "@/lib/payments";
 import { useErrorToast } from "@/lib/use-error-toast";
+import { tidyFlight } from "@/lib/ride-extras";
 
 /**
  * Books the quoted ride. The price comes from the signed quote, so it can't be changed here.
@@ -21,7 +22,9 @@ import { useErrorToast } from "@/lib/use-error-toast";
  * On phones the button sits in a bar pinned to the bottom of the screen, with the price
  * beside it, so the rider can read the trip above and confirm without hunting for it.
  */
-export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, heldForMs, tripKey, loginHref }: {
+export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, heldForMs, tripKey, loginHref, airport }: {
+  /** The pickup is an airport: ask for the arrival flight. */
+  airport?: boolean;
   quoteToken: string; fareLabel: string; fareCents: number; pay: PayNow | null;
   /** How long this price is still good for, measured on the server when the page was made. */
   heldForMs?: number;
@@ -51,6 +54,7 @@ export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, held
       passengerName: text("passengerName"),
       passengerPhone: text("passengerPhone"),
       notes: text("notes"),
+      flightNumber: text("flightNumber"),
     });
     setLeaving(true);
     router.push(loginHref);
@@ -109,7 +113,7 @@ export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, held
       {pay && <PayBreakdown pay={pay} fareCents={fareCents} className="md:hidden" />}
       {left !== undefined && <PriceHold left={left} fareCents={fareCents} onRefresh={fresh} />}
       {/* Remounts with the saved details once they're read in the browser. */}
-      <TripDetails key={saved ? "saved" : "new"} initial={saved} />
+      <TripDetails key={saved ? "saved" : "new"} initial={saved} airport={airport} />
       {state && !state.ok && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{state.error}</p>}
       <p className="text-xs text-muted-foreground">By booking you agree to the <a href="/terms" target="_blank" className="underline underline-offset-4">terms</a>. You can cancel from the ride page before your ride starts.</p>
 
@@ -139,12 +143,32 @@ export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, held
   );
 }
 
-/** Booking for someone else, and notes for the driver. */
-function TripDetails({ initial }: { initial: SavedDetails | null }) {
+/** The arrival flight (airport pickups), booking for someone else, and notes for the driver. */
+function TripDetails({ initial, airport }: { initial: SavedDetails | null; airport?: boolean }) {
   const [forSomeone, setForSomeone] = useState(initial?.forSomeone ?? false);
   const [passengerPhone, setPassengerPhone] = useState(initial?.passengerPhone ?? "");
+  const [flight, setFlight] = useState(initial?.flightNumber ?? "");
+  const [flightError, setFlightError] = useState<string>();
+  const checkFlight = () => {
+    if (!flight.trim()) return setFlightError(undefined);
+    const tidy = tidyFlight(flight);
+    if (tidy) { setFlight(tidy); setFlightError(undefined); } else setFlightError("Enter your flight number like AA 1234.");
+  };
   return (
     <>
+      {airport && (
+        <div className="space-y-1.5">
+          <Label htmlFor="flightNumber">Arrival flight number <span className="font-normal text-muted-foreground">(recommended)</span></Label>
+          <Input
+            id="flightNumber" name="flightNumber" value={flight} maxLength={12} autoComplete="off" autoCapitalize="characters" spellCheck={false}
+            placeholder="e.g. AA 1234" onChange={(e) => setFlight(e.target.value)} onBlur={checkFlight}
+            aria-invalid={!!flightError} aria-describedby="flightNumber-hint" className="uppercase placeholder:normal-case"
+          />
+          {flightError
+            ? <p id="flightNumber-hint" role="alert" className="text-xs text-destructive">{flightError}</p>
+            : <p id="flightNumber-hint" className="text-xs text-muted-foreground">We share it with your driver so they can follow your flight and time your pickup to the landing. You can add or change it later on your ride page.</p>}
+        </div>
+      )}
       <div className="space-y-3 rounded-xl border p-3">
         <label className="flex cursor-pointer items-start gap-3 text-sm">
           <input type="checkbox" name="forSomeone" checked={forSomeone} onChange={(e) => setForSomeone(e.target.checked)} className="mt-0.5 size-4 accent-primary" />
@@ -176,7 +200,7 @@ function TripDetails({ initial }: { initial: SavedDetails | null }) {
 }
 
 /** What a guest typed, kept for the trip in this tab while they log in or sign up. */
-type SavedDetails = { tripKey: string; forSomeone: boolean; passengerName: string; passengerPhone: string; notes: string };
+type SavedDetails = { tripKey: string; forSomeone: boolean; passengerName: string; passengerPhone: string; notes: string; flightNumber?: string };
 const SAVED_KEY = "rezerve:checkout-details";
 const noSubscribe = () => () => {};
 

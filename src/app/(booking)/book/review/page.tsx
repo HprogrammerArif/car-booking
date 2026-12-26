@@ -14,6 +14,7 @@ import { canPrice, draftFromParams, draftToParams, paramsFromRecord } from "@/li
 import { getQuotes } from "@/lib/bookings/quotes";
 import { payNowFor, paymentsOn } from "@/lib/payments";
 import { getPaymentConfig } from "@/lib/payments-server";
+import { isAirportPickup } from "@/lib/ride-extras";
 
 export const metadata: Metadata = { title: "Review & confirm" };
 
@@ -54,7 +55,7 @@ async function ReviewPageContent({ searchParams }: Pick<PageProps<"/book/review"
           </div>
         )}
         <BookingSummary draft={draft} route={route} fare={quote ? { label: quote.categoryName, cents: quote.fareCents, breakdown: quote.breakdown } : undefined} />
-        {quote && <ConfirmBookingForm key={quote.quoteToken} tripKey={query} loginHref={loginHref} heldForMs={heldForMs} quoteToken={quote.quoteToken} fareLabel={`${quote.categoryName}${draft.tripType === "round-trip" ? " · round trip" : ""}`} fareCents={quote.fareCents} pay={paymentsOn(config) ? payNowFor(quote.fareCents, config!) : null} />}
+        {quote && <ConfirmBookingForm key={quote.quoteToken} tripKey={query} airport={isAirportPickup(draft.pickup, draft.pickupCode)} loginHref={loginHref} heldForMs={heldForMs} quoteToken={quote.quoteToken} fareLabel={`${quote.categoryName}${draft.tripType === "round-trip" ? " · round trip" : ""}`} fareCents={quote.fareCents} pay={paymentsOn(config) ? payNowFor(quote.fareCents, config!) : null} />}
       </div>
     </div>
   );

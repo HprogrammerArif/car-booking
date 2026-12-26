@@ -2,6 +2,7 @@ import "server-only";
 import { api } from "@/lib/api/server";
 import type { QuoteResponse } from "@/lib/api/types";
 import { apiTrip } from "@/lib/booking";
+import { apiSeats, seatTotal } from "@/lib/ride-extras";
 import type { BookingDraft } from "@/types";
 
 /** A draft that can be priced (see canPrice): hourly bookings may have no drop-off. */
@@ -27,6 +28,7 @@ export async function getQuotes(draft: Routed, categoryId?: string) {
       tripType,
       passengers: draft.passengers,
       luggage: draft.bags ?? 0,
+      ...(seatTotal(draft) > 0 && { childSeats: apiSeats(draft) }),
       via: draft.via ?? [],
       ...(timing === "SCHEDULED" && { scheduledAt: draft.at }),
       ...(categoryId && { categoryId }),

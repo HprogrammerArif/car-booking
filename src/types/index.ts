@@ -70,5 +70,9 @@ export interface BookingDraft {
   categoryId?: string;
   /** Hourly bookings: how many hours. */
   hours?: number;
+  /** Child car seats asked for, by type. Each adds the seat fee to the fare. */
+  infantSeats?: number;
+  toddlerSeats?: number;
+  boosterSeats?: number;
 }
 

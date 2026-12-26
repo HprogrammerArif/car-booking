@@ -1,5 +1,6 @@
 import type { BookingDraft, TripType } from "@/types";
 import { airportAddress, airportByCode } from "@/lib/airports";
+import { MAX_CHILD_SEATS, seatTotal } from "@/lib/ride-extras";
 
 /** How the ride form offers timing and direction. "one-way" is kept for older links and means a scheduled one-way ride. */
 export const TRIP_TYPES: { value: TripType; label: string }[] = [
@@ -24,13 +25,16 @@ export const tripLabel = (tripType: TripType) =>
 /** "4 hours". */
 export const hoursLabel = (hours: number) => `${hours} ${hours === 1 ? "hour" : "hours"}`;
 
+/** Child seat counts are left out of links when zero. */
+const SEAT_PARAMS = new Set(["infantSeats", "toddlerSeats", "boosterSeats"]);
+
 /** With an airport pickup, its address and coordinates aren't written: they come from `pickupCode`. */
 const DERIVED = new Set(["pickup", "pickupLat", "pickupLng"]);
 
 export function draftToParams(d: Partial<BookingDraft>) {
   const p = new URLSearchParams();
   Object.entries(d).forEach(([k, v]) => {
-    if ((d.pickupCode && DERIVED.has(k)) || k === "via" || (k === "bags" && !v)) return;
+    if ((d.pickupCode && DERIVED.has(k)) || k === "via" || ((k === "bags" || SEAT_PARAMS.has(k)) && !v)) return;
     if (v !== undefined && v !== "") p.set(k, String(v));
   });
   if (d.via?.length) p.set("via", viaToParam(d.via));
@@ -102,7 +106,16 @@ export function draftFromParams(p: Params): BookingDraft {
     via: viaFromParam(p.get("via")),
     categoryId: isCategoryId(categoryId) ? categoryId : undefined,
     hours: Number.isFinite(hours) && hours >= 1 && hours <= 24 ? hours : undefined,
+    ...seatsFromParams(p),
   };
+}
+
+/** Child seats from a link: each 0 to 3, at most 3 in all, and never more than the passengers. */
+function seatsFromParams(p: Params) {
+  const read = (k: string) => { const n = Math.trunc(Number(p.get(k) ?? 0)); return Number.isFinite(n) ? Math.min(Math.max(n, 0), MAX_CHILD_SEATS) : 0; };
+  const s = { infantSeats: read("infantSeats"), toddlerSeats: read("toddlerSeats"), boosterSeats: read("boosterSeats") };
+  const passengers = Math.min(Math.max(Math.trunc(Number(p.get("passengers") ?? 1)) || 1, 1), MAX_PASSENGERS);
+  return seatTotal(s) <= Math.min(MAX_CHILD_SEATS, passengers) ? s : {};
 }
 
 /** Whether a draft has both places with coordinates, so it can be priced. */

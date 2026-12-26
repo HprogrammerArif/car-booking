@@ -175,6 +175,8 @@ export function againHref(b: Booking, back: boolean) {
     passengers: b.passengers, bags: b.luggage ?? 0, categoryId: b.category.id,
     tripType: hourly ? "hourly" : b.tripType === "ROUND_TRIP" ? "round-trip" : "scheduled",
     hours: hourly ? (b.hours ?? undefined) : undefined,
+    // The same child seats; a return trip carries the same children.
+    infantSeats: b.infantSeats ?? 0, toddlerSeats: b.toddlerSeats ?? 0, boosterSeats: b.boosterSeats ?? 0,
   }).toString()}`;
 }
 

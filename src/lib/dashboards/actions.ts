@@ -544,6 +544,17 @@ export async function updateHourlySettings(values: { enabled: boolean; minHours:
   return result;
 }
 
+/** Child car seats: what each seat adds to a booking, in cents (0 is free). The API audits it. */
+export async function updateChildSeatFee(feeCents: number): Promise<Result> {
+  const denied = await signedIn("admin");
+  if (denied) return denied;
+  const parsed = z.number().int("Use whole cents").min(0, "The fee can't be negative").max(10_000, "At most $100 a seat").safeParse(feeCents);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const result = await run(() => api("/admin/child-seat-settings", { method: "PATCH", body: { feeCents: parsed.data } }), "admin");
+  if (result.ok) updateTag(CATALOG_TAG);
+  return result;
+}
+
 /** Admin: put a driver and one of their cars on a ride that has none. */
 /** Gives a ride to a driver and car, or moves it to another: admins for any ride, a fleet for open rides and its own. */
 export async function assignDriver(bookingId: string, driverId: string, vehicleId: string, scope: "admin" | "provider" = "admin"): Promise<Result> {
