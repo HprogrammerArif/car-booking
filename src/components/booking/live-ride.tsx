@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { BookingStatus } from "@/lib/api/types";
+import type { BookingStatus, DriverLocation } from "@/lib/api/types";
 import { liveRideUrl } from "@/lib/bookings/actions";
 
 /** "live": the socket is open. "polling": it couldn't connect, so we check every few seconds. */
@@ -10,6 +10,16 @@ export type LiveState = "connecting" | "live" | "polling" | "off";
 
 const LiveContext = createContext<LiveState>("off");
 export const useLiveState = () => useContext(LiveContext);
+
+const LocationContext = createContext<DriverLocation | null>(null);
+/** Where the driver is now, while they're on the way or on the ride; null otherwise. */
+export const useDriverLocation = () => useContext(LocationContext);
+/** Statuses in which the driver's phone shares where it is (as the API). */
+export const TRACKING: BookingStatus[] = ["DRIVER_EN_ROUTE", "DRIVER_ARRIVED", "IN_PROGRESS"];
+
+/** The later of two positions. */
+const newer = (a: DriverLocation | null | undefined, b: DriverLocation | null | undefined) =>
+  !a ? b ?? null : !b ? a : Date.parse(b.at) > Date.parse(a.at) ? b : a;
 
 /** Once a ride reaches one of these, nothing more changes on its page. */
 const SETTLED: BookingStatus[] = ["COMPLETED", "PAID", "CANCELLED", "REFUNDED"];
@@ -21,10 +31,13 @@ const POLL_MS = 10_000;
  * on the server with the new status, driver, car and receipt. If the socket
  * can't connect, it falls back to checking every few seconds.
  */
-export function LiveRide({ bookingId, status, children }: { bookingId: string; status: BookingStatus; children: React.ReactNode }) {
+export function LiveRide({ bookingId, status, location, children }: { bookingId: string; status: BookingStatus; location?: DriverLocation | null; children: React.ReactNode }) {
   const router = useRouter();
   const settled = SETTLED.includes(status);
   const [state, setState] = useState<LiveState>(settled ? "off" : "connecting");
+  // Positions pushed over the socket between page renders.
+  const [pushed, setPushed] = useState<DriverLocation | null>(null);
+  const driverAt = TRACKING.includes(status) ? newer(location, pushed) : null;
   // The latest status the page was rendered with, read by the socket's handler.
   const shown = useRef(status);
   useEffect(() => { shown.current = status; }, [status]);
@@ -60,9 +73,12 @@ export function LiveRide({ bookingId, status, children }: { bookingId: string; s
         refresh();
       };
       ws.onmessage = (e) => {
-        let msg: { type?: string; status?: BookingStatus };
+        let msg: { type?: string; status?: BookingStatus; lat?: number; lng?: number; heading?: number | null; at?: string };
         try { msg = JSON.parse(String(e.data)); } catch { return; }
         if (msg.type === "status" && msg.status && msg.status !== shown.current) router.refresh();
+        if (msg.type === "location" && typeof msg.lat === "number" && typeof msg.lng === "number" && msg.at) {
+          setPushed({ lat: msg.lat, lng: msg.lng, heading: typeof msg.heading === "number" ? msg.heading : null, at: msg.at });
+        }
       };
       ws.onclose = () => {
         if (stopped) return;
@@ -94,7 +110,11 @@ export function LiveRide({ bookingId, status, children }: { bookingId: string; s
     };
   }, [bookingId, settled, router]);
 
-  return <LiveContext.Provider value={settled ? "off" : state}>{children}</LiveContext.Provider>;
+  return (
+    <LiveContext.Provider value={settled ? "off" : state}>
+      <LocationContext.Provider value={driverAt}>{children}</LocationContext.Provider>
+    </LiveContext.Provider>
+  );
 }
 
 /** The small "Live" pill next to the ride status heading. */

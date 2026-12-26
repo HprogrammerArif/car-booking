@@ -72,6 +72,25 @@ function dragPin() {
 
 const LIFTED = ["scale-125", "-translate-y-1.5", "shadow-2xl", "ring-8"];
 
+/** The driver's car: an arrow that turns with the heading, or a dot when the phone doesn't know it. */
+function carPin() {
+  const el = document.createElement("div");
+  el.className = "grid size-9 place-items-center rounded-full border-[3px] border-white bg-neutral-900 shadow-lg";
+  el.setAttribute("aria-label", "Your driver");
+  el.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="transition:transform .6s ease-out"><path d="M12 2.5 5 20l7-3.4 7 3.4z" fill="#a3e635"/></svg><span style="display:none" class="size-2.5 rounded-full bg-lime-400"></span>';
+  return el;
+}
+
+function turn(el: HTMLElement, heading: number | null | undefined) {
+  const arrow = el.querySelector("svg");
+  const dot = el.querySelector("span");
+  if (!arrow || !dot) return;
+  const known = typeof heading === "number";
+  arrow.style.display = known ? "" : "none";
+  dot.style.display = known ? "none" : "";
+  if (known) arrow.style.transform = `rotate(${heading}deg)`;
+}
+
 /** Glides a marker to a point instead of jumping there. */
 function glide(marker: Marker, to: Pt, ms = 350) {
   const from = marker.getLngLat();
@@ -98,6 +117,8 @@ type MapProps = {
   estimated?: boolean;
   /** Called with a new drop-off. Without it, the ride in the URL is updated and re-priced. */
   onDestinationChange?: (place: DroppedPlace) => void;
+  /** The driver on their way: a car that glides as they move. */
+  driver?: Pt & { heading?: number | null };
 };
 
 /**
@@ -110,7 +131,7 @@ export function RouteMap(props: MapProps) {
   return <LiveMap {...props} token={TOKEN} />;
 }
 
-function LiveMap({ geometry, pickup, destination, via = [], editable = false, estimated = false, onDestinationChange, token }: MapProps & { token: string }) {
+function LiveMap({ geometry, pickup, destination, via = [], editable = false, estimated = false, onDestinationChange, driver, token }: MapProps & { token: string }) {
   const ride = useRideUpdate();
   const { resolvedTheme } = useTheme();
   const box = useRef<HTMLDivElement>(null);
@@ -118,6 +139,7 @@ function LiveMap({ geometry, pickup, destination, via = [], editable = false, es
   const glRef = useRef<Mapbox | null>(null);
   const markers = useRef<Marker[]>([]);
   const endRef = useRef<Marker | null>(null);
+  const carRef = useRef<Marker | null>(null);
   const darkStyle = useRef(false);
   const [ready, setReady] = useState(false);
   const [looking, setLooking] = useState(false);
@@ -133,7 +155,7 @@ function LiveMap({ geometry, pickup, destination, via = [], editable = false, es
   // Read by the map's own event handlers; kept in refs so a re-render while
   // the price loads doesn't rebuild the markers and snap the pin back.
   const latest = useRef({ ride, via, geometry, estimated, destination, onDestinationChange, editable, points: [] as Pt[] });
-  const points = [pickup, destination].filter((p): p is Pt => !!p);
+  const points = [pickup, destination, driver].filter((p): p is Pt => !!p);
   useEffect(() => {
     latest.current = { ride, via, geometry, estimated, destination, onDestinationChange, editable, points };
   });
@@ -274,6 +296,22 @@ function LiveMap({ geometry, pickup, destination, via = [], editable = false, es
     }
     markers.current = next;
   }, [ready, pickup?.lat, pickup?.lng, destination?.lat, destination?.lng, viaKey, editable]); // eslint-disable-line react-hooks/exhaustive-deps -- keyed on the coordinates
+
+  // The driver's car: placed once, then glides to each new position.
+  useEffect(() => {
+    const map = mapRef.current;
+    const gl = glRef.current;
+    if (!map || !gl || !ready) return;
+    if (!driver) {
+      carRef.current?.remove();
+      carRef.current = null;
+      return;
+    }
+    if (!carRef.current) carRef.current = new gl.Marker({ element: carPin() }).setLngLat([driver.lng, driver.lat]).addTo(map);
+    else glide(carRef.current, driver, 1200);
+    turn(carRef.current.getElement(), driver.heading);
+  }, [ready, driver?.lat, driver?.lng, driver?.heading]); // eslint-disable-line react-hooks/exhaustive-deps -- keyed on the coordinates
+  useEffect(() => () => { carRef.current?.remove(); carRef.current = null; }, []);
 
   // Passenger or bag changes re-price but keep the route, so the map stays put.
   const busy = looking || (ride?.routePending ?? false);

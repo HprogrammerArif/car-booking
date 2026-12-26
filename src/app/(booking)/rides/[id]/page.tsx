@@ -12,6 +12,7 @@ import { RateRide } from "@/components/booking/rate-ride";
 import { PrintReceipt } from "@/components/booking/print-receipt";
 import { FinishPayment, TipDriver } from "@/components/payments/ride-payment";
 import { LiveRide } from "@/components/booking/live-ride";
+import { LiveDriverMap } from "@/components/booking/live-driver-map";
 import { RideTracker, type TrackerStep } from "@/components/booking/ride-tracker";
 import { buttonVariants } from "@/components/ui/button";
 import { VehiclePhoto } from "@/components/dashboard/vehicle-photo";
@@ -190,7 +191,7 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
   );
 
   return (
-    <LiveRide bookingId={booking.id} status={status}>
+    <LiveRide bookingId={booking.id} status={status} location={booking.driverLocation}>
     {(query.booked || query.paid || query.payment_intent) && !unpaid && !cancelled && (
       <TrackBooked bookingId={booking.id} fareCents={booking.quotedFareCents} trip={booking.tripType} />
     )}
@@ -225,6 +226,14 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
             <RideTracker
               steps={steps} current={PATH.indexOf(current)} done={finished}
               driverName={booking.driver?.user.name} plate={booking.vehicle?.licensePlate}
+            />
+          )}
+
+          {(status === "DRIVER_EN_ROUTE" || status === "DRIVER_ARRIVED" || status === "IN_PROGRESS") && (
+            <LiveDriverMap
+              status={status} driverName={booking.driver?.user.name}
+              pickup={{ lat: booking.pickupLat, lng: booking.pickupLng }}
+              dropoff={booking.tripType === "HOURLY" ? undefined : { lat: booking.dropoffLat, lng: booking.dropoffLng }}
             />
           )}
 

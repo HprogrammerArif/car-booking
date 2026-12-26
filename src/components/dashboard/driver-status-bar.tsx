@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Navigation } from "lucide-react";
 import { toast } from "sonner";
-import { runOp } from "@/lib/dashboards/actions";
+import { reportLocation, runOp } from "@/lib/dashboards/actions";
 import type { RowAction } from "@/lib/dashboards/types";
 import { cn } from "@/lib/utils";
 
@@ -34,13 +34,80 @@ function useKeepAwake(on: boolean) {
   }, [on]);
 }
 
+type Sharing = "off" | "asking" | "on" | "denied" | "searching" | "unsupported";
+/** Sends at most this often while moving; the server keeps one every 2 seconds. */
+const SEND_EVERY_MS = 5000;
+/** Standing still (waiting at the pickup), the phone reports nothing new: resend so the rider sees it's current. */
+const HEARTBEAT_MS = 30_000;
+
+/**
+ * Shares the phone's position with the rider while the driver is on the way or
+ * on the ride, for their live map. Stops when the ride no longer shares one.
+ */
+function useShareLocation(bookingId: string | undefined, on: boolean): Sharing {
+  const [state, setState] = useState<Sharing>("asking");
+  useEffect(() => {
+    if (!on || !bookingId) return;
+    if (!("geolocation" in navigator)) {
+      const t = setTimeout(() => setState("unsupported"));
+      return () => clearTimeout(t);
+    }
+    let lastSent = 0;
+    let sending = false;
+    let latest: GeolocationPosition | undefined;
+    let watch: number | undefined;
+    const send = async (pos: GeolocationPosition) => {
+      if (sending) return;
+      sending = true;
+      lastSent = Date.now();
+      const { latitude, longitude, heading, speed, accuracy } = pos.coords;
+      // Phones give a heading only while moving; a parked car keeps the last one on the map.
+      const moving = heading !== null && !Number.isNaN(heading) && (speed ?? 0) > 0.5;
+      const res = await reportLocation(bookingId, { lat: latitude, lng: longitude, heading: moving ? Math.min(360, Math.max(0, heading)) : null, accuracy: Math.min(100_000, accuracy) });
+      sending = false;
+      if (res.stop) stop();
+    };
+    const stop = () => {
+      if (watch !== undefined) navigator.geolocation.clearWatch(watch);
+      watch = undefined;
+      clearInterval(beat);
+    };
+    watch = navigator.geolocation.watchPosition(
+      (pos) => {
+        latest = pos;
+        setState("on");
+        if (Date.now() - lastSent >= SEND_EVERY_MS) void send(pos);
+      },
+      (err) => setState(err.code === err.PERMISSION_DENIED ? "denied" : "searching"),
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20_000 },
+    );
+    const beat = setInterval(() => {
+      if (latest && Date.now() - lastSent >= HEARTBEAT_MS && document.visibilityState === "visible") void send(latest);
+    }, 5000);
+    return stop;
+  }, [bookingId, on]);
+  return on ? state : "off";
+}
+
+const SHARING: Record<Exclude<Sharing, "off">, { text: string; tone: "ok" | "wait" | "warn" }> = {
+  on: { text: "Sharing your location with the rider", tone: "ok" },
+  asking: { text: "Allow location so the rider can see you coming", tone: "wait" },
+  searching: { text: "Finding your location…", tone: "wait" },
+  denied: { text: "Location is blocked. Allow it for this site in your browser settings so the rider can see you coming.", tone: "warn" },
+  unsupported: { text: "This browser can't share your location with the rider.", tone: "warn" },
+};
+
 /**
  * Phones: the driver's next step as one big button pinned above the tab bar,
  * with directions beside it, so it works with one thumb in the car. Completing
  * the ride takes a second tap, so a stray touch can't end it.
  */
-export function DriverStatusBar({ action, navigate, next, keepAwake }: {
+export function DriverStatusBar({ action, navigate, next, keepAwake, bookingId, shareLocation = false }: {
   action?: RowAction;
+  /** The ride, to share the driver's position on. */
+  bookingId?: string;
+  /** On the way or on the ride: the rider sees the car move on their map. */
+  shareLocation?: boolean;
   /** Directions to where the driver is headed now. */
   navigate?: string;
   /** "Pickup: LAX" — where the button's step happens. */
@@ -52,6 +119,7 @@ export function DriverStatusBar({ action, navigate, next, keepAwake }: {
   const [armed, setArmed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useKeepAwake(keepAwake);
+  const sharing = useShareLocation(bookingId, shareLocation);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   if (!action && !navigate) return null;
@@ -98,6 +166,12 @@ export function DriverStatusBar({ action, navigate, next, keepAwake }: {
         )}
       </div>
       {action?.disabled && <p className="mt-2 text-xs text-muted-foreground">{action.disabled}</p>}
+      {sharing !== "off" && (
+        <p role="status" className={cn("mt-2 flex items-start gap-2 text-xs", SHARING[sharing].tone === "warn" ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground")}>
+          <span aria-hidden className={cn("mt-1 size-2 shrink-0 rounded-full", { ok: "bg-emerald-500", wait: "bg-muted-foreground/50", warn: "bg-amber-500" }[SHARING[sharing].tone])} />
+          {SHARING[sharing].text}
+        </p>
+      )}
     </div>
   );
 }

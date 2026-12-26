@@ -402,6 +402,7 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
         <DriverStatusBar
           action={step} navigate={heading?.href} next={heading?.label}
           keepAwake={["DRIVER_EN_ROUTE", "DRIVER_ARRIVED", "IN_PROGRESS"].includes(b.status)}
+          bookingId={b.id} shareLocation={["DRIVER_EN_ROUTE", "DRIVER_ARRIVED", "IN_PROGRESS"].includes(b.status)}
         />
       )}
     </DashboardSubpage>

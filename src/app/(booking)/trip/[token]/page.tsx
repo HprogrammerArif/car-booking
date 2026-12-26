@@ -5,9 +5,10 @@ import { connection } from "next/server";
 import { CalendarDays, CarFront, Link2Off, MapPin, Navigation, UserRound } from "lucide-react";
 import { BookingSkeleton } from "@/components/booking/booking-skeleton";
 import { AutoRefresh } from "@/components/booking/trip-tools";
+import { LiveDriverMap } from "@/components/booking/live-driver-map";
 import { buttonVariants } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api/server";
-import type { BookingStatus } from "@/lib/api/types";
+import type { BookingStatus, DriverLocation } from "@/lib/api/types";
 import { pickupWhen, pickupZone } from "@/lib/pickup-time";
 import { cn } from "@/lib/utils";
 
@@ -32,6 +33,10 @@ type SharedTrip = {
   category: string;
   driver: string | null;
   vehicle: { make: string; model: string; color: string; licensePlate: string } | null;
+  /** The car on the map while the driver is on the way or on the ride (newer API). */
+  driverLocation?: DriverLocation | null;
+  dropoffLat?: number;
+  dropoffLng?: number;
 };
 
 const STEPS = ["Booked", "Driver confirmed", "On the way", "At pickup", "Riding", "Arrived"] as const;
@@ -65,11 +70,13 @@ async function TripContent({ params }: Pick<PageProps<"/trip/[token]">, "params"
   }
   const { step, title } = progress(t);
   const live = step >= 0 && step < 5;
+  // On the way or on the ride: the car moves on the map, so check more often.
+  const moving = t.status === "DRIVER_EN_ROUTE" || t.status === "DRIVER_ARRIVED" || t.status === "IN_PROGRESS";
   const hourly = t.tripType === "HOURLY";
 
   return (
     <div className="mx-auto max-w-xl space-y-5 px-4 py-6 md:py-10">
-      <AutoRefresh everyMs={30_000} on={live} />
+      <AutoRefresh everyMs={moving ? 10_000 : 30_000} on={live} />
       <div className="space-y-1.5">
         <p className="text-sm text-muted-foreground">Shared trip · {t.reference}</p>
         <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{title}</h1>
@@ -87,6 +94,14 @@ async function TripContent({ params }: Pick<PageProps<"/trip/[token]">, "params"
             </li>
           ))}
         </ol>
+      )}
+
+      {moving && (
+        <LiveDriverMap
+          status={t.status} driverName={t.driver} viewer="guest" location={t.driverLocation ?? null}
+          pickup={{ lat: t.pickupLat, lng: t.pickupLng }}
+          dropoff={hourly || t.dropoffLat === undefined || t.dropoffLng === undefined ? undefined : { lat: t.dropoffLat, lng: t.dropoffLng }}
+        />
       )}
 
       <section className="space-y-4 rounded-2xl border bg-card p-5 text-sm">
