@@ -8,7 +8,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { acceptInvitation, addVehicle, updateHourlySettings, updateChildSeatFee, assignVehicle, inviteDriver, renewPapers, updateCompany, updateVehicle, setDriverPay, updateLicense, updatePaymentSettings, updateCancellationPolicy, updatePricing, updateTrustFacts, updateCategoryDisplay, uploadCategoryImage, removeCategoryImage, createCategory, setCategoryActive, stripeLink, refreshPayouts, setDriverPayOnline, type Result } from "@/lib/dashboards/actions";
+import { Textarea } from "@/components/ui/textarea";
+import { AIRPORTS } from "@/lib/airports";
+import { acceptInvitation, addVehicle, updateHourlySettings, updateChildSeatFee, updatePickupSettings, assignVehicle, inviteDriver, renewPapers, updateCompany, updateVehicle, setDriverPay, updateLicense, updatePaymentSettings, updateCancellationPolicy, updatePricing, updateTrustFacts, updateCategoryDisplay, uploadCategoryImage, removeCategoryImage, createCategory, setCategoryActive, stripeLink, refreshPayouts, setDriverPayOnline, type Result } from "@/lib/dashboards/actions";
 import type { CategoryDisplay, CompanyValues, PanelForm, PapersVehicle, PaymentSettings, PayoutRole, PricingCategory, StripeConnectState } from "@/lib/dashboards/types";
 import { isLocalUrl } from "@/lib/catalog-shared";
 import { money } from "@/lib/format";
@@ -990,6 +992,7 @@ export function PanelForms({ forms }: { forms: PanelForm[] }) {
           case "pricing": return <PricingForm key="pricing" categories={f.categories} />;
           case "hourly": return <HourlyForm key="hourly" enabled={f.enabled} minHours={f.minHours} maxHours={f.maxHours} ratedClasses={f.ratedClasses} />;
           case "child-seats": return <ChildSeatsForm key="child-seats" feeCents={f.feeCents} />;
+          case "pickups": return <PickupsForm key="pickups" airportWaitMinutes={f.airportWaitMinutes} standardWaitMinutes={f.standardWaitMinutes} airportNotes={f.airportNotes} />;
           case "fixed-routes": return <FixedRoutesForm key="fixed-routes" routes={f.routes} categories={f.categories} />;
           case "payments": return <PaymentsForm key="payments" settings={f.settings} />;
           case "trust-facts": return <TrustFactsForm key="trust-facts" facts={f.facts} defaults={f.defaults} usingDefaults={f.usingDefaults} />;
@@ -1006,7 +1009,7 @@ export function PanelForms({ forms }: { forms: PanelForm[] }) {
   );
 }
 
-/** Hourly bookings: whether riders can book a car by the hour, and for how long. */
+/** Child car seats: what each seat adds to the fare. */
 function ChildSeatsForm({ feeCents }: { feeCents: number }) {
   const { pending, error, submit } = useSubmit();
   const [fee, setFee] = useState((feeCents / 100).toFixed(2));
@@ -1023,6 +1026,53 @@ function ChildSeatsForm({ feeCents }: { feeCents: number }) {
         </div>
         <Button type="submit" disabled={pending || !valid || cents === feeCents}>{pending && <Loader2 aria-hidden className="size-4 animate-spin" />}Save</Button>
         <p className="w-full text-sm text-muted-foreground">{valid ? (cents === 0 ? "Riders see: Free of charge." : `Riders see: $${(cents / 100).toFixed(2)} per seat.`) : "Enter an amount, or 0 for free."}</p>
+        <Problem text={error} />
+      </form>
+    </section>
+  );
+}
+
+/** Pickups: how long drivers wait at no extra cost, and where riders meet them at each airport. */
+function PickupsForm({ airportWaitMinutes, standardWaitMinutes, airportNotes }: { airportWaitMinutes: number; standardWaitMinutes: number; airportNotes: Record<string, string> }) {
+  const { pending, error, submit } = useSubmit();
+  const [airportWait, setAirportWait] = useState(String(airportWaitMinutes));
+  const [standardWait, setStandardWait] = useState(String(standardWaitMinutes));
+  const [notes, setNotes] = useState<Record<string, string>>(airportNotes);
+  const a = Number(airportWait), s = Number(standardWait);
+  const valid = airportWait.trim() !== "" && standardWait.trim() !== "" && Number.isInteger(a) && Number.isInteger(s) && a >= 0 && a <= 180 && s >= 0 && s <= 60;
+  const clean = (n: Record<string, string>) => JSON.stringify(Object.fromEntries(Object.entries(n).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v).sort()));
+  const changed = a !== airportWaitMinutes || s !== standardWaitMinutes || clean(notes) !== clean(airportNotes);
+  return (
+    <section className={card}>
+      <h2 className="text-[15px] font-semibold tracking-tight">Pickups</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Riders see this when they book and on their ride page; drivers see it on the ride. At airports the wait starts when the flight lands if the rider gave a flight number, otherwise at the pickup time.</p>
+      <form className="mt-4 space-y-5" onSubmit={(e) => { e.preventDefault(); submit(() => updatePickupSettings({ airportWaitMinutes: a, standardWaitMinutes: s, airportNotes: notes }), "Pickup settings saved"); }}>
+        <div className="flex flex-wrap gap-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="airport-wait">Free waiting at airports</Label>
+            <div className="flex items-center gap-2"><Input id="airport-wait" type="number" inputMode="numeric" min={0} max={180} step={1} required value={airportWait} onChange={(e) => setAirportWait(e.target.value)} className="h-9 w-24" /><span className="text-sm text-muted-foreground">minutes</span></div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="standard-wait">Free waiting elsewhere</Label>
+            <div className="flex items-center gap-2"><Input id="standard-wait" type="number" inputMode="numeric" min={0} max={60} step={1} required value={standardWait} onChange={(e) => setStandardWait(e.target.value)} className="h-9 w-24" /><span className="text-sm text-muted-foreground">minutes</span></div>
+          </div>
+        </div>
+        <fieldset className="space-y-3">
+          <legend className="text-sm font-medium">Where to meet the driver at each airport</legend>
+          <p className="text-sm text-muted-foreground">Optional. Write it the way you want riders to read it, for example the pickup level and what to look for. Leave it blank to show nothing.</p>
+          <div className="grid gap-3 md:grid-cols-2">
+            {AIRPORTS.map((ap) => (
+              <div key={ap.code} className="space-y-1.5">
+                <Label htmlFor={`meet-${ap.code}`}>{ap.name} ({ap.code})</Label>
+                <Textarea id={`meet-${ap.code}`} rows={2} maxLength={500} value={notes[ap.code] ?? ""} onChange={(e) => setNotes((n) => ({ ...n, [ap.code]: e.target.value }))} />
+              </div>
+            ))}
+          </div>
+        </fieldset>
+        <div className="flex flex-wrap items-center gap-4">
+          <Button type="submit" disabled={pending || !valid || !changed}>{pending && <Loader2 aria-hidden className="size-4 animate-spin" />}Save</Button>
+          {!valid && <p className="text-sm text-muted-foreground">Use whole minutes: up to 180 at airports, up to 60 elsewhere.</p>}
+        </div>
         <Problem text={error} />
       </form>
     </section>

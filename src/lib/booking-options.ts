@@ -1,6 +1,7 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { apiServerUrl } from "@/lib/api/tokens";
 import { CATALOG_TAG } from "@/lib/catalog-shared";
+import { PICKUP_DEFAULTS, type PickupInfo } from "@/lib/pickup-info";
 
 /** Hourly bookings as admins set them up: the hours a rider may book, and each class's hourly rate. */
 export type HourlyOptions = { minHours: number; maxHours: number; classes: { id: string; name: string; hourlyRateCents: number }[] };
@@ -20,6 +21,21 @@ export async function getChildSeatFee(): Promise<number> {
     return childSeats?.feeCents ?? 0;
   } catch {
     return 0;
+  }
+}
+
+/** Free waiting and airport meeting points, as admins set them. Cached with the vehicle classes. */
+export async function getPickupInfo(): Promise<PickupInfo> {
+  "use cache";
+  cacheTag(CATALOG_TAG);
+  cacheLife("hours");
+  try {
+    const res = await fetch(new URL("/booking-options", apiServerUrl()), { headers: { accept: "application/json" } });
+    if (!res.ok) return PICKUP_DEFAULTS;
+    const { pickup } = (await res.json()) as { pickup?: PickupInfo };
+    return pickup ?? PICKUP_DEFAULTS;
+  } catch {
+    return PICKUP_DEFAULTS;
   }
 }
 

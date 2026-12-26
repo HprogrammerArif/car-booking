@@ -13,7 +13,14 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 /** `cover` lets the dashboard bottom bar sit above the iPhone home indicator via safe-area insets. */
-export const viewport: Viewport = { viewportFit: "cover" };
+export const viewport: Viewport = {
+  viewportFit: "cover",
+  // The phone's status bar and the installed app's title bar match the page.
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
+  ],
+};
 
 export const metadata: Metadata = {
   // Makes relative URLs in metadata (the share image, canonical links) absolute.
@@ -21,6 +28,8 @@ export const metadata: Metadata = {
   title: { default: `${BRAND.name} — Car booking marketplace`, template: `%s | ${BRAND.name}` },
   description: BRAND.tagline,
   applicationName: BRAND.name,
+  // Added to an iPhone home screen, it opens full screen with its own name.
+  appleWebApp: { capable: true, title: BRAND.name, statusBarStyle: "default" },
   openGraph: {
     type: "website",
     siteName: BRAND.name,

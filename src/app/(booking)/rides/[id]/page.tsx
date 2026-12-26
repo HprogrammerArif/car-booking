@@ -24,7 +24,11 @@ import { paymentTotals, refundIfCancelled, STRIPE_KEY } from "@/lib/payments";
 import { viewerTimeZone } from "@/lib/time-zone";
 import { clockAt, pickupWhen, pickupZone, zoneName } from "@/lib/pickup-time";
 import { againHref } from "@/lib/dashboards/rows";
-import { getChildSeatFee } from "@/lib/booking-options";
+import { getChildSeatFee, getPickupInfo } from "@/lib/booking-options";
+import { pickupAirport, pickupTerms } from "@/lib/pickup-info";
+import { PickupTerms } from "@/components/booking/pickup-terms";
+import { AddToCalendar, ShareTrip } from "@/components/booking/trip-tools";
+import { SITE_URL } from "@/lib/site-url";
 import { TrackBooked } from "@/components/analytics/track-booked";
 
 export const metadata: Metadata = { title: "Your ride", robots: { index: false } };
@@ -58,6 +62,8 @@ const canStillRate = (completedAt: string) => Date.now() - Date.parse(completedA
 const CANCELLABLE: BookingStatus[] = ["PENDING", "SEARCHING", "AWAITING_PROVIDER", "DRIVER_ASSIGNED", "CONFIRMED", "DRIVER_EN_ROUTE", "DRIVER_ARRIVED"];
 /** The arrival flight can change until the ride starts: flights get rebooked. */
 const FLIGHT_EDITABLE = CANCELLABLE;
+/** Riders can send a live link until the ride ends (matches the API). */
+const SHAREABLE: BookingStatus[] = [...CANCELLABLE, "IN_PROGRESS"];
 
 async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
   const { id } = await params;
@@ -81,6 +87,11 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
   // Only needed while the rider can still change the seats.
   const seatFeeCents = EDITABLE.includes(status) ? await getChildSeatFee() : 0;
   const cancelled = status === "CANCELLED";
+  // Before pickup: how long the driver waits, and where to meet them at an airport.
+  const airport = pickupAirport(booking.pickupAddress) ?? isAirportPickup(booking.pickupAddress);
+  const terms = CANCELLABLE.includes(status)
+    ? pickupTerms(await getPickupInfo(), { airport, from: booking.flightNumber ? "landing" : "pickup", viewer: "rider" })
+    : null;
   const current: PathStatus = status === "CONFIRMED" ? "DRIVER_ASSIGNED" : onPath(status) ? status : status === "PAID" || status === "PAYMENT_PENDING" ? "COMPLETED" : "SEARCHING";
   const fare = booking.finalFareCents ?? booking.quotedFareCents;
   const carCover = absoluteMediaUrl(booking.vehicle?.photos?.[0]?.url);
@@ -89,6 +100,7 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
   const online = booking.paymentMode !== null;
   const totals = paymentTotals(booking);
   const unpaid = status === "PENDING" && online;
+  const shareable = SHAREABLE.includes(status) && !unpaid;
   const refundNote = online && CANCELLABLE.includes(status) && totals.net > 0
     ? (({ refund, keep, percent, freeUntil }) => keep > 0
       ? `You'll get ${money(refund)} back. ${money(keep)} (the ${percent}% cancellation fee) is kept because a driver has already accepted.`
@@ -125,6 +137,7 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
         {(booking.flightNumber || isAirportPickup(booking.pickupAddress)) && (
           <FlightField bookingId={booking.id} flightNumber={booking.flightNumber ?? null} editable={FLIGHT_EDITABLE.includes(status)} />
         )}
+        {terms && <PickupTerms {...terms} />}
         {booking.passengerName && (
           <div className="flex gap-3"><UserRound className="mt-0.5 size-4 shrink-0 text-brand-ink" /><div><dt className="text-xs text-muted-foreground">Passenger</dt><dd>{booking.passengerName}{booking.passengerPhone && <> · <a href={`tel:${booking.passengerPhone}`} className="underline underline-offset-4">{booking.passengerPhone}</a></>}</dd></div></div>
         )}
@@ -246,6 +259,15 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
                 passengers={booking.passengers} seatFeeCents={seatFeeCents}
                 seats={{ infantSeats: booking.infantSeats ?? 0, toddlerSeats: booking.toddlerSeats ?? 0, boosterSeats: booking.boosterSeats ?? 0 }}
                 {...(booking.timing === "SCHEDULED" ? { date: pickupClock.date, time: pickupTime } : {})}
+              />
+            )}
+            {shareable && <ShareTrip id={booking.id} />}
+            {shareable && booking.timing === "SCHEDULED" && status !== "IN_PROGRESS" && (
+              <AddToCalendar
+                id={booking.id} reference={booking.reference} start={booking.scheduledAt}
+                minutes={booking.tripType === "HOURLY" && booking.hours ? booking.hours * 60 : booking.durationMinutes * (round ? 2 : 1)}
+                pickup={booking.pickupAddress} dropoff={booking.tripType === "HOURLY" ? booking.pickupAddress : booking.dropoffAddress}
+                url={`${SITE_URL}/rides/${booking.id}`}
               />
             )}
             {CANCELLABLE.includes(status) && <CancelBooking id={booking.id} refundNote={refundNote} />}

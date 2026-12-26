@@ -15,6 +15,7 @@ import type { SessionUser } from "@/lib/auth/roles";
 import type { DashboardConfig } from "@/lib/dashboards/types";
 import { cn } from "@/lib/utils";
 import { BottomNav } from "./bottom-nav";
+import { InstallApp } from "./install-app";
 import { ICONS } from "./icons";
 import { PanelView } from "./panel-view";
 import { WorkspaceView } from "./workspace-view";
@@ -90,7 +91,10 @@ export function DashboardFrame({ user, nav, view, onSelect, children }: {
           <aside className="hidden h-full w-52 shrink-0 overflow-hidden border-r lg:block"><Rail nav={shown} view={lit} onSelect={select} layoutId="rail-active" /></aside>
           {/* relative: positioned bits inside (screen-reader labels, badges) are placed and clipped
               here, not against the page, which otherwise grew taller and scrolled the header away. */}
-          <main ref={main} className="relative flex min-w-0 flex-1 flex-col bg-muted/50">{children}</main>
+          <main ref={main} className="relative flex min-w-0 flex-1 flex-col bg-muted/50">
+            <InstallApp role={user?.role} />
+            {children}
+          </main>
         </div>
         <BottomNav user={user} nav={shown} view={lit} onSelect={select} />
       </div>
