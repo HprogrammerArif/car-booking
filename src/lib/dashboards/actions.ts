@@ -63,6 +63,30 @@ async function run(fn: () => Promise<unknown>, role: Role): Promise<Result> {
   return { ok: true };
 }
 
+/**
+ * The driver's phone, every few seconds on the way or on the ride: where it is,
+ * for the rider's live map. `stop` once the ride no longer shares a location.
+ * Nothing on the page changes, so nothing is revalidated.
+ */
+export async function reportLocation(id: string, spot: { lat: number; lng: number; heading: number | null; accuracy: number }): Promise<{ ok: boolean; stop?: boolean }> {
+  const denied = await signedIn("driver");
+  if (denied) return { ok: false, stop: true };
+  const parsed = z.object({
+    lat: z.number().min(-90).max(90),
+    lng: z.number().min(-180).max(180),
+    heading: z.number().min(0).max(360).nullable(),
+    accuracy: z.number().min(0).max(100_000),
+  }).safeParse(spot);
+  if (!parsed.success || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) return { ok: false };
+  try {
+    await api(`/jobs/${path(id)}/location`, { method: "POST", body: parsed.data });
+    return { ok: true };
+  } catch (error) {
+    // Not on the way or on the ride any more (or not theirs): stop sending.
+    return { ok: false, stop: error instanceof ApiError && (error.status === 409 || error.status === 404 || error.status === 403) };
+  }
+}
+
 /** Runs a dashboard button. `input` is the note typed for a rejection or suspension. */
 export async function runOp(raw: Op, input?: string): Promise<Result> {
   const parsed = opSchema.safeParse(raw);

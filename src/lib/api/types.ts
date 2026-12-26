@@ -5,6 +5,9 @@ import type { DocumentType } from "@/lib/onboarding/files";
 export type ApiRole = "CUSTOMER" | "DRIVER" | "PROVIDER" | "ADMIN";
 export type VerificationStatus = "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
 
+/** The driver's last position from their phone; `heading` is degrees from north. */
+export type DriverLocation = { lat: number; lng: number; heading: number | null; at: string };
+
 export type BookingStatus =
   | "PENDING" | "SEARCHING" | "AWAITING_PROVIDER" | "DRIVER_ASSIGNED" | "CONFIRMED" | "DRIVER_EN_ROUTE" | "DRIVER_ARRIVED"
   | "IN_PROGRESS" | "COMPLETED" | "PAYMENT_PENDING" | "PAID" | "DISPUTED" | "CANCELLED" | "REFUNDED";
@@ -165,6 +168,8 @@ export type Booking = {
   passengerPhone?: string | null;
   /** Airport pickups: the rider's arrival flight, "AA 1234". */
   flightNumber?: string | null;
+  /** Where the driver is, while on the way or on the ride (the rider's view only). */
+  driverLocation?: DriverLocation | null;
   /** Child car seats asked for, by type. */
   infantSeats?: number;
   toddlerSeats?: number;
