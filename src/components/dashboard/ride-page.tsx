@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { ArrowLeft, Baby, CarFront, ExternalLink, Phone, Plane, XCircle } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Baby, CarFront, ExternalLink, Phone, Plane, XCircle } from "lucide-react";
 import { api, ApiError } from "@/lib/api/server";
 import type { AssignCandidate, Booking, BookingEvent, EmailLogEntry } from "@/lib/api/types";
 import { requireRole } from "@/lib/auth/session";
@@ -139,6 +139,9 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
     ...(b.completedAt ? [["Completed", when(b.completedAt, tz)] as [string, string]] : []),
     ...(b.cancelledAt ? [["Cancelled", when(b.cancelledAt, tz)] as [string, string]] : []),
   ];
+
+  // Booked with a ride back (or this is one): the other ride of the trip.
+  const linked = b.returnRide ? { ride: b.returnRide, label: "Ride back" } : b.returnOf ? { ride: b.returnOf, label: "Ride there" } : null;
 
   // The rider who booked; the passenger when they booked for someone else.
   const people: { role: string; name: string; lines: string[]; phone?: string | null }[] = [
@@ -279,6 +282,21 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
                     </div>
                   </div>
                 )}
+              </div>
+            )}
+            {linked && (
+              <div className="mt-4 flex items-start gap-3 rounded-xl bg-muted/60 px-4 py-3 text-sm">
+                <ArrowLeftRight aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-ink" />
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground">Booked with a {linked.label.toLowerCase()} (a separate ride)</p>
+                  <p className="mt-0.5 font-medium">
+                    {role === "admin"
+                      ? <Link href={`/dashboard/admin/rides/${linked.ride.id}`} className="underline underline-offset-4">{linked.ride.reference}</Link>
+                      : linked.ride.reference}
+                    <span className="font-normal text-muted-foreground"> · {pickupWhen(linked.ride.scheduledAt, linked.ride.pickupLat, linked.ride.pickupLng)}</span>
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">{linked.ride.pickupAddress} to {linked.ride.dropoffAddress}</p>
+                </div>
               </div>
             )}
             {terms && <PickupTerms {...terms} driver className="mt-4" />}

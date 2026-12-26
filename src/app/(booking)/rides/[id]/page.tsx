@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeftRight, CalendarDays, CreditCard, CarFront, CheckCircle2, Download, MapPin, Navigation, ReceiptText, Repeat2, ShieldAlert, UserRound, XCircle } from "lucide-react";
 import { BookingSkeleton } from "@/components/booking/booking-skeleton";
 import { CancelBooking } from "@/components/booking/cancel-booking";
+import { LinkedRideCard } from "@/components/booking/linked-ride";
 import { ChangeBooking } from "@/components/booking/change-booking";
 import { FlightField } from "@/components/booking/flight-field";
 import { isAirportPickup, seatsLabel } from "@/lib/ride-extras";
@@ -108,6 +109,13 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
       : `You'll get the full ${money(refund)} back to your card.${freeUntil && booking.driver ? ` Free until ${pickupWhen(freeUntil, booking.pickupLat, booking.pickupLng)}; after that, ${percent}% of the fare is kept.` : ""}`)(refundIfCancelled(booking))
     : undefined;
   const round = booking.tripType === "ROUND_TRIP";
+  // Booked with a ride back (or this is one): the other ride of the trip.
+  const linked = booking.returnRide ? { ride: booking.returnRide, kind: "back" as const } : booking.returnOf ? { ride: booking.returnOf, kind: "there" as const } : null;
+  const linkedWhen = linked ? pickupWhen(linked.ride.scheduledAt, linked.ride.pickupLat, linked.ride.pickupLng) : "";
+  const rideBack = booking.returnRide && CANCELLABLE.includes(booking.returnRide.status) ? { id: booking.returnRide.id, when: `${booking.returnRide.reference} · ${linkedWhen}` } : undefined;
+  // Upcoming one-way rides with no ride back yet can book one.
+  const canAddBack = booking.tripType === "ONE_WAY" && !linked && CANCELLABLE.includes(status) && !unpaid;
+  const backError = typeof query.backError === "string" ? query.backError.slice(0, 200) : null;
   const zone = pickupZone(booking.pickupLat, booking.pickupLng);
   const pickupClock = clockAt(zone, new Date(booking.scheduledAt));
   const pickupTime = `${String(Math.floor(pickupClock.minutes / 60)).padStart(2, "0")}:${String(Math.floor(pickupClock.minutes % 60)).padStart(2, "0")}`;
@@ -206,6 +214,13 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
         </div>
       </div>
 
+      {backError && !cancelled && (
+        <div role="alert" className="flex flex-col gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+          <p><span className="font-medium">Your ride is booked, but we couldn&apos;t book the ride back.</span> <span className="text-muted-foreground">{backError}</span></p>
+          <Link href={againHref(booking, true)} className={buttonVariants({ variant: "outline", className: "shrink-0" })}><ArrowLeftRight aria-hidden className="size-4" /> Book a ride back</Link>
+        </div>
+      )}
+
       {/* Phones: live status comes first during a ride; the receipt (or payment) first once it's over. Desktop: the trip sits in the right-hand column. */}
       <div className="flex flex-col gap-6 *:min-w-0 md:grid md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:items-start">
         <div className="contents *:min-w-0 md:flex md:flex-col md:gap-6 print:hidden">
@@ -236,6 +251,8 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
               dropoff={booking.tripType === "HOURLY" ? undefined : { lat: booking.dropoffLat, lng: booking.dropoffLng }}
             />
           )}
+
+          {linked && <LinkedRideCard ride={linked.ride} kind={linked.kind} when={linkedWhen} />}
 
           <div className="rounded-2xl border bg-card p-5 md:p-6">
             <h2 className="mb-4 text-lg font-semibold">Your driver and vehicle</h2>
@@ -279,7 +296,8 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
                 url={`${SITE_URL}/rides/${booking.id}`}
               />
             )}
-            {CANCELLABLE.includes(status) && <CancelBooking id={booking.id} refundNote={refundNote} />}
+            {canAddBack && <Link href={againHref(booking, true)} className={buttonVariants({ variant: "outline" })}><ArrowLeftRight aria-hidden className="size-4" /> Book a ride back</Link>}
+            {CANCELLABLE.includes(status) && <CancelBooking id={booking.id} refundNote={refundNote} rideBack={rideBack} />}
             {(finished || cancelled) && (
               <>
                 <Link href={againHref(booking, false)} className={buttonVariants()}><Repeat2 aria-hidden className="size-4" /> Book again</Link>

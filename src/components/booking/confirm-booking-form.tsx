@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState, useSyncExternalStore } from "react";
+import { useActionState, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CreditCard, Loader2, Lock, RefreshCw, Timer } from "lucide-react";
 import { CardPayment } from "@/components/payments/card-payment";
@@ -14,7 +14,10 @@ import { money } from "@/lib/format";
 import type { PayNow } from "@/lib/payments";
 import { useErrorToast } from "@/lib/use-error-toast";
 import { tidyFlight } from "@/lib/ride-extras";
+import { draftToParams } from "@/lib/booking";
+import type { BookingDraft, ReturnDraft } from "@/types";
 import { PickupTerms } from "./pickup-terms";
+import { ReturnRide, type ReturnState } from "./return-ride";
 
 /**
  * Books the quoted ride. The price comes from the signed quote, so it can't be changed here.
@@ -23,7 +26,13 @@ import { PickupTerms } from "./pickup-terms";
  * On phones the button sits in a bar pinned to the bottom of the screen, with the price
  * beside it, so the rider can read the trip above and confirm without hunting for it.
  */
-export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, heldForMs, tripKey, loginHref, airport, pickupTerms }: {
+export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, heldForMs, tripKey, loginHref, airport, pickupTerms, draft, returnTrip, returnPay }: {
+  /** The trip as booked so far, for "Add a ride back" to change. */
+  draft: BookingDraft;
+  /** The ride back: null for rides that can't have one (hourly). */
+  returnTrip: ReturnState | null;
+  /** What's due now for the ride back, with online payment on. */
+  returnPay: PayNow | null;
   /** The pickup is an airport: ask for the arrival flight. */
   airport?: boolean;
   /** Free waiting and the airport meeting point, as admins set them. */
@@ -39,14 +48,35 @@ export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, held
   const router = useRouter();
   const [state, action, pending] = useActionState(createBooking, undefined);
   useErrorToast(state);
-  const left = useCountdown(heldForMs);
+  const back = returnTrip?.open ? returnTrip : null;
+  const backQuote = back?.quote;
+  // Both prices have to be good: count down the one that runs out first.
+  const left = useCountdown(backQuote ? Math.min(heldForMs ?? Infinity, backQuote.heldForMs) : heldForMs);
+  // Changing the ride back reloads the page's prices; the details typed below stay.
+  const [changing, startChange] = useTransition();
+  const changeReturn = (ret: ReturnDraft | undefined) => {
+    setBackMissing(undefined);
+    startChange(() => router.replace(`/book/review?${draftToParams({ ...draft, ret }).toString()}`, { scroll: false }));
+  };
+  const [backFlight, setBackFlight] = useState("");
+  const [backMissing, setBackMissing] = useState<string>();
+  const backRef = useRef<HTMLDivElement>(null);
   const expired = left === 0;
   const fresh = () => router.refresh();
   const [leaving, setLeaving] = useState(false);
   // Back from logging in: what the rider typed before they left (null on the server).
   const saved = useSyncExternalStore(noSubscribe, () => readSavedDetails(tripKey), () => null);
+  const [restored, setRestored] = useState(false);
+  if (saved?.returnFlightNumber && !restored) { setRestored(true); setBackFlight(saved.returnFlightNumber); }
 
-  const toLogin = (e: React.FormEvent<HTMLFormElement>) => {
+  const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    // A ride back that was added but can't be booked yet: finish it or take it off first.
+    if (back && !backQuote) {
+      e.preventDefault();
+      setBackMissing(back.problem ? "Fix the ride back, or remove it to book just this ride." : "Pick a date and time for your ride back, or remove it.");
+      backRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
     if (!loginHref) return;
     e.preventDefault();
     const form = new FormData(e.currentTarget);
@@ -58,12 +88,14 @@ export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, held
       passengerPhone: text("passengerPhone"),
       notes: text("notes"),
       flightNumber: text("flightNumber"),
+      returnFlightNumber: backFlight,
     });
     setLeaving(true);
     router.push(loginHref);
   };
-  const busy = pending || leaving;
-  const dueNow = pay?.nowCents ?? fareCents;
+  const busy = pending || leaving || changing;
+  const totalCents = fareCents + (backQuote?.fareCents ?? 0);
+  const dueNow = (pay?.nowCents ?? fareCents) + (backQuote ? (returnPay?.nowCents ?? backQuote.fareCents) : 0);
   const caption = pay?.mode === "DEPOSIT" ? `${pay.percent}% deposit now` : fareLabel;
 
   if (state?.ok && state.payment.clientSecret) {
@@ -77,6 +109,11 @@ export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, held
           </p>
         </div>
         <PayBreakdown pay={pay} fareCents={fareCents} />
+        {state.returnRide && state.returnRide.amountDueNowCents > 0 && (
+          <p className="rounded-lg bg-muted px-3 py-2 text-sm">
+            Two payments on this card: {money(state.payment.amountCents)} now for your ride there, then {money(state.returnRide.amountDueNowCents)} for your ride back as soon as this goes through.
+          </p>
+        )}
         <CardPayment
           clientSecret={state.payment.clientSecret}
           amountCents={state.payment.amountCents}
@@ -93,8 +130,10 @@ export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, held
   }
 
   return (
-    <form action={action} onSubmit={toLogin} className="h-fit space-y-4 rounded-2xl border bg-card p-5 md:sticky md:top-24 md:p-6">
+    <form action={action} onSubmit={onSubmit} className="h-fit space-y-4 rounded-2xl border bg-card p-5 md:sticky md:top-24 md:p-6">
       <input type="hidden" name="quoteToken" value={quoteToken} />
+      {backQuote && <input type="hidden" name="returnQuoteToken" value={backQuote.quoteToken} />}
+      {backQuote && back?.airport && <input type="hidden" name="returnFlightNumber" value={backFlight} />}
       <div>
         <h2 className="text-lg font-semibold">Confirm your booking</h2>
         <p className="mt-1 flex items-start gap-2 text-sm text-muted-foreground">
@@ -106,15 +145,29 @@ export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, held
               : `You pay a ${pay.percent}% deposit now. The rest goes on the same card when the ride ends. Cancel before a driver accepts for a full refund.`}
         </p>
       </div>
-      <div className="hidden border-y py-3 md:block">
-        <div className="flex items-baseline justify-between">
-          <span className="text-sm">{fareLabel}</span>
-          <span className="text-xl font-semibold">{money(fareCents)}</span>
+      {backQuote ? (
+        <TwoRides fareLabel={fareLabel} thereCents={fareCents} backCents={backQuote.fareCents} pay={pay} returnPay={returnPay} />
+      ) : (
+        <>
+          <div className="hidden border-y py-3 md:block">
+            <div className="flex items-baseline justify-between">
+              <span className="text-sm">{fareLabel}</span>
+              <span className="text-xl font-semibold">{money(fareCents)}</span>
+            </div>
+            {pay && <PayBreakdown pay={pay} fareCents={fareCents} className="mt-2" />}
+          </div>
+          {pay && <PayBreakdown pay={pay} fareCents={fareCents} className="md:hidden" />}
+        </>
+      )}
+      {left !== undefined && <PriceHold left={left} fareCents={totalCents} onRefresh={fresh} />}
+      {returnTrip && (
+        <div ref={backRef} className="scroll-mt-24">
+          <ReturnRide
+            state={returnTrip} categoryName={fareLabel} pending={changing} go={changeReturn}
+            flight={backFlight} onFlightChange={setBackFlight} highlight={backMissing}
+          />
         </div>
-        {pay && <PayBreakdown pay={pay} fareCents={fareCents} className="mt-2" />}
-      </div>
-      {pay && <PayBreakdown pay={pay} fareCents={fareCents} className="md:hidden" />}
-      {left !== undefined && <PriceHold left={left} fareCents={fareCents} onRefresh={fresh} />}
+      )}
       {/* Remounts with the saved details once they're read in the browser. */}
       <TripDetails key={saved ? "saved" : "new"} initial={saved} airport={airport} terms={pickupTerms} />
       {state && !state.ok && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{state.error}</p>}
@@ -122,7 +175,7 @@ export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, held
 
       <div data-sticky-cta className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-4 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.15)] backdrop-blur-md md:static md:z-auto md:block md:border-0 md:bg-transparent md:p-0 md:shadow-none md:backdrop-blur-none">
         <div className="min-w-0 flex-1 md:hidden">
-          <p className="truncate text-xs text-muted-foreground">{pay ? (pay.mode === "DEPOSIT" ? `Due now · ${pay.percent}% deposit` : "Due now") : fareLabel}</p>
+          <p className="truncate text-xs text-muted-foreground">{pay ? (pay.mode === "DEPOSIT" ? `Due now · ${pay.percent}% deposit` : "Due now") : backQuote ? "Both rides" : fareLabel}</p>
           <p className="text-lg font-semibold leading-tight">{money(dueNow)}</p>
           {left !== undefined && !expired && <p className={`text-[11px] tabular-nums ${left <= 60 ? "font-medium text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>Price held {clock(left)}</p>}
         </div>
@@ -133,7 +186,7 @@ export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, held
         ) : (
           <Button type="submit" size="lg" className="shrink-0 px-6 text-base md:w-full" disabled={busy}>
             {busy && <Loader2 aria-hidden className="size-4 animate-spin" />}
-            {pending ? "Booking..." : pay ? "Continue to payment" : "Confirm booking"}
+            {pending ? "Booking..." : pay ? "Continue to payment" : backQuote ? "Confirm both rides" : "Confirm booking"}
           </Button>
         )}
       </div>
@@ -204,7 +257,7 @@ function TripDetails({ initial, airport, terms }: { initial: SavedDetails | null
 }
 
 /** What a guest typed, kept for the trip in this tab while they log in or sign up. */
-type SavedDetails = { tripKey: string; forSomeone: boolean; passengerName: string; passengerPhone: string; notes: string; flightNumber?: string };
+type SavedDetails = { tripKey: string; forSomeone: boolean; passengerName: string; passengerPhone: string; notes: string; flightNumber?: string; returnFlightNumber?: string };
 const SAVED_KEY = "rezerve:checkout-details";
 const noSubscribe = () => () => {};
 
@@ -246,6 +299,26 @@ function PayBreakdown({ pay, fareCents, className }: { pay: PayNow | null; fareC
       <div className="flex justify-between font-medium"><dt>Due now{pay.mode === "DEPOSIT" ? ` (${pay.percent}% deposit)` : ""}</dt><dd>{money(pay.nowCents)}</dd></div>
       {pay.mode === "DEPOSIT" && <div className="flex justify-between text-muted-foreground"><dt>After the ride, same card</dt><dd>{money(pay.laterCents)}</dd></div>}
       {pay.mode === "DEPOSIT" && <div className="flex justify-between text-muted-foreground"><dt>Total fare</dt><dd>{money(fareCents)}</dd></div>}
+    </dl>
+  );
+}
+
+/** The ride there and the ride back, their total, and what's due now for both. */
+function TwoRides({ fareLabel, thereCents, backCents, pay, returnPay }: { fareLabel: string; thereCents: number; backCents: number; pay: PayNow | null; returnPay: PayNow | null }) {
+  const total = thereCents + backCents;
+  const deposit = pay?.mode === "DEPOSIT";
+  return (
+    <dl className="space-y-1.5 border-y py-3 text-sm">
+      <div className="flex justify-between gap-3"><dt className="min-w-0 truncate">Ride there · {fareLabel}</dt><dd className="tabular-nums">{money(thereCents)}</dd></div>
+      <div className="flex justify-between gap-3"><dt className="min-w-0 truncate">Ride back · {fareLabel}</dt><dd className="tabular-nums">{money(backCents)}</dd></div>
+      <div className="flex items-baseline justify-between gap-3 pt-1"><dt className="font-medium">Total</dt><dd className="text-xl font-semibold tabular-nums">{money(total)}</dd></div>
+      {pay && (
+        <div className="flex justify-between gap-3 font-medium">
+          <dt>Due now{deposit ? ` (${pay.percent}% deposit on each)` : ""}</dt>
+          <dd className="tabular-nums">{money(pay.nowCents + (returnPay?.nowCents ?? backCents))}</dd>
+        </div>
+      )}
+      {deposit && <div className="flex justify-between gap-3 text-muted-foreground"><dt>After each ride, same card</dt><dd className="tabular-nums">{money(pay.laterCents + (returnPay?.laterCents ?? 0))}</dd></div>}
     </dl>
   );
 }

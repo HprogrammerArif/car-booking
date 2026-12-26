@@ -159,8 +159,15 @@ export type QuoteResponse = {
   quotes: Quote[];
 };
 
+/** The other half of a trip booked with a ride back. */
+export type LinkedRide = { id: string; reference: string; status: BookingStatus; scheduledAt: string; pickupAddress: string; dropoffAddress: string; pickupLat: number; pickupLng: number };
+
 export type Booking = {
   id: string;
+  /** A ride back: the ride it goes back from. Older API: missing. */
+  returnOf?: LinkedRide | null;
+  /** Booked with a ride back: that ride. Older API: missing. */
+  returnRide?: LinkedRide | null;
   /** Hourly bookings: the hours booked. */
   hours?: number | null;
   /** Booked for someone else: who rides. Null when the rider rides. */

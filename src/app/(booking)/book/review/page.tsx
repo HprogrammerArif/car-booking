@@ -12,6 +12,7 @@ import { ApiError } from "@/lib/api/server";
 import { getSessionUser } from "@/lib/auth/session";
 import { canPrice, draftFromParams, draftToParams, paramsFromRecord } from "@/lib/booking";
 import { getQuotes } from "@/lib/bookings/quotes";
+import { quoteReturn } from "@/lib/bookings/return-quote";
 import { payNowFor, paymentsOn } from "@/lib/payments";
 import { getPaymentConfig } from "@/lib/payments-server";
 import { isAirportPickup } from "@/lib/ride-extras";
@@ -23,6 +24,8 @@ export const metadata: Metadata = { title: "Review & confirm" };
 async function ReviewPageContent({ searchParams }: Pick<PageProps<"/book/review">, "searchParams">) {
   const draft = draftFromParams(paramsFromRecord(await searchParams));
   const query = draftToParams(draft).toString();
+  // The trip without its ride back: names the trip for details saved while logging in.
+  const tripKey = draftToParams({ ...draft, ret: undefined }).toString();
   if (!canPrice(draft) || !draft.categoryId) redirect(`/book?${query}`);
   // Anyone can review the trip and price. Guests are asked to log in (or sign up) only
   // when they press "Continue to payment", and come straight back here afterwards.
@@ -45,6 +48,8 @@ async function ReviewPageContent({ searchParams }: Pick<PageProps<"/book/review"
 
   const airport = pickupAirport(draft.pickup, draft.pickupCode) ?? isAirportPickup(draft.pickup, draft.pickupCode);
   const terms = pickupTerms(await getPickupInfo(), { airport, from: airport ? "either" : "pickup", viewer: "rider" });
+  const returnTrip = quote && route ? await quoteReturn(draft, { durationMinutes: route.durationMinutes, categoryId: draft.categoryId }) : null;
+  const payOn = paymentsOn(config);
 
   return (
     <div className="mx-auto max-w-site space-y-6 px-4 py-6 md:space-y-8 md:py-10">
@@ -60,7 +65,15 @@ async function ReviewPageContent({ searchParams }: Pick<PageProps<"/book/review"
           </div>
         )}
         <BookingSummary draft={draft} route={route} fare={quote ? { label: quote.categoryName, cents: quote.fareCents, breakdown: quote.breakdown } : undefined} />
-        {quote && <ConfirmBookingForm key={quote.quoteToken} tripKey={query} airport={!!airport} pickupTerms={terms} loginHref={loginHref} heldForMs={heldForMs} quoteToken={quote.quoteToken} fareLabel={`${quote.categoryName}${draft.tripType === "round-trip" ? " · round trip" : ""}`} fareCents={quote.fareCents} pay={paymentsOn(config) ? payNowFor(quote.fareCents, config!) : null} />}
+        {quote && (
+          <ConfirmBookingForm
+            key={tripKey} tripKey={tripKey} draft={draft} airport={!!airport} pickupTerms={terms} loginHref={loginHref} heldForMs={heldForMs}
+            quoteToken={quote.quoteToken} fareLabel={quote.categoryName} fareCents={quote.fareCents}
+            pay={payOn ? payNowFor(quote.fareCents, config!) : null}
+            returnTrip={returnTrip}
+            returnPay={payOn && returnTrip?.quote ? payNowFor(returnTrip.quote.fareCents, config!) : null}
+          />
+        )}
       </div>
     </div>
   );
