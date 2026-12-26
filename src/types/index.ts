@@ -28,7 +28,25 @@ export interface VehicleCategory {
 }
 
 /** "hourly": a car and driver for a number of hours, going where the rider asks. */
-export type TripType = "immediate" | "scheduled" | "one-way" | "round-trip" | "hourly";
+export type TripType = "immediate" | "scheduled" | "one-way" | "hourly";
+
+/**
+ * A ride back booked with the ride: its own pickup and drop-off (the ride's
+ * drop-off and pickup unless the rider changes them) and its own date and time,
+ * on the clock of its pickup. Same class, passengers, bags and child seats.
+ */
+export interface ReturnDraft {
+  pickupCode?: string;
+  pickup: string;
+  pickupLat?: number;
+  pickupLng?: number;
+  destination: string;
+  destinationLat?: number;
+  destinationLng?: number;
+  /** YYYY-MM-DD and HH:mm; empty until the rider picks them. */
+  date: string;
+  time: string;
+}
 
 /** PRD §4.3 */
 export type BookingStatus =
@@ -70,6 +88,8 @@ export interface BookingDraft {
   categoryId?: string;
   /** Hourly bookings: how many hours. */
   hours?: number;
+  /** A ride back, booked together with this ride (set on the review step). */
+  ret?: ReturnDraft;
   /** Child car seats asked for, by type. Each adds the seat fee to the fare. */
   infantSeats?: number;
   toddlerSeats?: number;

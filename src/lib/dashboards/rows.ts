@@ -173,7 +173,9 @@ export function againHref(b: Booking, back: boolean) {
     pickup: from.address, pickupLat: from.lat, pickupLng: from.lng,
     ...(hourly ? {} : { destination: to.address, destinationLat: to.lat, destinationLng: to.lng }),
     passengers: b.passengers, bags: b.luggage ?? 0, categoryId: b.category.id,
-    tripType: hourly ? "hourly" : b.tripType === "ROUND_TRIP" ? "round-trip" : "scheduled",
+    tripType: hourly ? "hourly" : "scheduled",
+    // An older there-and-back ride books again as a ride with a ride back.
+    ret: b.tripType === "ROUND_TRIP" && !back ? { pickup: "", destination: "", date: "", time: "" } : undefined,
     hours: hourly ? (b.hours ?? undefined) : undefined,
     // The same child seats; a return trip carries the same children.
     infantSeats: b.infantSeats ?? 0, toddlerSeats: b.toddlerSeats ?? 0, boosterSeats: b.boosterSeats ?? 0,

@@ -1,12 +1,11 @@
-import type { BookingDraft, TripType } from "@/types";
-import { airportAddress, airportByCode } from "@/lib/airports";
+import type { BookingDraft, ReturnDraft, TripType } from "@/types";
+import { AIRPORTS, airportAddress, airportByCode } from "@/lib/airports";
 import { MAX_CHILD_SEATS, seatTotal } from "@/lib/ride-extras";
 
 /** How the ride form offers timing and direction. "one-way" is kept for older links and means a scheduled one-way ride. */
 export const TRIP_TYPES: { value: TripType; label: string }[] = [
   { value: "scheduled", label: "Schedule" },
   { value: "immediate", label: "Ride now" },
-  { value: "round-trip", label: "Round trip" },
   // Shown only while admins offer it (see getHourlyOptions).
   { value: "hourly", label: "Hourly" },
 ];
@@ -15,12 +14,12 @@ export const TRIP_TYPES: { value: TripType; label: string }[] = [
 export function apiTrip(tripType: TripType) {
   return {
     timing: tripType === "immediate" ? ("IMMEDIATE" as const) : ("SCHEDULED" as const),
-    tripType: tripType === "round-trip" ? ("ROUND_TRIP" as const) : tripType === "hourly" ? ("HOURLY" as const) : ("ONE_WAY" as const),
+    tripType: tripType === "hourly" ? ("HOURLY" as const) : ("ONE_WAY" as const),
   };
 }
 
 export const tripLabel = (tripType: TripType) =>
-  tripType === "immediate" ? "Ride now" : tripType === "round-trip" ? "Round trip" : tripType === "hourly" ? "By the hour" : "Scheduled";
+  tripType === "immediate" ? "Ride now" : tripType === "hourly" ? "By the hour" : "Scheduled";
 
 /** "4 hours". */
 export const hoursLabel = (hours: number) => `${hours} ${hours === 1 ? "hour" : "hours"}`;
@@ -34,12 +33,60 @@ const DERIVED = new Set(["pickup", "pickupLat", "pickupLng"]);
 export function draftToParams(d: Partial<BookingDraft>) {
   const p = new URLSearchParams();
   Object.entries(d).forEach(([k, v]) => {
-    if ((d.pickupCode && DERIVED.has(k)) || k === "via" || ((k === "bags" || SEAT_PARAMS.has(k)) && !v)) return;
+    if ((d.pickupCode && DERIVED.has(k)) || k === "via" || k === "ret" || ((k === "bags" || SEAT_PARAMS.has(k)) && !v)) return;
     if (v !== undefined && v !== "") p.set(k, String(v));
   });
   if (d.via?.length) p.set("via", viaToParam(d.via));
+  if (d.ret) {
+    p.set("back", "1");
+    const r = d.ret;
+    const put = (k: string, v: string | number | undefined) => { if (v !== undefined && v !== "") p.set(k, String(v)); };
+    if (r.pickupCode) put("backFromCode", r.pickupCode);
+    else { put("backFrom", r.pickup); put("backFromLat", r.pickupLat); put("backFromLng", r.pickupLng); }
+    put("backTo", r.destination); put("backToLat", r.destinationLat); put("backToLng", r.destinationLng);
+    put("backDate", r.date); put("backTime", r.time);
+  }
   return p;
 }
+
+/** The ride back in a link (`back=1` and `back…` fields). Empty fields are filled from the ride (see returnDefaults). */
+function returnFromParams(p: Params): ReturnDraft {
+  const airport = airportByCode(p.get("backFromCode"));
+  const date = p.get("backDate") ?? "";
+  const time = p.get("backTime") ?? "";
+  return {
+    pickupCode: airport?.code,
+    pickup: airport ? airportAddress(airport) : (p.get("backFrom") ?? "").slice(0, 300),
+    pickupLat: airport ? airport.lat : coord(p.get("backFromLat"), 90),
+    pickupLng: airport ? airport.lng : coord(p.get("backFromLng"), 180),
+    destination: (p.get("backTo") ?? "").slice(0, 300),
+    destinationLat: coord(p.get("backToLat"), 90),
+    destinationLng: coord(p.get("backToLng"), 180),
+    date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "",
+    time: /^\d{2}:\d{2}$/.test(time) ? time : "",
+  };
+}
+
+/** A ride back with nothing changed yet: from the ride's drop-off back to its pickup. */
+export function returnDefaults(d: BookingDraft, r: ReturnDraft): ReturnDraft {
+  const fromAirport = AIRPORT_AT(d.destinationLat, d.destinationLng);
+  return {
+    ...r,
+    ...(r.pickupLat === undefined && d.destinationLat !== undefined && {
+      pickupCode: fromAirport?.code, pickup: d.destination, pickupLat: d.destinationLat, pickupLng: d.destinationLng,
+    }),
+    ...(r.destinationLat === undefined && d.pickupLat !== undefined && {
+      destination: d.pickup, destinationLat: d.pickupLat, destinationLng: d.pickupLng,
+    }),
+  };
+}
+
+/** Whether the ride back has both places and a time, so it can be priced. */
+export const returnComplete = (r?: ReturnDraft): r is ReturnDraft & { pickupLat: number; pickupLng: number; destinationLat: number; destinationLng: number } =>
+  !!r && r.pickupLat !== undefined && r.pickupLng !== undefined && r.destinationLat !== undefined && r.destinationLng !== undefined && !!r.date && !!r.time;
+
+/** One of our airports at exactly these coordinates (a place picked from the airport list). */
+const AIRPORT_AT = (lat?: number, lng?: number) => AIRPORTS.find((a) => a.lat === lat && a.lng === lng);
 
 /** Stops as `lat,lng;lat,lng`, rounded to about a metre. */
 export const viaToParam = (via: { lat: number; lng: number }[]) =>
@@ -65,7 +112,7 @@ export const MAX_BAGS = 10;
 /** Stops a rider can drag the route through. */
 export const MAX_VIA = 3;
 
-const TRIP_VALUES: TripType[] = ["immediate", "scheduled", "one-way", "round-trip", "hourly"];
+const TRIP_VALUES: TripType[] = ["immediate", "scheduled", "one-way", "hourly"];
 const isTripType = (v: string | null): v is TripType => TRIP_VALUES.includes(v as TripType);
 const isCategoryId = (v: string | null): v is string => !!v && /^[a-z][a-z0-9-]{1,31}$/.test(v);
 
@@ -101,6 +148,8 @@ export function draftFromParams(p: Params): BookingDraft {
     time: /^\d{2}:\d{2}$/.test(time) ? time : "12:00",
     at: isIso(p.get("at")) ? p.get("at")! : undefined,
     tripType: isTripType(tripType) ? (tripType === "one-way" ? "scheduled" : tripType) : "scheduled",
+    // Older "round-trip" links now book the ride with a ride back.
+    ret: p.get("back") === "1" || tripType === "round-trip" ? returnFromParams(p) : undefined,
     passengers: Number.isFinite(passengers) ? Math.min(Math.max(passengers, 1), MAX_PASSENGERS) : 1,
     bags: Number.isFinite(bags) ? Math.min(Math.max(bags, 0), MAX_BAGS) : 0,
     via: viaFromParam(p.get("via")),

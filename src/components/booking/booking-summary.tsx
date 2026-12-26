@@ -19,7 +19,6 @@ export function BookingSummary({ draft, route, fare, editable, onDestinationChan
   /** Set the drop-off from the map without leaving the page (the ride details step). */
   onDestinationChange?: (place: DroppedPlace) => void;
 }) {
-  const round = draft.tripType === "round-trip";
   return (
     <aside className="space-y-4 rounded-2xl border bg-card p-5">
       <RouteMap
@@ -37,10 +36,10 @@ export function BookingSummary({ draft, route, fare, editable, onDestinationChan
         <div className="flex gap-3"><CalendarDays className="mt-0.5 size-4 shrink-0 text-brand-ink" /><div><dt className="text-xs text-muted-foreground">{tripLabel(draft.tripType)}</dt><dd>{tripWhen(draft) ?? "Choose a date and time"}</dd></div></div>
         <div className="flex gap-3"><Users className="mt-0.5 size-4 shrink-0 text-brand-ink" /><div><dt className="text-xs text-muted-foreground">Group</dt><dd>{draft.passengers} {draft.passengers === 1 ? "passenger" : "passengers"} · {draft.bags ?? 0} {draft.bags === 1 ? "bag" : "bags"}{seatTotal(draft) > 0 && <span className="block text-muted-foreground">{seatsLabel(draft)}</span>}</dd></div></div>
       </dl>
-      {route?.hours ? <div className="border-t pt-3 text-sm text-muted-foreground">By the hour · {hoursLabel(route.hours)}, going wherever you ask</div> : route && <div className="border-t pt-3 text-sm text-muted-foreground">{miles(route.distanceKm)} · about {duration(route.durationMinutes)}{round ? " each way" : ""}{route.via?.length ? ` · via ${route.via.length} ${route.via.length === 1 ? "stop" : "stops"}` : ""}</div>}
+      {route?.hours ? <div className="border-t pt-3 text-sm text-muted-foreground">By the hour · {hoursLabel(route.hours)}, going wherever you ask</div> : route && <div className="border-t pt-3 text-sm text-muted-foreground">{miles(route.distanceKm)} · about {duration(route.durationMinutes)}{route.via?.length ? ` · via ${route.via.length} ${route.via.length === 1 ? "stop" : "stops"}` : ""}</div>}
       {fare && (
         <div className="space-y-1 border-t pt-3 text-sm">
-          <div className="flex justify-between"><span>{fare.label}{round ? " (round trip)" : ""}</span><span className="font-semibold">{money(fare.cents)}</span></div>
+          <div className="flex justify-between"><span>{fare.label}</span><span className="font-semibold">{money(fare.cents)}</span></div>
           {fare.breakdown && <FareParts parts={fare.breakdown} />}
           <p className="text-xs text-muted-foreground">Upfront price from Rezerve. It won&apos;t change after you book.</p>
         </div>

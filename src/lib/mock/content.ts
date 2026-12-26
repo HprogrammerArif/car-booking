@@ -30,7 +30,7 @@ export const TESTIMONIALS = [
 export const FAQS = [
   { q: "When am I charged?", a: "When you book. Depending on current settings you pay the full fare then, or a deposit with the rest charged to the same card when the ride ends. The price you see before booking is the price you pay." },
   { q: "Can I cancel and get my money back?", a: "Yes. Cancel before a driver accepts and you get everything back. After a driver accepts, the deposit share of the fare is kept and the rest is refunded. Refunds reach your card in 5–10 business days." },
-  { q: "Can I schedule a ride in advance?", a: "Yes. Choose immediate or scheduled booking, and one-way or round-trip." },
+  { q: "Can I schedule a ride in advance?", a: "Yes. Book a ride now or schedule one up to 90 days ahead. At checkout you can add a ride back, from any place and at any time." },
   { q: "How are drivers verified?", a: "Drivers submit identity and license documents and complete background and driving-record checks before they can accept jobs." },
   { q: "How do tips work?", a: "After the ride you can add a tip from the ride page. It's optional, kept separate from the fare, and 100% of it goes to your driver." },
   { q: "Can I cancel a booking?", a: "Yes. Cancellations follow the platform's cancellation and refund policy shown at booking." },

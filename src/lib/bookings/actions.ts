@@ -14,7 +14,10 @@ import { apiSeats, MAX_CHILD_SEATS, seatTotal, tidyFlight } from "@/lib/ride-ext
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
 /** A booking that waits for payment comes back with what the browser needs to take the card. */
-export type BookResult = { ok: true; bookingId: string; payment: PaymentStart } | { ok: false; error: string };
+export type BookResult = { ok: true; bookingId: string; payment: PaymentStart; returnRide: CreatedReturn | null } | { ok: false; error: string };
+
+/** The ride back booked with a ride: charged on the same card once the first payment goes through. */
+type CreatedReturn = { id: string; reference: string; status: Booking["status"]; quotedFareCents: number; amountDueNowCents: number };
 
 const flightField = z.string().trim().max(12).transform((v, ctx) => {
   const tidy = tidyFlight(v);
@@ -32,6 +35,8 @@ const bookSchema = z.object({
   }).optional(),
   /** Airport pickups: the arrival flight, tidied to "AA 1234". */
   flightNumber: flightField.optional(),
+  /** A ride back, booked with this one from its own quote. */
+  returnTrip: z.object({ quoteToken: z.string().min(10).max(4096), flightNumber: flightField.optional() }).optional(),
 });
 
 /**
@@ -47,20 +52,25 @@ export async function createBooking(_: BookResult | undefined, formData: FormDat
     notes: formData.get("notes") || undefined,
     passenger: forSomeone ? { name: formData.get("passengerName") ?? "", phone: formData.get("passengerPhone") ?? "" } : undefined,
     flightNumber: String(formData.get("flightNumber") ?? "").trim() || undefined,
+    returnTrip: formData.get("returnQuoteToken")
+      ? { quoteToken: formData.get("returnQuoteToken"), flightNumber: String(formData.get("returnFlightNumber") ?? "").trim() || undefined }
+      : undefined,
   });
   if (!parsed.success) {
-    const passenger = parsed.error.issues.find((i) => i.path[0] === "passenger" || i.path[0] === "flightNumber");
+    const passenger = parsed.error.issues.find((i) => i.path[0] === "passenger" || i.path[0] === "flightNumber" || i.path[1] === "flightNumber");
     return { ok: false, error: passenger?.message ?? "This price is no longer valid. Go back and choose your vehicle again." };
   }
-  let booking: Booking & { payment: PaymentStart | null };
+  type Created = Booking & { payment: PaymentStart | null; returnRide: CreatedReturn | null; returnError: string | null };
+  let booking: Created;
   try {
-    booking = await api<Booking & { payment: PaymentStart | null }>("/bookings", { method: "POST", body: parsed.data });
+    booking = await api<Created>("/bookings", { method: "POST", body: parsed.data });
   } catch (error) {
     return { ok: false, error: errorMessage(error) };
   }
   if (booking.status === "PENDING" && booking.payment?.clientSecret)
-    return { ok: true, bookingId: booking.id, payment: booking.payment };
-  redirect(`/rides/${booking.id}?booked=1`);
+    return { ok: true, bookingId: booking.id, payment: booking.payment, returnRide: booking.returnRide };
+  // The ride is booked, but its ride back couldn't be: say why on the ride's page.
+  redirect(`/rides/${booking.id}?booked=1${booking.returnError ? `&backError=${encodeURIComponent(booking.returnError.slice(0, 200))}` : ""}`);
 }
 
 const idSchema = z.string().min(1).max(64);
