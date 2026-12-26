@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, useTransition } from "react";
+import { createContext, useContext, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 
@@ -21,13 +21,17 @@ export function RideUpdateProvider({ query, children }: { query: string; childre
   const pathname = usePathname();
   const [pending, startTransition] = useTransition();
   const [kind, setKind] = useState<"route" | "other">("other");
+  // The URL asked for last: a second change made before the page re-renders builds on it, not on the stale query.
+  const latest = useRef({ from: query, to: query });
   const update = (changes: Record<string, string | null>) => {
     setKind(Object.keys(changes).some((k) => ROUTE_KEYS.has(k)) ? "route" : "other");
-    const p = new URLSearchParams(query);
+    if (latest.current.from !== query) latest.current = { from: query, to: query };
+    const p = new URLSearchParams(latest.current.to);
     for (const [k, v] of Object.entries(changes)) {
       if (v === null || v === "") p.delete(k);
       else p.set(k, v);
     }
+    latest.current.to = p.toString();
     startTransition(() => router.replace(`${pathname}?${p.toString()}`, { scroll: false }));
   };
   const retry = () => {

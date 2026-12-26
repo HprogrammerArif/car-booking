@@ -6,6 +6,8 @@ import { ArrowLeftRight, CalendarDays, CreditCard, CarFront, CheckCircle2, Downl
 import { BookingSkeleton } from "@/components/booking/booking-skeleton";
 import { CancelBooking } from "@/components/booking/cancel-booking";
 import { ChangeBooking } from "@/components/booking/change-booking";
+import { FlightField } from "@/components/booking/flight-field";
+import { isAirportPickup, seatsLabel } from "@/lib/ride-extras";
 import { RateRide } from "@/components/booking/rate-ride";
 import { PrintReceipt } from "@/components/booking/print-receipt";
 import { FinishPayment, TipDriver } from "@/components/payments/ride-payment";
@@ -53,6 +55,8 @@ const EDITABLE: BookingStatus[] = ["PENDING", "SEARCHING", "AWAITING_PROVIDER"];
 const RATE_WITHIN_MS = 30 * 24 * 3600 * 1000;
 const canStillRate = (completedAt: string) => Date.now() - Date.parse(completedAt) < RATE_WITHIN_MS;
 const CANCELLABLE: BookingStatus[] = ["PENDING", "SEARCHING", "AWAITING_PROVIDER", "DRIVER_ASSIGNED", "CONFIRMED", "DRIVER_EN_ROUTE", "DRIVER_ARRIVED"];
+/** The arrival flight can change until the ride starts: flights get rebooked. */
+const FLIGHT_EDITABLE = CANCELLABLE;
 
 async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
   const { id } = await params;
@@ -115,6 +119,9 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
         <div className="flex gap-3"><MapPin className="mt-0.5 size-4 shrink-0 text-brand-ink" /><div><dt className="text-xs text-muted-foreground">Pickup</dt><dd>{booking.pickupAddress}</dd></div></div>
         <div className="flex gap-3"><Navigation className="mt-0.5 size-4 shrink-0 text-brand-ink" /><div><dt className="text-xs text-muted-foreground">Destination</dt><dd>{booking.dropoffAddress}</dd></div></div>
         <div className="flex gap-3"><CalendarDays className="mt-0.5 size-4 shrink-0 text-brand-ink" /><div><dt className="text-xs text-muted-foreground">{finished ? "Completed" : booking.timing === "IMMEDIATE" ? "Requested" : "Pickup time"}</dt><dd>{pickupWhen(finished && booking.completedAt ? booking.completedAt : booking.scheduledAt, booking.pickupLat, booking.pickupLng)}</dd></div></div>
+        {(booking.flightNumber || isAirportPickup(booking.pickupAddress)) && (
+          <FlightField bookingId={booking.id} flightNumber={booking.flightNumber ?? null} editable={FLIGHT_EDITABLE.includes(status)} />
+        )}
         {booking.passengerName && (
           <div className="flex gap-3"><UserRound className="mt-0.5 size-4 shrink-0 text-brand-ink" /><div><dt className="text-xs text-muted-foreground">Passenger</dt><dd>{booking.passengerName}{booking.passengerPhone && <> · <a href={`tel:${booking.passengerPhone}`} className="underline underline-offset-4">{booking.passengerPhone}</a></>}</dd></div></div>
         )}
@@ -127,6 +134,7 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
           ? <Row label="Booked for" value={`${booking.hours} ${booking.hours === 1 ? "hour" : "hours"}, by the hour`} />
           : <Row label="Distance" value={`${miles(booking.distanceKm)} · about ${duration(booking.durationMinutes)}${round ? " each way" : ""}`} />}
         <Row label="Passengers" value={String(booking.passengers)} />
+        {seatsLabel(booking) && <Row label="Child seats" value={seatsLabel(booking)} />}
       </dl>
       <dl className="space-y-1.5 border-t pt-3">
         {finished && booking.finalFareCents !== null && booking.finalFareCents !== booking.quotedFareCents && <Row label="Upfront price" value={money(booking.quotedFareCents)} />}

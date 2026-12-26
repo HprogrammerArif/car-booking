@@ -141,6 +141,8 @@ export type PanelForm =
   | { type: "pricing"; categories: PricingCategory[] }
   /** Hourly bookings: on or off, and the hours riders may book. */
   | { type: "hourly"; enabled: boolean; minHours: number; maxHours: number; ratedClasses: number }
+  /** Child car seats: what each seat adds to the fare, in cents; 0 is free. */
+  | { type: "child-seats"; feeCents: number }
   | { type: "fixed-routes"; routes: AdminFixedRoute[]; categories: { id: string; name: string }[] }
   | { type: "payments"; settings: PaymentSettings }
   | { type: "trust-facts"; facts: string[]; defaults: string[]; usingDefaults: boolean }
@@ -240,7 +242,7 @@ export type WorkItem = {
    * Quick facts for a compact card with no picture (drivers' jobs): when, how far,
    * riders, bags. The first one spans the card's width.
    */
-  facts?: { icon: "clock" | "route" | "users" | "bag"; text: string }[];
+  facts?: { icon: "clock" | "route" | "users" | "bag" | "seat"; text: string }[];
   /** A real photo of the vehicle class; without one the card draws the car. */
   photo?: { src: string; alt: string };
   /** The admin's bookings table: one line per booking. */

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { forwardRef } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowRight, Briefcase, Check, Clock, Heart, Loader2, Navigation, Route, Star, Users } from "lucide-react";
+import { ArrowRight, Baby, Briefcase, Check, Clock, Heart, Loader2, Navigation, Route, Star, Users } from "lucide-react";
 import { EASE } from "@/components/landing/reveal";
 import type { WorkItem } from "@/lib/dashboards/types";
 import { money } from "@/lib/format";
@@ -22,7 +22,7 @@ type Props = {
   onAction?: () => void;
 };
 
-const FACT_ICON = { clock: Clock, route: Route, users: Users, bag: Briefcase } as const;
+const FACT_ICON = { clock: Clock, route: Route, users: Users, bag: Briefcase, seat: Baby } as const;
 
 export const WorkCard = forwardRef<HTMLElement, Props>(function WorkCard({ item, index, favourite, onFavourite, done, pending, onAction }, ref) {
   const reduce = !!useReducedMotion();

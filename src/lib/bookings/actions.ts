@@ -8,11 +8,18 @@ import type { Booking, PaymentStart } from "@/lib/api/types";
 import { getSessionUser } from "@/lib/auth/session";
 import { apiUrl } from "@/lib/api/tokens";
 import { pickupZone, zonedInstant } from "@/lib/pickup-time";
+import { tidyFlight } from "@/lib/ride-extras";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
 /** A booking that waits for payment comes back with what the browser needs to take the card. */
 export type BookResult = { ok: true; bookingId: string; payment: PaymentStart } | { ok: false; error: string };
+
+const flightField = z.string().trim().max(12).transform((v, ctx) => {
+  const tidy = tidyFlight(v);
+  if (!tidy) ctx.addIssue({ code: "custom", message: "Enter your flight number like AA 1234" });
+  return tidy ?? v;
+});
 
 const bookSchema = z.object({
   quoteToken: z.string().min(10).max(4096),
@@ -22,6 +29,8 @@ const bookSchema = z.object({
     name: z.string().trim().min(2, "Add the passenger's name").max(120),
     phone: z.string().regex(/^\+[1-9]\d{6,14}$/, "Add the passenger's mobile number"),
   }).optional(),
+  /** Airport pickups: the arrival flight, tidied to "AA 1234". */
+  flightNumber: flightField.optional(),
 });
 
 /**
@@ -36,9 +45,10 @@ export async function createBooking(_: BookResult | undefined, formData: FormDat
     quoteToken: formData.get("quoteToken"),
     notes: formData.get("notes") || undefined,
     passenger: forSomeone ? { name: formData.get("passengerName") ?? "", phone: formData.get("passengerPhone") ?? "" } : undefined,
+    flightNumber: String(formData.get("flightNumber") ?? "").trim() || undefined,
   });
   if (!parsed.success) {
-    const passenger = parsed.error.issues.find((i) => i.path[0] === "passenger");
+    const passenger = parsed.error.issues.find((i) => i.path[0] === "passenger" || i.path[0] === "flightNumber");
     return { ok: false, error: passenger?.message ?? "This price is no longer valid. Go back and choose your vehicle again." };
   }
   let booking: Booking & { payment: PaymentStart | null };
@@ -132,6 +142,21 @@ export async function changeBooking(input: ChangeInput): Promise<ActionResult> {
       body.scheduledAt = zonedInstant(date, time, pickupZone(booking.pickupLat, booking.pickupLng)).toISOString();
     }
     await api(path, { method: "PATCH", body });
+  } catch (error) {
+    return { ok: false, error: errorMessage(error) };
+  }
+  revalidatePath(`/rides/${id}`);
+  return { ok: true };
+}
+
+/** Adds, changes or removes (empty) a ride's arrival flight. Allowed until the ride starts. */
+export async function setFlightNumber(id: string, raw: string): Promise<ActionResult> {
+  if (!idSchema.safeParse(id).success) return { ok: false, error: "Booking not found" };
+  const value = raw.trim();
+  const flightNumber = value ? tidyFlight(value) : null;
+  if (value && !flightNumber) return { ok: false, error: "Enter your flight number like AA 1234" };
+  try {
+    await api(`/bookings/${encodeURIComponent(id)}`, { method: "PATCH", body: { flightNumber } });
   } catch (error) {
     return { ok: false, error: errorMessage(error) };
   }

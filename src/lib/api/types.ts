@@ -88,6 +88,9 @@ export type FareBreakdown = {
   hours?: number;
   hourlyRateCents?: number;
   hourlyCents?: number;
+  /** Child car seats: how many, and what they add. */
+  childSeats?: number;
+  childSeatCents?: number;
   totalCents: number;
 };
 
@@ -160,6 +163,12 @@ export type Booking = {
   /** Booked for someone else: who rides. Null when the rider rides. */
   passengerName?: string | null;
   passengerPhone?: string | null;
+  /** Airport pickups: the rider's arrival flight, "AA 1234". */
+  flightNumber?: string | null;
+  /** Child car seats asked for, by type. */
+  infantSeats?: number;
+  toddlerSeats?: number;
+  boosterSeats?: number;
   reference: string;
   status: BookingStatus;
   timing: "IMMEDIATE" | "SCHEDULED";
@@ -241,6 +250,10 @@ export type Job = {
   hours?: number | null;
   passengers: number;
   luggage?: number;
+  /** Child car seats the rider asked for; the driver brings them. */
+  infantSeats?: number;
+  toddlerSeats?: number;
+  boosterSeats?: number;
   pickupAddress: string;
   pickupLat: number;
   pickupLng: number;
@@ -502,6 +515,7 @@ export type AssignCandidate = {
 export type OpenJob = {
   id: string; reference: string; timing: "IMMEDIATE" | "SCHEDULED"; tripType: "ONE_WAY" | "ROUND_TRIP" | "HOURLY"; hours: number | null;
   passengers: number; luggage: number; pickupAddress: string; pickupLat: number; pickupLng: number; dropoffAddress: string;
+  infantSeats?: number; toddlerSeats?: number; boosterSeats?: number;
   scheduledAt: string; distanceMiles: string | number; durationMinutes: number; createdAt: string; category: { name: string };
   fleetShareCents: number; candidates: AssignCandidate[];
 };

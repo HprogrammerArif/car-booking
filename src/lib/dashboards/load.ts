@@ -16,6 +16,7 @@ import type {
   AccountSettings, DashboardConfig, DashboardRow, DashboardSection, ListFilter, OpenJobItem, PanelData, PapersVehicle, PaymentSettings, PayoutRole, RowAction, RowButton, ScheduleDay, StripeConnectState, WorkItem,
 } from "./types";
 import { pickupWhen, pickupZone } from "@/lib/pickup-time";
+import { seatsLabel } from "@/lib/ride-extras";
 import {
   adminBookingItem, adminHref, adminRows, art, customerRow, minutes, bookingImage, AUDIT_FILTERS, auditRow, carName, carPhoto, CLASS_PAINT, classPhotos, coverOf, customerRideRow, DONE, driverPastRow,
   fareOf, fleetBookingRow, LIVE, nextRideSpot, rideHref, PAST_STATE_FILTER, STATE_FILTER, monthly, paint, PAYOUT_FILTERS, payoutRow, plural, route,
@@ -270,6 +271,8 @@ async function driver(tz: string): Promise<DashboardConfig> {
       },
       { icon: "users", text: plural(j.passengers, "rider") },
       ...(j.luggage === undefined ? [] : [{ icon: "bag" as const, text: plural(j.luggage, "bag") }]),
+      // Drivers must bring these, so they see them before accepting.
+      ...(seatsLabel(j) ? [{ icon: "seat" as const, text: seatsLabel(j) }] : []),
     ],
     status: "New",
     facets: { "Ride type": j.timing === "IMMEDIATE" ? "Now" : j.tripType === "ROUND_TRIP" ? "Round trip" : "Scheduled", Class: j.category.name, Company: j.provider.name },
@@ -283,7 +286,7 @@ async function driver(tz: string): Promise<DashboardConfig> {
       id: b.id,
       image: bookingImage(b, photos),
       title: route(b),
-      meta: `${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} · ${b.vehicle ? `${b.vehicle.make} ${b.vehicle.model} ${b.vehicle.licensePlate}` : b.category.name} · ${plural(b.passengers, "rider")}${b.luggage ? ` · ${plural(b.luggage, "bag")}` : ""}${b.passengerName ? ` · Passenger: ${b.passengerName}${b.passengerPhone ? `, ${b.passengerPhone}` : ""}${b.customer ? `, booked by ${b.customer.name}` : ""}` : ""}${underWay ? ` · Directions to the ${started ? "drop-off" : "pickup"}` : ""}${b.notes ? ` · Note: ${b.notes}` : ""}`,
+      meta: `${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} · ${b.vehicle ? `${b.vehicle.make} ${b.vehicle.model} ${b.vehicle.licensePlate}` : b.category.name} · ${plural(b.passengers, "rider")}${b.luggage ? ` · ${plural(b.luggage, "bag")}` : ""}${seatsLabel(b) ? ` · ${seatsLabel(b)}` : ""}${b.flightNumber ? ` · Flight ${b.flightNumber}` : ""}${b.passengerName ? ` · Passenger: ${b.passengerName}${b.passengerPhone ? `, ${b.passengerPhone}` : ""}${b.customer ? `, booked by ${b.customer.name}` : ""}` : ""}${underWay ? ` · Directions to the ${started ? "drop-off" : "pickup"}` : ""}${b.notes ? ` · Note: ${b.notes}` : ""}`,
       value: money(fareOf(b)),
       status: BOOKING_STATUS[b.status],
       buttons: driverJobButtons(b),
@@ -466,7 +469,7 @@ function openJobItem(j: OpenJob): OpenJobItem {
     id: j.id, reference: j.reference,
     when: j.timing === "IMMEDIATE" ? `Now · booked ${pickupWhen(j.createdAt, j.pickupLat, j.pickupLng)}` : pickupWhen(j.scheduledAt, j.pickupLat, j.pickupLng),
     pickup: j.pickupAddress, dropoff: j.dropoffAddress || "No set drop-off (by the hour)",
-    meta: `${j.category.name} · ${TRIP_NAME[j.tripType]}, ${length} · ${plural(j.passengers, "passenger")}, ${plural(j.luggage, "bag")}`,
+    meta: `${j.category.name} · ${TRIP_NAME[j.tripType]}, ${length} · ${plural(j.passengers, "passenger")}, ${plural(j.luggage, "bag")}${seatsLabel(j) ? ` · ${seatsLabel(j)}` : ""}`,
     share: money(j.fleetShareCents),
     candidates: j.candidates,
   };
@@ -820,7 +823,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
     api<Category[]>("/admin/vehicle-categories"),
   ]);
   // Newer API features: the dashboard still works without them.
-  const [paymentSettings, siteContent, payoutTotals, revenue, stats, payoutPage, fixedRoutes, hourly] = await Promise.all([
+  const [paymentSettings, siteContent, payoutTotals, revenue, stats, payoutPage, fixedRoutes, hourly, childSeats] = await Promise.all([
     api<PaymentSettings>("/admin/settings").catch(() => null),
     api<{ trustFacts: string[]; updatedAt: string | null }>("/admin/site-content").catch(() => null),
     api<PayoutTotals>("/admin/payouts").catch(() => null),
@@ -829,6 +832,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
     api<Page<PayoutItem>>("/admin/payouts/list", { query: { limit: 20 } }).catch(() => null),
     api<AdminFixedRoute[]>("/admin/fixed-routes").catch(() => null),
     api<{ enabled: boolean; minHours: number; maxHours: number }>("/admin/hourly-settings").catch(() => null),
+    api<{ feeCents: number }>("/admin/child-seat-settings").catch(() => null),
   ]);
   const customers = await api<Page<AdminCustomer>>("/admin/customers", { query: { limit: 20 } }).catch(() => null);
 
@@ -996,7 +1000,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
       },
       settings: {
         title: "Settings",
-        text: "How riders pay, Rezerve's commission, the cancellation policy and hourly bookings, in one place. Changes apply to new bookings; booked rides keep their terms.",
+        text: "How riders pay, Rezerve's commission, the cancellation policy, hourly bookings and child seats, in one place. Changes apply to new bookings; booked rides keep their terms.",
         stats: [
           { k: paymentSettings?.commissionPercent !== undefined ? `${paymentSettings.commissionPercent}%` : "—", v: "commission on each fare" },
           { k: paymentSettings ? (paymentSettings.partialPaymentEnabled ? `${paymentSettings.depositPercent}%` : "Full fare") : "—", v: "paid when booking" },
@@ -1007,6 +1011,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
           ...(paymentSettings ? [{ type: "payments" as const, settings: paymentSettings }] : []),
           ...(paymentSettings?.cancelFeePercent !== undefined ? [{ type: "cancellation" as const, feePercent: paymentSettings.cancelFeePercent, freeHours: paymentSettings.freeCancelHours ?? 0 }] : []),
           ...(hourly ? [{ type: "hourly" as const, ...hourly, ratedClasses: categories.filter((c) => c.active && c.hourlyRateCents).length }] : []),
+          ...(childSeats ? [{ type: "child-seats" as const, feeCents: childSeats.feeCents }] : []),
         ],
         sections: [],
       },

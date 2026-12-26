@@ -16,6 +16,7 @@ import type { QuoteResponse } from "@/lib/api/types";
 import { draftFromParams, draftToParams, canPrice, paramsFromRecord } from "@/lib/booking";
 import { getQuotes } from "@/lib/bookings/quotes";
 import { getFleet } from "@/lib/catalog";
+import { getChildSeatFee } from "@/lib/booking-options";
 import { isLocalUrl } from "@/lib/catalog-shared";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -28,7 +29,8 @@ async function VehiclesPageContent({ searchParams }: Pick<PageProps<"/book/vehic
   if (!canPrice(draft)) redirect(edit);
 
   // Each class's photo as the admin set it, so a newly added class shows its own.
-  const fleet = await getFleet();
+  const [fleet, seatFeeCents] = await Promise.all([getFleet(), getChildSeatFee()]);
+  const seats = { infantSeats: draft.infantSeats ?? 0, toddlerSeats: draft.toddlerSeats ?? 0, boosterSeats: draft.boosterSeats ?? 0 };
   let priced: QuoteResponse | null = null;
   let problem: string | null = null;
   try {
@@ -50,7 +52,7 @@ async function VehiclesPageContent({ searchParams }: Pick<PageProps<"/book/vehic
         <div className="min-w-0 space-y-4">
           <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Choose your vehicle</h1>
           <TripStrip draft={draft} editHref={edit} />
-          <TripNeeds key={`${draft.passengers}-${draft.bags ?? 0}`} passengers={draft.passengers} bags={draft.bags ?? 0} />
+          <TripNeeds key={`${draft.passengers}-${draft.bags ?? 0}-${seats.infantSeats}${seats.toddlerSeats}${seats.boosterSeats}`} passengers={draft.passengers} bags={draft.bags ?? 0} seats={seats} seatFeeCents={seatFeeCents} />
           <PendingDim>
           {problem && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-sm">{problem}</p>}
           {priced && quotes.length === 0 && <p className="rounded-xl border bg-card p-6 text-muted-foreground">No vehicle class fits {draft.passengers} {draft.passengers === 1 ? "passenger" : "passengers"} and {draft.bags ?? 0} {draft.bags === 1 ? "bag" : "bags"}. Try fewer bags, or split into two bookings.</p>}

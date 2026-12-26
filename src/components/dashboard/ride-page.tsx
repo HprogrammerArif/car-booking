@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { ArrowLeft, CarFront, Phone, XCircle } from "lucide-react";
+import { ArrowLeft, Baby, CarFront, ExternalLink, Phone, Plane, XCircle } from "lucide-react";
 import { api, ApiError } from "@/lib/api/server";
 import type { AssignCandidate, Booking, BookingEvent, EmailLogEntry } from "@/lib/api/types";
 import { requireRole } from "@/lib/auth/session";
@@ -13,6 +13,7 @@ import { BOOKING_STATUS, duration, miles, money, when } from "@/lib/format";
 import { paymentTotals } from "@/lib/payments";
 import { clockAt, pickupWhen, pickupZone, zoneName } from "@/lib/pickup-time";
 import { viewerTimeZone } from "@/lib/time-zone";
+import { flightStatusUrl, seatsLabel } from "@/lib/ride-extras";
 import { cn } from "@/lib/utils";
 import { AssignDriverCard, EditBookingCard } from "./admin-ride-tools";
 import { DashboardSubpage } from "./dashboard-shell";
@@ -109,6 +110,7 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
   const buttons = role === "driver" ? driverJobButtons(b) : [];
   const title = hourly ? `${b.pickupAddress.split(",")[0]}, by the hour` : `${b.pickupAddress.split(",")[0]} to ${b.dropoffAddress.split(",")[0]}`;
 
+  const seats = seatsLabel(b);
   const facts: [string, string][] = [
     [b.finalFareCents !== null ? "Fare" : "Upfront price", money(fare)],
     ["Class", b.category.name],
@@ -233,6 +235,34 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
                 </div>
               ))}
             </dl>
+            {(b.flightNumber || seats) && (
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                {b.flightNumber && (
+                  <div className="flex items-start gap-3 rounded-xl bg-muted/60 px-4 py-3 text-sm">
+                    <Plane aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-ink" />
+                    <div className="min-w-0">
+                      <p className="text-xs text-muted-foreground">Arrival flight</p>
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-3 font-medium">
+                        {b.flightNumber}
+                        <a href={flightStatusUrl(b.flightNumber)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-normal underline underline-offset-4">
+                          Live status<ExternalLink aria-hidden className="size-3" />
+                        </a>
+                      </p>
+                      {role === "driver" && <p className="mt-1 text-xs text-muted-foreground">Check it before you leave: an early or late landing changes when the rider is ready.</p>}
+                    </div>
+                  </div>
+                )}
+                {seats && (
+                  <div className="flex items-start gap-3 rounded-xl bg-primary/10 px-4 py-3 text-sm">
+                    <Baby aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-ink" />
+                    <div className="min-w-0">
+                      <p className="text-xs text-muted-foreground">{role === "driver" ? "Bring and install" : "Child seats"}</p>
+                      <p className="mt-0.5 font-medium">{seats}</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
             {b.notes && (
               <div className="mt-4 rounded-xl bg-muted/60 px-4 py-3 text-sm">
                 <p className="text-xs text-muted-foreground">Note from the rider</p>
