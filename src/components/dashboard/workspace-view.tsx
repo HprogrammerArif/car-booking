@@ -129,10 +129,11 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
   const [, startTransition] = useTransition();
   const router = useRouter();
 
-  function act(id: string) {
+  function act(id: string, confirmed = false) {
     const item = items.find((i) => i.id === id);
     if (!item?.action) return;
-    const { op, done: doneLabel } = item.action;
+    const { op: base, done: doneLabel } = item.action;
+    const op = confirmed && base.kind === "job.accept" ? { ...base, seatsConfirmed: true } : base;
     setBusy(id);
     startTransition(async () => {
       const res = await runOp(op);
@@ -278,7 +279,7 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
                   onFavourite={favourites ? () => setSaved((s) => (s.includes(item.id) ? s.filter((v) => v !== item.id) : [...s, item.id])) : undefined}
                   done={done.includes(item.id)}
                   pending={busy === item.id}
-                  onAction={() => act(item.id)}
+                  onAction={(confirmed) => act(item.id, confirmed)}
                 />
               ))}
             </AnimatePresence>

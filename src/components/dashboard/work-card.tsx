@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { forwardRef } from "react";
+import { forwardRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowRight, Baby, Briefcase, Check, Clock, Heart, Loader2, Navigation, Route, Star, Users } from "lucide-react";
 import { EASE } from "@/components/landing/reveal";
@@ -19,13 +19,16 @@ type Props = {
   onFavourite?: () => void;
   done?: boolean;
   pending?: boolean;
-  onAction?: () => void;
+  /** `confirmed`: the card's box (item.action.confirm) was ticked. */
+  onAction?: (confirmed: boolean) => void;
 };
 
 const FACT_ICON = { clock: Clock, route: Route, users: Users, bag: Briefcase, seat: Baby } as const;
 
 export const WorkCard = forwardRef<HTMLElement, Props>(function WorkCard({ item, index, favourite, onFavourite, done, pending, onAction }, ref) {
   const reduce = !!useReducedMotion();
+  const [confirmed, setConfirmed] = useState(false);
+  const mustConfirm = !!item.action?.confirm && !done;
   const whole = item.price >= 500;
   const title = item.href
     ? <Link href={item.href} className="rounded-sm outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-ring/60">{item.title}</Link>
@@ -118,11 +121,17 @@ export const WorkCard = forwardRef<HTMLElement, Props>(function WorkCard({ item,
           {item.cta ?? "Book this class"} <ArrowRight className="size-3.5 transition-transform group-hover/card:translate-x-0.5" />
         </span>
       )}
+      {item.action && mustConfirm && (
+        <label className="relative z-10 mt-3 flex cursor-pointer items-start gap-2 rounded-lg bg-primary/10 px-2.5 py-2 text-[13px] leading-snug">
+          <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-primary" />
+          <span className="font-medium">{item.action.confirm}</span>
+        </label>
+      )}
       {item.action && (
         <button
-          type="button" disabled={done || pending} onClick={onAction}
+          type="button" disabled={done || pending || (mustConfirm && !confirmed)} onClick={() => onAction?.(confirmed)}
           aria-label={done ? `${item.title}: ${item.action.done}` : `${item.action.label} ${item.title}`}
-          className={cn("relative z-10 mt-3 flex h-9 items-center justify-center gap-1.5 rounded-full text-[13px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50", done ? "bg-primary/20 text-brand-ink" : "bg-foreground text-background hover:bg-primary hover:text-primary-foreground")}
+          className={cn("relative z-10 mt-3 flex h-9 items-center justify-center gap-1.5 rounded-full text-[13px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed", done ? "bg-primary/20 text-brand-ink" : "bg-foreground text-background enabled:hover:bg-primary enabled:hover:text-primary-foreground disabled:opacity-40")}
         >
           {pending && <Loader2 aria-hidden className="size-3.5 animate-spin" />}
           {done && <Check aria-hidden className="size-3.5" />}

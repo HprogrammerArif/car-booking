@@ -276,7 +276,7 @@ async function driver(tz: string): Promise<DashboardConfig> {
     ],
     status: "New",
     facets: { "Ride type": j.timing === "IMMEDIATE" ? "Now" : j.tripType === "ROUND_TRIP" ? "Round trip" : "Scheduled", Class: j.category.name, Company: j.provider.name },
-    action: { label: "Accept", done: "Accepted", op: { kind: "job.accept", id: j.id } },
+    action: { label: "Accept", done: "Accepted", op: { kind: "job.accept", id: j.id }, ...(seatsLabel(j) && { confirm: `I'll bring and install ${seatsLabel(j)}` }) },
   }));
 
   const activeRow = (b: Booking): DashboardRow => {
@@ -472,6 +472,7 @@ function openJobItem(j: OpenJob): OpenJobItem {
     meta: `${j.category.name} · ${TRIP_NAME[j.tripType]}, ${length} · ${plural(j.passengers, "passenger")}, ${plural(j.luggage, "bag")}${seatsLabel(j) ? ` · ${seatsLabel(j)}` : ""}`,
     share: money(j.fleetShareCents),
     candidates: j.candidates,
+    ...(seatsLabel(j) && { seats: seatsLabel(j) }),
   };
 }
 

@@ -24,6 +24,7 @@ import { paymentTotals, refundIfCancelled, STRIPE_KEY } from "@/lib/payments";
 import { viewerTimeZone } from "@/lib/time-zone";
 import { clockAt, pickupWhen, pickupZone, zoneName } from "@/lib/pickup-time";
 import { againHref } from "@/lib/dashboards/rows";
+import { getChildSeatFee } from "@/lib/booking-options";
 import { TrackBooked } from "@/components/analytics/track-booked";
 
 export const metadata: Metadata = { title: "Your ride", robots: { index: false } };
@@ -77,6 +78,8 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
   }
   const tz = await viewerTimeZone();
   const status = booking.status;
+  // Only needed while the rider can still change the seats.
+  const seatFeeCents = EDITABLE.includes(status) ? await getChildSeatFee() : 0;
   const cancelled = status === "CANCELLED";
   const current: PathStatus = status === "CONFIRMED" ? "DRIVER_ASSIGNED" : onPath(status) ? status : status === "PAID" || status === "PAYMENT_PENDING" ? "COMPLETED" : "SEARCHING";
   const fare = booking.finalFareCents ?? booking.quotedFareCents;
@@ -240,6 +243,8 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
               <ChangeBooking
                 id={booking.id} zone={zoneName(zone, new Date(booking.scheduledAt))} notes={booking.notes}
                 passengerName={booking.passengerName ?? null} passengerPhone={booking.passengerPhone ?? null}
+                passengers={booking.passengers} seatFeeCents={seatFeeCents}
+                seats={{ infantSeats: booking.infantSeats ?? 0, toddlerSeats: booking.toddlerSeats ?? 0, boosterSeats: booking.boosterSeats ?? 0 }}
                 {...(booking.timing === "SCHEDULED" ? { date: pickupClock.date, time: pickupTime } : {})}
               />
             )}

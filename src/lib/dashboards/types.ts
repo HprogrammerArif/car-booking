@@ -8,7 +8,8 @@ export type IconName =
 
 /** A change the dashboard can ask the server to make. See lib/dashboards/actions.ts. */
 export type Op =
-  | { kind: "job.accept"; id: string }
+  /** `seatsConfirmed`: the driver ticked that they'll bring the ride's child seats. */
+  | { kind: "job.accept"; id: string; seatsConfirmed?: boolean }
   | { kind: "job.status"; id: string; status: "DRIVER_EN_ROUTE" | "DRIVER_ARRIVED" | "IN_PROGRESS" | "COMPLETED" }
   | { kind: "job.release"; id: string }
   | { kind: "vehicle.availability"; id: string; status: "AVAILABLE" | "TEMPORARILY_UNAVAILABLE" | "MAINTENANCE" }
@@ -161,6 +162,8 @@ export type OpenJobItem = {
   /** The fleet's share of the fare, formatted. */
   share: string;
   candidates: AssignCandidate[];
+  /** "1 toddler seat": the driver given the ride must bring these. */
+  seats?: string;
 };
 
 /** One day of a fleet's schedule. `clash`: the driver has another ride then. */
@@ -237,7 +240,8 @@ export type WorkItem = {
   href?: string;
   /** Label of the link strip shown when the card has an `href`. */
   cta?: string;
-  action?: { label: string; done: string; op: Op };
+  /** `confirm`: a box to tick before the button works, e.g. "I'll bring and install 1 toddler seat". */
+  action?: { label: string; done: string; op: Op; confirm?: string };
   /**
    * Quick facts for a compact card with no picture (drivers' jobs): when, how far,
    * riders, bags. The first one spans the card's width.

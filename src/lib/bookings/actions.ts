@@ -8,7 +8,7 @@ import type { Booking, PaymentStart } from "@/lib/api/types";
 import { getSessionUser } from "@/lib/auth/session";
 import { apiUrl } from "@/lib/api/tokens";
 import { pickupZone, zonedInstant } from "@/lib/pickup-time";
-import { tidyFlight } from "@/lib/ride-extras";
+import { apiSeats, MAX_CHILD_SEATS, seatTotal, tidyFlight } from "@/lib/ride-extras";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -125,6 +125,12 @@ const changeSchema = z.object({
     name: z.string().trim().min(2, "Add the passenger's name").max(120),
     phone: z.string().regex(/^\+[1-9]\d{6,14}$/, "Add the passenger's mobile number"),
   }).nullable(),
+  /** Left out when unchanged. */
+  seats: z.object({
+    infantSeats: z.number().int().min(0).max(MAX_CHILD_SEATS),
+    toddlerSeats: z.number().int().min(0).max(MAX_CHILD_SEATS),
+    boosterSeats: z.number().int().min(0).max(MAX_CHILD_SEATS),
+  }).refine((s) => seatTotal(s) <= MAX_CHILD_SEATS, `Up to ${MAX_CHILD_SEATS} child seats per ride`).optional(),
 });
 
 export type ChangeInput = z.input<typeof changeSchema>;
@@ -133,10 +139,10 @@ export type ChangeInput = z.input<typeof changeSchema>;
 export async function changeBooking(input: ChangeInput): Promise<ActionResult> {
   const parsed = changeSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
-  const { id, date, time, notes, passenger } = parsed.data;
+  const { id, date, time, notes, passenger, seats } = parsed.data;
   try {
     const path = `/bookings/${encodeURIComponent(id)}`;
-    const body: Record<string, unknown> = { notes: notes || null, passenger };
+    const body: Record<string, unknown> = { notes: notes || null, passenger, ...(seats && { childSeats: apiSeats(seats) }) };
     if (date && time) {
       const booking = await api<Booking>(path);
       body.scheduledAt = zonedInstant(date, time, pickupZone(booking.pickupLat, booking.pickupLng)).toISOString();
