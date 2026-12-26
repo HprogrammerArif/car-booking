@@ -15,6 +15,8 @@ import { getQuotes } from "@/lib/bookings/quotes";
 import { payNowFor, paymentsOn } from "@/lib/payments";
 import { getPaymentConfig } from "@/lib/payments-server";
 import { isAirportPickup } from "@/lib/ride-extras";
+import { getPickupInfo } from "@/lib/booking-options";
+import { pickupAirport, pickupTerms } from "@/lib/pickup-info";
 
 export const metadata: Metadata = { title: "Review & confirm" };
 
@@ -41,6 +43,9 @@ async function ReviewPageContent({ searchParams }: Pick<PageProps<"/book/review"
     problem = error instanceof ApiError && error.status < 500 ? error.message : "We couldn't price this ride right now. Please try again in a moment.";
   }
 
+  const airport = pickupAirport(draft.pickup, draft.pickupCode) ?? isAirportPickup(draft.pickup, draft.pickupCode);
+  const terms = pickupTerms(await getPickupInfo(), { airport, from: airport ? "either" : "pickup", viewer: "rider" });
+
   return (
     <div className="mx-auto max-w-site space-y-6 px-4 py-6 md:space-y-8 md:py-10">
       <BookingStepper current={3} />
@@ -55,7 +60,7 @@ async function ReviewPageContent({ searchParams }: Pick<PageProps<"/book/review"
           </div>
         )}
         <BookingSummary draft={draft} route={route} fare={quote ? { label: quote.categoryName, cents: quote.fareCents, breakdown: quote.breakdown } : undefined} />
-        {quote && <ConfirmBookingForm key={quote.quoteToken} tripKey={query} airport={isAirportPickup(draft.pickup, draft.pickupCode)} loginHref={loginHref} heldForMs={heldForMs} quoteToken={quote.quoteToken} fareLabel={`${quote.categoryName}${draft.tripType === "round-trip" ? " · round trip" : ""}`} fareCents={quote.fareCents} pay={paymentsOn(config) ? payNowFor(quote.fareCents, config!) : null} />}
+        {quote && <ConfirmBookingForm key={quote.quoteToken} tripKey={query} airport={!!airport} pickupTerms={terms} loginHref={loginHref} heldForMs={heldForMs} quoteToken={quote.quoteToken} fareLabel={`${quote.categoryName}${draft.tripType === "round-trip" ? " · round trip" : ""}`} fareCents={quote.fareCents} pay={paymentsOn(config) ? payNowFor(quote.fareCents, config!) : null} />}
       </div>
     </div>
   );

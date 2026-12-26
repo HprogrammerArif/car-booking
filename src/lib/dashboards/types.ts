@@ -144,6 +144,7 @@ export type PanelForm =
   | { type: "hourly"; enabled: boolean; minHours: number; maxHours: number; ratedClasses: number }
   /** Child car seats: what each seat adds to the fare, in cents; 0 is free. */
   | { type: "child-seats"; feeCents: number }
+  | { type: "pickups"; airportWaitMinutes: number; standardWaitMinutes: number; airportNotes: Record<string, string> }
   | { type: "fixed-routes"; routes: AdminFixedRoute[]; categories: { id: string; name: string }[] }
   | { type: "payments"; settings: PaymentSettings }
   | { type: "trust-facts"; facts: string[]; defaults: string[]; usingDefaults: boolean }

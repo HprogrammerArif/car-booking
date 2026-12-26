@@ -170,6 +170,16 @@ export function driverJobActions(b: Booking, tz: string): RowAction[] {
   return actions;
 }
 
+/** Where the driver heads now, for the big Directions button: the pickup, or the drop-off once the trip started. */
+export function driverHeading(b: Booking): { href: string; label: string } | null {
+  if (!UNDER_WAY.includes(b.status)) return null;
+  const started = b.status === "IN_PROGRESS";
+  // By the hour, the rider picks the stops: no drop-off to head to.
+  if (started && b.tripType === "HOURLY") return null;
+  const [lat, lng, address] = started ? [b.dropoffLat, b.dropoffLng, b.dropoffAddress] : [b.pickupLat, b.pickupLng, b.pickupAddress];
+  return { href: directions(lat, lng)[0].href, label: `${started ? "Drop-off" : "Pickup"}: ${address.split(",")[0]}` };
+}
+
 /** Directions and calling the rider, while the job is under way. */
 export function driverJobButtons(b: Booking): RowButton[] {
   if (!UNDER_WAY.includes(b.status)) return [];
@@ -824,7 +834,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
     api<Category[]>("/admin/vehicle-categories"),
   ]);
   // Newer API features: the dashboard still works without them.
-  const [paymentSettings, siteContent, payoutTotals, revenue, stats, payoutPage, fixedRoutes, hourly, childSeats] = await Promise.all([
+  const [paymentSettings, siteContent, payoutTotals, revenue, stats, payoutPage, fixedRoutes, hourly, childSeats, pickups] = await Promise.all([
     api<PaymentSettings>("/admin/settings").catch(() => null),
     api<{ trustFacts: string[]; updatedAt: string | null }>("/admin/site-content").catch(() => null),
     api<PayoutTotals>("/admin/payouts").catch(() => null),
@@ -834,6 +844,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
     api<AdminFixedRoute[]>("/admin/fixed-routes").catch(() => null),
     api<{ enabled: boolean; minHours: number; maxHours: number }>("/admin/hourly-settings").catch(() => null),
     api<{ feeCents: number }>("/admin/child-seat-settings").catch(() => null),
+    api<{ airportWaitMinutes: number; standardWaitMinutes: number; airportNotes: Record<string, string> }>("/admin/pickup-settings").catch(() => null),
   ]);
   const customers = await api<Page<AdminCustomer>>("/admin/customers", { query: { limit: 20 } }).catch(() => null);
 
@@ -1013,6 +1024,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
           ...(paymentSettings?.cancelFeePercent !== undefined ? [{ type: "cancellation" as const, feePercent: paymentSettings.cancelFeePercent, freeHours: paymentSettings.freeCancelHours ?? 0 }] : []),
           ...(hourly ? [{ type: "hourly" as const, ...hourly, ratedClasses: categories.filter((c) => c.active && c.hourlyRateCents).length }] : []),
           ...(childSeats ? [{ type: "child-seats" as const, feeCents: childSeats.feeCents }] : []),
+          ...(pickups ? [{ type: "pickups" as const, ...pickups }] : []),
         ],
         sections: [],
       },

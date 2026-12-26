@@ -6,17 +6,21 @@ import { api, ApiError } from "@/lib/api/server";
 import type { AssignCandidate, Booking, BookingEvent, EmailLogEntry } from "@/lib/api/types";
 import { requireRole } from "@/lib/auth/session";
 import { getFleet } from "@/lib/catalog";
-import { ACCOUNT_NAV, ADMIN_NAV, DRIVER_NAV, driverJobActions, driverJobButtons, PROVIDER_NAV } from "@/lib/dashboards/load";
+import { ACCOUNT_NAV, ADMIN_NAV, DRIVER_NAV, driverHeading, driverJobActions, driverJobButtons, PROVIDER_NAV } from "@/lib/dashboards/load";
 import { adminRideActions, bookingImage, classPhotos, coverOf, isUrgent, LIVE, rideHref } from "@/lib/dashboards/rows";
 import type { DashboardConfig } from "@/lib/dashboards/types";
 import { BOOKING_STATUS, duration, miles, money, when } from "@/lib/format";
 import { paymentTotals } from "@/lib/payments";
 import { clockAt, pickupWhen, pickupZone, zoneName } from "@/lib/pickup-time";
 import { viewerTimeZone } from "@/lib/time-zone";
-import { flightStatusUrl, seatsLabel } from "@/lib/ride-extras";
+import { flightStatusUrl, isAirportPickup, seatsLabel } from "@/lib/ride-extras";
+import { getPickupInfo } from "@/lib/booking-options";
+import { pickupAirport, pickupTerms } from "@/lib/pickup-info";
+import { PickupTerms } from "@/components/booking/pickup-terms";
 import { cn } from "@/lib/utils";
 import { AssignDriverCard, EditBookingCard } from "./admin-ride-tools";
 import { DashboardSubpage } from "./dashboard-shell";
+import { DriverStatusBar } from "./driver-status-bar";
 import { RowButtons, StatusPill } from "./panel-view";
 import { RideActions } from "./ride-actions";
 import { RideMap } from "./ride-map";
@@ -108,9 +112,18 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
   const pay = paymentTotals(b);
   const actions = role === "driver" ? driverJobActions(b, tz) : role === "admin" ? adminRideActions(b) : [];
   const buttons = role === "driver" ? driverJobButtons(b) : [];
+  // Phones: the driver's next step moves to a big button pinned at the bottom.
+  const step = role === "driver" ? actions.find((a) => a.op.kind === "job.status") : undefined;
+  const heading = role === "driver" ? driverHeading(b) : null;
+  const others = actions.filter((a) => a !== step);
   const title = hourly ? `${b.pickupAddress.split(",")[0]}, by the hour` : `${b.pickupAddress.split(",")[0]} to ${b.dropoffAddress.split(",")[0]}`;
 
   const seats = seatsLabel(b);
+  // Before the pickup: how long to wait, and where riders meet the driver at an airport.
+  const airport = pickupAirport(b.pickupAddress) ?? isAirportPickup(b.pickupAddress);
+  const terms = ADMIN_EDITABLE.includes(b.status)
+    ? pickupTerms(await getPickupInfo(), { airport, from: b.flightNumber ? "landing" : "pickup", viewer: "driver" })
+    : null;
   const facts: [string, string][] = [
     [b.finalFareCents !== null ? "Fare" : "Upfront price", money(fare)],
     ["Class", b.category.name],
@@ -201,7 +214,12 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
           {(actions.length > 0 || buttons.length > 0) && (
             <div className="mt-auto space-y-3 border-t pt-4">
               {buttons.length > 0 && <RowButtons buttons={buttons} />}
-              {actions.length > 0 && <RideActions actions={actions} back={back} />}
+              {actions.length > 0 && (step ? (
+                <>
+                  <div className="hidden lg:block"><RideActions actions={actions} back={back} /></div>
+                  {others.length > 0 && <div className="lg:hidden"><RideActions actions={others} back={back} /></div>}
+                </>
+              ) : <RideActions actions={actions} back={back} />)}
             </div>
           )}
         </div>
@@ -263,6 +281,7 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
                 )}
               </div>
             )}
+            {terms && <PickupTerms {...terms} driver className="mt-4" />}
             {b.notes && (
               <div className="mt-4 rounded-xl bg-muted/60 px-4 py-3 text-sm">
                 <p className="text-xs text-muted-foreground">Note from the rider</p>
@@ -378,6 +397,13 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
           </Card>
         </div>
       </div>
+
+      {role === "driver" && (step || heading) && (
+        <DriverStatusBar
+          action={step} navigate={heading?.href} next={heading?.label}
+          keepAwake={["DRIVER_EN_ROUTE", "DRIVER_ARRIVED", "IN_PROGRESS"].includes(b.status)}
+        />
+      )}
     </DashboardSubpage>
   );
 }

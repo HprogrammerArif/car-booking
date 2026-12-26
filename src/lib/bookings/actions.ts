@@ -7,6 +7,7 @@ import { api, errorMessage } from "@/lib/api/server";
 import type { Booking, PaymentStart } from "@/lib/api/types";
 import { getSessionUser } from "@/lib/auth/session";
 import { apiUrl } from "@/lib/api/tokens";
+import { SITE_URL } from "@/lib/site-url";
 import { pickupZone, zonedInstant } from "@/lib/pickup-time";
 import { apiSeats, MAX_CHILD_SEATS, seatTotal, tidyFlight } from "@/lib/ride-extras";
 
@@ -168,6 +169,20 @@ export async function setFlightNumber(id: string, raw: string): Promise<ActionRe
   }
   revalidatePath(`/rides/${id}`);
   return { ok: true };
+}
+
+/**
+ * A link anyone can open to follow the ride live (no contact details on it).
+ * The same link each time; it stops working 12 hours after the ride ends.
+ */
+export async function shareTrip(id: string): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  if (!idSchema.safeParse(id).success) return { ok: false, error: "Booking not found" };
+  try {
+    const { token } = await api<{ token: string }>(`/bookings/${encodeURIComponent(id)}/share`, { method: "POST", body: {} });
+    return { ok: true, url: `${SITE_URL}/trip/${token}` };
+  } catch (error) {
+    return { ok: false, error: errorMessage(error) };
+  }
 }
 
 const rateSchema = z.object({

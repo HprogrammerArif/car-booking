@@ -555,6 +555,21 @@ export async function updateChildSeatFee(feeCents: number): Promise<Result> {
   return result;
 }
 
+/** Pickups: free waiting (airport and elsewhere) and where riders meet drivers at each airport. The API audits it. */
+export async function updatePickupSettings(values: { airportWaitMinutes: number; standardWaitMinutes: number; airportNotes: Record<string, string> }): Promise<Result> {
+  const denied = await signedIn("admin");
+  if (denied) return denied;
+  const parsed = z.object({
+    airportWaitMinutes: z.number().int("Use whole minutes").min(0, "Can't be negative").max(180, "At most 180 minutes at airports"),
+    standardWaitMinutes: z.number().int("Use whole minutes").min(0, "Can't be negative").max(60, "At most 60 minutes for other pickups"),
+    airportNotes: z.record(z.string().regex(/^[A-Z]{3}$/), z.string().trim().max(500, "Keep each meeting note under 500 characters")),
+  }).safeParse(values);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const result = await run(() => api("/admin/pickup-settings", { method: "PATCH", body: parsed.data }), "admin");
+  if (result.ok) updateTag(CATALOG_TAG);
+  return result;
+}
+
 /** Admin: put a driver and one of their cars on a ride that has none. */
 /** Gives a ride to a driver and car, or moves it to another: admins for any ride, a fleet for open rides and its own. */
 export async function assignDriver(bookingId: string, driverId: string, vehicleId: string, scope: "admin" | "provider" = "admin", seatsConfirmed = false): Promise<Result> {

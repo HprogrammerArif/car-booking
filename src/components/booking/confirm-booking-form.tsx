@@ -14,6 +14,7 @@ import { money } from "@/lib/format";
 import type { PayNow } from "@/lib/payments";
 import { useErrorToast } from "@/lib/use-error-toast";
 import { tidyFlight } from "@/lib/ride-extras";
+import { PickupTerms } from "./pickup-terms";
 
 /**
  * Books the quoted ride. The price comes from the signed quote, so it can't be changed here.
@@ -22,9 +23,11 @@ import { tidyFlight } from "@/lib/ride-extras";
  * On phones the button sits in a bar pinned to the bottom of the screen, with the price
  * beside it, so the rider can read the trip above and confirm without hunting for it.
  */
-export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, heldForMs, tripKey, loginHref, airport }: {
+export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, heldForMs, tripKey, loginHref, airport, pickupTerms }: {
   /** The pickup is an airport: ask for the arrival flight. */
   airport?: boolean;
+  /** Free waiting and the airport meeting point, as admins set them. */
+  pickupTerms?: { wait?: string; meet?: string };
   quoteToken: string; fareLabel: string; fareCents: number; pay: PayNow | null;
   /** How long this price is still good for, measured on the server when the page was made. */
   heldForMs?: number;
@@ -113,7 +116,7 @@ export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, held
       {pay && <PayBreakdown pay={pay} fareCents={fareCents} className="md:hidden" />}
       {left !== undefined && <PriceHold left={left} fareCents={fareCents} onRefresh={fresh} />}
       {/* Remounts with the saved details once they're read in the browser. */}
-      <TripDetails key={saved ? "saved" : "new"} initial={saved} airport={airport} />
+      <TripDetails key={saved ? "saved" : "new"} initial={saved} airport={airport} terms={pickupTerms} />
       {state && !state.ok && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{state.error}</p>}
       <p className="text-xs text-muted-foreground">By booking you agree to the <a href="/terms" target="_blank" className="underline underline-offset-4">terms</a>. You can cancel from the ride page before your ride starts.</p>
 
@@ -144,7 +147,7 @@ export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, held
 }
 
 /** The arrival flight (airport pickups), booking for someone else, and notes for the driver. */
-function TripDetails({ initial, airport }: { initial: SavedDetails | null; airport?: boolean }) {
+function TripDetails({ initial, airport, terms }: { initial: SavedDetails | null; airport?: boolean; terms?: { wait?: string; meet?: string } }) {
   const [forSomeone, setForSomeone] = useState(initial?.forSomeone ?? false);
   const [passengerPhone, setPassengerPhone] = useState(initial?.passengerPhone ?? "");
   const [flight, setFlight] = useState(initial?.flightNumber ?? "");
@@ -156,6 +159,7 @@ function TripDetails({ initial, airport }: { initial: SavedDetails | null; airpo
   };
   return (
     <>
+      {terms && <PickupTerms {...terms} />}
       {airport && (
         <div className="space-y-1.5">
           <Label htmlFor="flightNumber">Arrival flight number <span className="font-normal text-muted-foreground">(recommended)</span></Label>
