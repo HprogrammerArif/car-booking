@@ -252,6 +252,7 @@ export function VehicleForm({ categories, vehicleId, initial }: {
               {...(f.name === "year" ? { min: 1990, max: new Date().getFullYear() + 1 } : {})}
               {...(f.name.endsWith("Capacity") ? { min: f.name.startsWith("luggage") ? 0 : 1, max: 16 } : {})}
               {...(f.name.endsWith("ExpiresAt") ? { min: tomorrow() } : {})}
+              {...(f.name === "registrationState" ? { maxLength: 2 } : {})}
             />
             {fields[f.name] && <p className="text-xs text-destructive">{fields[f.name]}</p>}
           </div>

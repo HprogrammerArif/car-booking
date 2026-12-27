@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useActionState, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CreditCard, Loader2, Lock, RefreshCw, Timer } from "lucide-react";
 import { CardPayment } from "@/components/payments/card-payment";
@@ -64,6 +64,9 @@ export function ConfirmBookingForm({ quoteToken, fareLabel, fareCents, pay, held
   const expired = left === 0;
   const fresh = () => router.refresh();
   const [leaving, setLeaving] = useState(false);
+  // Next keeps this page mounted but hidden while the rider logs in, and shows it
+  // again when they come back: clear "leaving" as it hides, or the button stays busy.
+  useLayoutEffect(() => () => setLeaving(false), []);
   // Back from logging in: what the rider typed before they left (null on the server).
   const saved = useSyncExternalStore(noSubscribe, () => readSavedDetails(tripKey), () => null);
   const [restored, setRestored] = useState(false);
