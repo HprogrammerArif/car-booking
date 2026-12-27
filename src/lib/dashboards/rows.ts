@@ -133,6 +133,7 @@ function approvalBlocker(
   docs: OnboardingDocument[] = [],
   required: DocumentType[],
   expired: string[] = [],
+  submitted = true,
 ) {
   const today = new Date().toISOString().slice(0, 10);
   const has = new Set(docs.map((doc) => doc.type));
@@ -141,7 +142,7 @@ function approvalBlocker(
     ...required.filter((t) => !has.has(t)).map((t) => DOCUMENTS[t].label),
   ];
   const lapsed = [...expired, ...docs.filter((doc) => doc.expiresAt && doc.expiresAt.slice(0, 10) <= today).map((doc) => `${DOCUMENTS[doc.type as DocumentType]?.label ?? "document"} expired`)];
-  const problems = [...(missing.length ? [`missing ${missing.join(", ")}`] : []), ...lapsed];
+  const problems = [...(missing.length ? [`missing ${missing.join(", ")}`] : []), ...lapsed, ...(submitted ? [] : ["the application hasn't been submitted yet"])];
   return problems.length ? `Can't approve yet: ${problems.join("; ")}` : undefined;
 }
 
@@ -149,11 +150,13 @@ export const driverBlocker = (d: AdminDriver) => approvalBlocker(
   [["date of birth", d.dateOfBirth], ["license number", d.licenseNumber], ["license state", d.licenseState], ["license expiry", d.licenseExpiresAt]],
   d.documents, ROLE_DOCS.driver,
   d.licenseExpiresAt && d.licenseExpiresAt.slice(0, 10) <= new Date().toISOString().slice(0, 10) ? ["license expired"] : [],
+  d.submittedAt !== null,
 );
 
 export const fleetBlocker = (p: AdminProvider) => p.isPlatform ? undefined : approvalBlocker(
   [["legal name", p.legalName], ["EIN", p.ein], ["street address", p.addressLine], ["city", p.city], ["state", p.state], ["ZIP code", p.postalCode]],
-  p.documents, ROLE_DOCS.provider,
+  p.documents, ROLE_DOCS.provider, [],
+  p.submittedAt !== null,
 );
 
 // ── Rows shared by the first load and "Show more" ──

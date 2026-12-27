@@ -138,8 +138,8 @@ export function ProviderWizard({ provider, documents }: { provider: Provider; do
     return { ok: true };
   }
 
-  // Everything is saved step by step, so submitting only confirms nothing is missing.
-  const apply = (): Promise<WizardResult> => finishOnboarding();
+  // Everything is saved step by step; Submit sends it to review with the owner's confirmation.
+  const apply = (v: Values): Promise<WizardResult> => finishOnboarding({ role: "provider", consent: v.consent });
 
   // Resume at the first step with anything still missing.
   const values = form.getValues();

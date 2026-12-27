@@ -293,6 +293,8 @@ export type DriverProfile = {
   licenseExpiresAt: string | null;
   emergencyContactName: string | null;
   emergencyContactPhone: string | null;
+  /** When the driver pressed Submit on the last onboarding step; null while still applying. */
+  submittedAt?: string | null;
   verificationStatus: VerificationStatus;
   verificationNote: string | null;
   providers: { id: string; displayName: string; verificationStatus: VerificationStatus }[];
@@ -326,6 +328,8 @@ export type Provider = {
   postalCode: string | null;
   phone: string | null;
   isPlatform: boolean;
+  /** When the owner pressed Submit on the last onboarding step; null while still applying. */
+  submittedAt?: string | null;
   verificationStatus: VerificationStatus;
   verificationNote: string | null;
 };
