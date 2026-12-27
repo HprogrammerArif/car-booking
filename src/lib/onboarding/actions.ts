@@ -38,9 +38,17 @@ export async function recordDocument(
   return attempt(() => api(role === "driver" ? "/drivers/me/documents" : "/providers/me/documents", { method: "POST", body: input }));
 }
 
-/** After the last step: confirms with the API that nothing is missing, and where to go next. */
-export async function finishOnboarding(): Promise<{ ok: true; path: string } | { ok: false; error: string }> {
+/**
+ * The last step's Submit: sends the application to review with the boxes the
+ * applicant ticked (the API refuses it while anything is missing), then says
+ * where to go next.
+ */
+export async function finishOnboarding(
+  consent: { role: "driver"; consentBackground: boolean; consentAccuracy: boolean } | { role: "provider"; consent: boolean },
+): Promise<{ ok: true; path: string } | { ok: false; error: string }> {
   try {
+    const { role, ...body } = consent;
+    await api(role === "driver" ? "/drivers/me/submit" : "/providers/me/submit", { method: "POST", body });
     const me = await api<Me>("/me");
     if (!me.onboarding.complete) return { ok: false, error: `We still need your ${me.onboarding.missing.join(", ")}.` };
     return { ok: true, path: homePath(roleFromApi(me.role), true) };

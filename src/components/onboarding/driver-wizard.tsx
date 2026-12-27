@@ -199,7 +199,7 @@ export function DriverWizard({ data }: { data: DriverOnboardingData }) {
       profile: { path: "/drivers/me", body: { emergencyContactName: v.emergencyName, emergencyContactPhone: v.emergencyPhone } },
     }), API_FIELDS);
     if (!saved.ok) return saved;
-    return finishOnboarding();
+    return finishOnboarding({ role: "driver", consentBackground: v.consentBackground, consentAccuracy: v.consentAccuracy });
   }
 
   // Resume at the first step with anything still missing.
