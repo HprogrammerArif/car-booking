@@ -1,0 +1,79 @@
+import type { Assignment, Compensation, DriverInvitation, DriverProfile, Invitation, Payouts, Provider, ProviderDriver, Vehicle } from "@/lib/api/types";
+import type { SetupChecklist, SetupStep } from "./types";
+
+/** Cars that can take rides once they have a driver. */
+const IN_SERVICE: Vehicle["status"][] = ["APPROVED", "AVAILABLE", "ASSIGNED", "ON_TRIP"];
+
+/** Shown only while something is left; null once every step is done. */
+const checklist = (title: string, steps: (SetupStep | null)[]): SetupChecklist | null => {
+  const shown = steps.filter((s): s is SetupStep => !!s);
+  return shown.every((s) => s.state === "done") ? null : { title, steps: shown };
+};
+
+/** What a fleet does before its cars take paid rides, in order. Worked out from data, never stored. */
+export function fleetSetup(d: {
+  company: Provider; vehicles: Vehicle[]; drivers: ProviderDriver[]; invitations: Invitation[];
+  assignments: Assignment[]; pay: Compensation[]; payouts: Payouts | null;
+}): SetupChecklist | null {
+  const { company, vehicles, drivers, invitations, assignments, pay, payouts } = d;
+  if (company.isPlatform) return null;
+  const carsInService = vehicles.filter((v) => IN_SERVICE.includes(v.status)).length;
+  const carsInReview = vehicles.filter((v) => v.status === "PENDING_VERIFICATION").length;
+  const invited = invitations.filter((i) => i.status === "PENDING").length;
+  return checklist("Get your fleet ready", [
+    company.verificationStatus === "APPROVED"
+      ? { id: "company", label: "Company approved", state: "done" }
+      : company.verificationStatus === "PENDING"
+        ? { id: "company", label: "Company approved", state: "waiting", detail: "We're checking your company. You can do the steps below in the meantime." }
+        : { id: "company", label: "Company approved", state: "todo", detail: "Fix the details we asked about and save to send it again.", href: "/dashboard/provider?view=company", cta: "Open company details" },
+    carsInService
+      ? { id: "vehicle", label: "Add a vehicle", state: "done" }
+      : carsInReview
+        ? { id: "vehicle", label: "Add a vehicle", state: "waiting", detail: `We're checking ${carsInReview === 1 ? "your car" : `${carsInReview} cars`}: registration, insurance and photos.` }
+        : { id: "vehicle", label: "Add a vehicle", state: "todo", detail: "Add its registration and insurance. We check every car before it takes rides.", href: "/dashboard/provider?view=add-vehicle", cta: "Add a vehicle" },
+    drivers.length
+      ? { id: "driver", label: "Invite a driver", state: "done" }
+      : invited
+        ? { id: "driver", label: "Invite a driver", state: "waiting", detail: `${invited === 1 ? "Your invitation is" : `${invited} invitations are`} waiting for the driver to join.`, href: "/dashboard/provider?view=drivers", cta: "See invitations" }
+        : { id: "driver", label: "Invite a driver", state: "todo", detail: "Drivers join your fleet with an invitation from you.", href: "/dashboard/provider?view=drivers", cta: "Invite a driver" },
+    assignments.length
+      ? { id: "assign", label: "Give a driver a car", state: "done" }
+      : { id: "assign", label: "Give a driver a car", state: "todo", detail: "A driver sees rides only for the cars you give them.", href: "/dashboard/provider?view=assignments", cta: "Assign a car" },
+    pay.some((c) => c.driverId === null)
+      ? { id: "pay", label: "Set driver pay", state: "done" }
+      : { id: "pay", label: "Set driver pay", state: "todo", detail: "The part of your share each driver gets for a ride. Until it's set, drivers get $0.", href: "/dashboard/provider?view=company", cta: "Set driver pay" },
+    !payouts || payouts.platformFleet ? null
+      : payouts.account === "enabled"
+        ? { id: "stripe", label: "Connect Stripe to get paid", state: "done" }
+        : { id: "stripe", label: "Connect Stripe to get paid", state: "todo", detail: payouts.account === "incomplete" ? "Stripe still needs a few details before it can pay you." : "Your share of each ride is sent to your bank through Stripe.", href: "/dashboard/provider?view=payouts", cta: payouts.account === "incomplete" ? "Finish Stripe setup" : "Connect Stripe" },
+  ]);
+}
+
+/** What a driver does before they can take rides, in order. */
+export function driverSetup(d: {
+  profile: DriverProfile; invitations: DriverInvitation[]; payouts: Payouts | null;
+}): SetupChecklist | null {
+  const { profile, invitations, payouts } = d;
+  const status = profile.verificationStatus;
+  if (status === "SUSPENDED") return null;
+  const inFleet = profile.providers.length > 0;
+  return checklist("Get ready to drive", [
+    status === "APPROVED"
+      ? { id: "profile", label: "Profile approved", state: "done" }
+      : status === "PENDING"
+        ? { id: "profile", label: "Profile approved", state: "waiting", detail: "We're checking your license and documents. You can join a fleet in the meantime." }
+        : { id: "profile", label: "Profile approved", state: "todo", detail: "Fix what we asked about and save to send it again.", href: "/dashboard/driver?view=profile", cta: "Open your profile" },
+    inFleet
+      ? { id: "fleet", label: "Join a fleet", state: "done" }
+      : invitations.length
+        ? { id: "fleet", label: "Join a fleet", state: "todo", detail: `${invitations[0].provider.displayName} invited you.`, href: "/dashboard/driver?view=fleets", cta: "Accept the invitation" }
+        : { id: "fleet", label: "Join a fleet", state: "todo", detail: "Ask a fleet owner for an invitation or their invite code.", href: "/dashboard/driver?view=fleets", cta: "Enter an invite code" },
+    profile.eligibleVehicles.length
+      ? { id: "car", label: "Get a car from your fleet", state: "done" }
+      : { id: "car", label: "Get a car from your fleet", state: inFleet ? "waiting" : "todo", detail: inFleet ? "Your fleet gives you a car. Ask them if it's taking a while." : "Once you're in a fleet, they give you a car to drive." },
+    !payouts || payouts.payDriversOnline === false ? null
+      : payouts.account === "enabled"
+        ? { id: "stripe", label: "Connect Stripe to get paid", state: "done" }
+        : { id: "stripe", label: "Connect Stripe to get paid", state: "todo", detail: payouts.account === "incomplete" ? "Stripe still needs a few details before it can pay you." : "Your ride pay and tips go to your bank through Stripe.", href: "/dashboard/driver?view=payouts", cta: payouts.account === "incomplete" ? "Finish Stripe setup" : "Connect Stripe" },
+  ]);
+}

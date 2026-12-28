@@ -1,5 +1,6 @@
 import "server-only";
 import { connection } from "next/server";
+import { driverSetup, fleetSetup } from "./setup";
 import { api } from "@/lib/api/server";
 import type {
   AdminCustomer, AdminDriver, AdminProvider, AdminStats, Assignment, AuditEntry, Booking, BookingStatus, Category, Compensation, DriverEarnings, DriverHistory,
@@ -257,6 +258,7 @@ async function driver(tz: string): Promise<DashboardConfig> {
   const notice = blockers.length
     ? `You can't see jobs yet. ${blockers.join(" ")}`
     : [driverNotice(profile), ...expiringSoon(profile)].filter(Boolean).join(" ") || undefined;
+  const setup = driverSetup({ profile, invitations, payouts });
   const classNames = (board.classes ?? []).map((c) => c.name);
   const classList = classNames.length > 1 ? `${classNames.slice(0, -1).join(", ")} and ${classNames.at(-1)}` : classNames[0];
 
@@ -317,6 +319,7 @@ async function driver(tz: string): Promise<DashboardConfig> {
     workspace: {
       // The empty state already lists the blockers, so the notice would repeat them.
       noun: "jobs available", nounOne: "job available", priceLabel: "Estimated pay", closestLabel: "Shortest trip", items, notice: blockers.length ? undefined : notice,
+      ...(setup && { setup }),
       filters: [{ key: "Ride type", label: "Ride type", kind: "checks" }, { key: "Class", label: "Vehicle class", kind: "checks" }, { key: "Company", label: "Fleet", kind: "checks" }],
       // Jobs go to the first driver who accepts: keep the list fresh without a reload.
       refreshEvery: board.canAcceptJobs ? 30_000 : undefined,
@@ -327,11 +330,14 @@ async function driver(tz: string): Promise<DashboardConfig> {
               ? `You only see rides booked in the class of car you drive (${classList}) that fit its seats and bags. New ones show up here.`
               : "New rides that fit your vehicles show up here. Check back soon.",
           }
-        : {
-            title: "You can't see jobs yet",
-            text: blockers.length ? blockers.map((b) => `• ${b}`).join("\n") : notice ?? "You need an approved profile and an approved vehicle.",
-            href: "/dashboard/driver?view=profile", cta: "See your profile",
-          },
+        : setup
+          // The checklist above already says what's left and links to it.
+          ? { title: "You can't see jobs yet", text: "Rides you can take show up here once the steps above are done." }
+          : {
+              title: "You can't see jobs yet",
+              text: blockers.length ? blockers.map((b) => `• ${b}`).join("\n") : notice ?? "You need an approved profile and an approved vehicle.",
+              href: "/dashboard/driver?view=profile", cta: "See your profile",
+            },
     },
     panels: {
       mine: {
@@ -573,6 +579,9 @@ async function provider(tz: string): Promise<DashboardConfig> {
     ? "Set your drivers' pay under Company in the menu. Until you do, drivers see \"pay not set\" on your jobs and get $0 for the rides they drive."
     : undefined;
   const notice = [providerNotice(company), payNotice, papersNotice].filter(Boolean).join(" ") || undefined;
+  const setup = fleetSetup({ company, vehicles, drivers, invitations, assignments, pay, payouts });
+  // The checklist already asks for driver pay on the Fleet page.
+  const fleetNotice = (setup ? [providerNotice(company), papersNotice] : [providerNotice(company), payNotice, papersNotice]).filter(Boolean).join(" ") || undefined;
   const dueOf = new Map(papers.map((p) => [p.id, p.due]));
   const driverName = new Map(drivers.map((d) => [d.id, d.user.name]));
   const upcoming = upcomingPage?.items ?? bookings.items.filter((b) => LIVE.includes(b.status));
@@ -622,7 +631,7 @@ async function provider(tz: string): Promise<DashboardConfig> {
   return {
     nav: PROVIDER_NAV,
     workspace: {
-      noun: "vehicles in your fleet", nounOne: "vehicle in your fleet", priceLabel: "Completed fares", closestLabel: "Top earners", items, notice,
+      noun: "vehicles in your fleet", nounOne: "vehicle in your fleet", priceLabel: "Completed fares", closestLabel: "Top earners", items, notice: fleetNotice, ...(setup && { setup }),
       noPriceRange: true,
       action: { label: "Add vehicle", href: "/dashboard/provider?view=add-vehicle" },
       todo: [
