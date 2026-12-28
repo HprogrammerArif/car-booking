@@ -62,6 +62,7 @@ export function DatePicker({
   const selected = toDate(value);
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<View>(startView);
+  // Set again on opening (to this month when nothing is picked); no clock here, as pages prerender.
   const [month, setMonth] = useState<Date>(() => startOfMonth(selected ?? max));
   const [typed, setTyped] = useState("");
   const [typedError, setTypedError] = useState("");
@@ -92,7 +93,7 @@ export function DatePicker({
   function handleOpenChange(next: boolean) {
     setOpen(next);
     if (next) {
-      setMonth(clampMonth(selected ?? max));
+      setMonth(clampMonth(selected ?? new Date()));
       setView(selected ? "day" : startView);
       setTyped("");
       setTypedError("");

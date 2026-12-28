@@ -20,7 +20,7 @@ type GoogleId = {
   }): void;
   renderButton(
     parent: HTMLElement,
-    options: { type?: "standard"; theme?: "outline" | "filled_black"; size?: "large"; text?: "continue_with" | "signup_with" | "signin_with"; shape?: "pill"; width?: number; logo_alignment?: "center" | "left" },
+    options: { type?: "standard"; theme?: "outline" | "filled_black"; size?: "large"; text?: "continue_with" | "signup_with" | "signin_with"; shape?: "pill"; width?: number; logo_alignment?: "center" | "left"; locale?: string },
   ): void;
 };
 declare global {
@@ -109,7 +109,8 @@ function GoogleIdentityButton({ role = "CUSTOMER", next, context = "signin" }: G
     const draw = () => {
       el.replaceChildren();
       gis.renderButton(el, {
-        type: "standard", theme: "outline", size: "large", shape: "pill", logo_alignment: "center",
+        // In English like the rest of the site, not the visitor's location's language.
+        type: "standard", theme: "outline", size: "large", shape: "pill", logo_alignment: "center", locale: "en",
         text: context === "signup" ? "signup_with" : "continue_with",
         width: Math.min(400, Math.max(200, Math.round(el.getBoundingClientRect().width))),
       });

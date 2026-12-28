@@ -65,13 +65,20 @@ export function FinishPayment({ bookingId, kind, amountCents, note }: { bookingI
 /** An optional tip after the ride. All of it goes to the driver. */
 export function TipDriver({ bookingId, driverName, fareCents }: { bookingId: string; driverName: string; fareCents: number }) {
   const router = useRouter();
-  const presets = [10, 15, 20].map((pct) => ({ pct, cents: Math.max(100, Math.round((fareCents * pct) / 100 / 50) * 50) }));
-  const [choice, setChoice] = useState<number | "custom">(presets[1].cents);
+  // Small fares get whole dollars: 10% and 15% of $8 would both round to the same $1.
+  const presets = fareCents < 2000
+    ? [100, 200, 300].map((cents) => ({ key: `$${cents / 100}`, label: money(cents), sub: undefined as string | undefined, cents }))
+    : [10, 15, 20].map((pct) => {
+        const cents = Math.round((fareCents * pct) / 100 / 50) * 50;
+        return { key: `${pct}%`, label: `${pct}%`, sub: money(cents), cents };
+      });
+  const [choice, setChoice] = useState<string>(presets[1].key);
+  const picked = presets.find((p) => p.key === choice);
   const [custom, setCustom] = useState("");
   const [payment, setPayment] = useState<PaymentStart>();
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
-  const amount = choice === "custom" ? Math.round(Number(custom) * 100) : choice;
+  const amount = picked ? picked.cents : Math.round(Number(custom) * 100);
   const first = driverName.split(" ")[0];
 
   const done = () => {
@@ -89,10 +96,10 @@ export function TipDriver({ bookingId, driverName, fareCents }: { bookingId: str
         <>
           <div role="radiogroup" aria-label="Tip amount" className="mt-4 grid grid-cols-4 gap-2">
             {presets.map((p) => (
-              <button key={p.pct} type="button" role="radio" aria-checked={choice === p.cents} onClick={() => setChoice(p.cents)}
-                className={cn("rounded-xl border px-2 py-2.5 text-center transition-colors", choice === p.cents ? "border-primary bg-primary/10" : "hover:bg-muted")}>
-                <span className="block text-sm font-semibold">{p.pct}%</span>
-                <span className="block text-xs text-muted-foreground">{money(p.cents)}</span>
+              <button key={p.key} type="button" role="radio" aria-checked={choice === p.key} onClick={() => setChoice(p.key)}
+                className={cn("rounded-xl border px-2 py-2.5 text-center transition-colors", choice === p.key ? "border-primary bg-primary/10" : "hover:bg-muted")}>
+                <span className="block text-sm font-semibold">{p.label}</span>
+                {p.sub && <span className="block text-xs text-muted-foreground">{p.sub}</span>}
               </button>
             ))}
             <button type="button" role="radio" aria-checked={choice === "custom"} onClick={() => setChoice("custom")}

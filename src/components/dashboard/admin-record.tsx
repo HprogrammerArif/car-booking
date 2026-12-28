@@ -18,6 +18,7 @@ import { BOOKING_STATUS, day, money, VEHICLE_STATUS, VERIFICATION, when } from "
 import { DOCUMENTS, type DocumentType } from "@/lib/onboarding/files";
 import { viewerTimeZone } from "@/lib/time-zone";
 import { cn } from "@/lib/utils";
+import { formatPhone } from "@/lib/phone";
 import { DashboardSubpage } from "./dashboard-shell";
 import { StatusPill } from "./panel-view";
 import { RideActions } from "./ride-actions";
@@ -86,7 +87,7 @@ export async function DriverRecordPage({ params }: { params: Promise<{ id: strin
       <Header
         picture={selfieOf(d.documents)} round icon={UserRound}
         eyebrow="Driver" title={d.user.name} status={VERIFICATION[d.verificationStatus]}
-        lines={[d.user.email, d.user.phone ?? undefined]}
+        lines={[d.user.email, formatPhone(d.user.phone)]}
         note={d.verificationNote ? `Note: ${d.verificationNote}` : undefined}
         warn={d.user.status === "SUSPENDED" ? "Account suspended: signed out everywhere and can't sign in." : undefined}
         facts={[
@@ -115,7 +116,7 @@ export async function DriverRecordPage({ params }: { params: Promise<{ id: strin
             <Facts facts={[
               ["Date of birth", d.dateOfBirth && day(d.dateOfBirth)],
               ["Address", address(d)],
-              ["Emergency contact", [d.emergencyContactName, d.emergencyContactPhone].filter(Boolean).join(", ")],
+              ["Emergency contact", [d.emergencyContactName, formatPhone(d.emergencyContactPhone)].filter(Boolean).join(", ")],
               ["Joined", d.user.createdAt && when(d.user.createdAt, tz)],
             ]} />
           </Card>
@@ -160,7 +161,7 @@ export async function FleetRecordPage({ params }: { params: Promise<{ id: string
       <Header
         picture={cars.map(carPic).find(Boolean)} icon={Building2}
         eyebrow={p.isPlatform ? "Platform fleet: keeps the full fare" : "Fleet"} title={p.displayName} status={VERIFICATION[p.verificationStatus]}
-        lines={[p.legalName && p.legalName !== p.displayName ? p.legalName : undefined, p.phone ?? undefined]}
+        lines={[p.legalName && p.legalName !== p.displayName ? p.legalName : undefined, formatPhone(p.phone)]}
         note={p.verificationNote ? `Note: ${p.verificationNote}` : undefined}
         facts={[
           ["Vehicles", String(p._count.vehicles)],
@@ -192,7 +193,7 @@ export async function FleetRecordPage({ params }: { params: Promise<{ id: string
             />
           )}
           <Card title="Company">
-            <Facts facts={[["Legal name", p.legalName], ["EIN", p.ein], ["Address", address(p)], ["Phone", p.phone]]} />
+            <Facts facts={[["Legal name", p.legalName], ["EIN", p.ein], ["Address", address(p)], ["Phone", formatPhone(p.phone) ?? null]]} />
           </Card>
           <Card title="Owners">
             <PeopleList
@@ -310,7 +311,7 @@ export async function RiderRecordPage({ params }: { params: Promise<{ id: string
       <Header
         round icon={UserRound}
         eyebrow="Rider" title={c.name} status={c.status === "SUSPENDED" ? "Suspended" : "Active"}
-        lines={[c.email, c.phone ?? undefined]}
+        lines={[c.email, formatPhone(c.phone)]}
         warn={c.deletedAt ? `Deleted their account ${when(c.deletedAt, tz)}.` : c.status === "SUSPENDED" ? "Account suspended: signed out everywhere and can't book." : undefined}
         facts={[
           ["Rides", String(total)],
@@ -323,7 +324,7 @@ export async function RiderRecordPage({ params }: { params: Promise<{ id: string
       <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
         <SectionView section={rides} />
         <Card title="Account">
-          <Facts facts={[["Email", c.email], ["Phone", c.phone], ["Joined", when(c.createdAt, tz)], ["Disputed rides", String(count(["DISPUTED"]))]]} />
+          <Facts facts={[["Email", c.email], ["Phone", formatPhone(c.phone) ?? null], ["Joined", when(c.createdAt, tz)], ["Disputed rides", String(count(["DISPUTED"]))]]} />
         </Card>
       </div>
     </RecordFrame>
@@ -527,7 +528,7 @@ function PeopleList({ people, empty }: { people: { name: string; meta: string; e
           <p className="text-sm font-medium">{p.name} <span className="font-normal text-muted-foreground">· {p.meta}</span></p>
           <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs">
             <a href={`mailto:${p.email}`} className="inline-flex items-center gap-1 text-brand-ink hover:underline"><Mail aria-hidden className="size-3.5" />{p.email}</a>
-            {p.phone && <a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`} className="inline-flex items-center gap-1 text-brand-ink hover:underline"><Phone aria-hidden className="size-3.5" />{p.phone}</a>}
+            {p.phone && <a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`} className="inline-flex items-center gap-1 text-brand-ink hover:underline"><Phone aria-hidden className="size-3.5" />{formatPhone(p.phone)}</a>}
           </p>
         </li>
       ))}

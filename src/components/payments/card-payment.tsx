@@ -103,7 +103,8 @@ function PayForm({ amountCents, label, returnPath, onPaid, sticky, className }: 
       )}
       <div className="min-h-[180px]">
         {!ready && <div className="h-[180px] animate-pulse rounded-xl bg-muted" aria-hidden />}
-        <PaymentElement onReady={() => setReady(true)} options={{ layout: "tabs" }} />
+        {/* Rides are in the US: start there, not on the visitor's own country (riders can still change it). */}
+        <PaymentElement onReady={() => setReady(true)} options={{ layout: "tabs", defaultValues: { billingDetails: { address: { country: "US" } } } }} />
       </div>
       {error && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Lock aria-hidden className="size-3" /> Secured by Stripe. Your card details never touch our servers.</p>

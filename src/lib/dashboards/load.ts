@@ -1,6 +1,7 @@
 import "server-only";
 import { connection } from "next/server";
 import { driverSetup, fleetSetup } from "./setup";
+import { formatPhone } from "@/lib/phone";
 import { api } from "@/lib/api/server";
 import type {
   AdminCustomer, AdminDriver, AdminProvider, AdminStats, Assignment, AuditEntry, Booking, BookingStatus, Category, Compensation, DriverEarnings, DriverHistory,
@@ -167,7 +168,7 @@ export function driverJobActions(b: Booking, tz: string): RowAction[] {
       disabled: early ? `You can set off from ${when(opensAt.toISOString(), tz)}` : undefined,
     });
   }
-  if (b.status === "DRIVER_ASSIGNED" || b.status === "CONFIRMED") actions.push({ label: "Release", tone: "danger", op: { kind: "job.release", id: b.id } });
+  if (b.status === "DRIVER_ASSIGNED" || b.status === "CONFIRMED") actions.push({ label: "Release", tone: "danger", op: { kind: "job.release", id: b.id }, confirm: "Give this ride back? It goes back on the job board for other drivers." });
   return actions;
 }
 
@@ -298,7 +299,7 @@ async function driver(tz: string): Promise<DashboardConfig> {
       id: b.id,
       image: bookingImage(b, photos),
       title: route(b),
-      meta: `${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} · ${b.vehicle ? `${b.vehicle.make} ${b.vehicle.model} ${b.vehicle.licensePlate}` : b.category.name} · ${plural(b.passengers, "rider")}${b.luggage ? ` · ${plural(b.luggage, "bag")}` : ""}${seatsLabel(b) ? ` · ${seatsLabel(b)}` : ""}${b.flightNumber ? ` · Flight ${b.flightNumber}` : ""}${b.passengerName ? ` · Passenger: ${b.passengerName}${b.passengerPhone ? `, ${b.passengerPhone}` : ""}${b.customer ? `, booked by ${b.customer.name}` : ""}` : ""}${underWay ? ` · Directions to the ${started ? "drop-off" : "pickup"}` : ""}${b.notes ? ` · Note: ${b.notes}` : ""}`,
+      meta: `${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} · ${b.vehicle ? `${b.vehicle.make} ${b.vehicle.model} ${b.vehicle.licensePlate}` : b.category.name} · ${plural(b.passengers, "rider")}${b.luggage ? ` · ${plural(b.luggage, "bag")}` : ""}${seatsLabel(b) ? ` · ${seatsLabel(b)}` : ""}${b.flightNumber ? ` · Flight ${b.flightNumber}` : ""}${b.passengerName ? ` · Passenger: ${b.passengerName}${b.passengerPhone ? `, ${formatPhone(b.passengerPhone)}` : ""}${b.customer ? `, booked by ${b.customer.name}` : ""}` : ""}${underWay ? ` · Directions to the ${started ? "drop-off" : "pickup"}` : ""}${b.notes ? ` · Note: ${b.notes}` : ""}`,
       value: driverPay(b),
       status: BOOKING_STATUS[b.status],
       buttons: driverJobButtons(b),
@@ -894,6 +895,8 @@ async function admin(tz: string): Promise<DashboardConfig> {
       filters: [{ key: "Status", label: "Status", kind: "checks" }, { key: "Class", label: "Vehicle class", kind: "checks" }],
       empty: { title: "No bookings yet", text: "Bookings appear here as riders make them." },
       server: { nextCursor: bookings.nextCursor, search: "Search by reference, rider, driver, fleet or place" },
+      // Rides about to start with nobody to drive them: first thing an admin sees.
+      ...(stats?.urgent ? { todo: [{ count: stats.urgent, label: `${stats.urgent === 1 ? "ride starts" : "rides start"} soon with no driver`, href: "/dashboard/admin?view=queue&urgent=1", tone: "danger" as const }] } : {}),
     },
     panels: {
       overview: {
