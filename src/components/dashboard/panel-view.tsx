@@ -83,7 +83,9 @@ function BarChart({ chart: initial, onStat }: { chart: DashboardChart; onStat?: 
   }
 
   const top = Math.max(1, ...chart.bars.map((b) => b.value));
-  const format = (n: number) => `${chart.prefix ?? ""}${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  // Dollars read as $1.50, not $1.5; whole amounts stay $12.
+  const cents = chart.prefix === "$";
+  const format = (n: number) => `${chart.prefix ?? ""}${n.toLocaleString("en-US", { minimumFractionDigits: cents && !Number.isInteger(n) ? 2 : 0, maximumFractionDigits: 2 })}`;
   const shown = chart.bars[hover ?? chart.bars.length - 1];
   const many = chart.bars.length > 12;
 

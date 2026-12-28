@@ -18,6 +18,7 @@ import { getPickupInfo } from "@/lib/booking-options";
 import { pickupAirport, pickupTerms } from "@/lib/pickup-info";
 import { PickupTerms } from "@/components/booking/pickup-terms";
 import { cn } from "@/lib/utils";
+import { formatPhone } from "@/lib/phone";
 import { AssignDriverCard, EditBookingCard } from "./admin-ride-tools";
 import { DashboardSubpage } from "./dashboard-shell";
 import { DriverStatusBar } from "./driver-status-bar";
@@ -365,7 +366,7 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
                     </div>
                     {p.phone && (
                       <a href={`tel:${telOf(p.phone)}`} className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-muted">
-                        <Phone aria-hidden className="size-3.5" />{p.phone}
+                        <Phone aria-hidden className="size-3.5" />{formatPhone(p.phone)}
                       </a>
                     )}
                   </li>

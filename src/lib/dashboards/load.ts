@@ -1,6 +1,7 @@
 import "server-only";
 import { connection } from "next/server";
 import { driverSetup, fleetSetup } from "./setup";
+import { formatPhone } from "@/lib/phone";
 import { api } from "@/lib/api/server";
 import type {
   AdminCustomer, AdminDriver, AdminProvider, AdminStats, Assignment, AuditEntry, Booking, BookingStatus, Category, Compensation, DriverEarnings, DriverHistory,
@@ -167,7 +168,7 @@ export function driverJobActions(b: Booking, tz: string): RowAction[] {
       disabled: early ? `You can set off from ${when(opensAt.toISOString(), tz)}` : undefined,
     });
   }
-  if (b.status === "DRIVER_ASSIGNED" || b.status === "CONFIRMED") actions.push({ label: "Release", tone: "danger", op: { kind: "job.release", id: b.id } });
+  if (b.status === "DRIVER_ASSIGNED" || b.status === "CONFIRMED") actions.push({ label: "Release", tone: "danger", op: { kind: "job.release", id: b.id }, confirm: "Give this ride back? It goes back on the job board for other drivers." });
   return actions;
 }
 
@@ -298,7 +299,7 @@ async function driver(tz: string): Promise<DashboardConfig> {
       id: b.id,
       image: bookingImage(b, photos),
       title: route(b),
-      meta: `${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} · ${b.vehicle ? `${b.vehicle.make} ${b.vehicle.model} ${b.vehicle.licensePlate}` : b.category.name} · ${plural(b.passengers, "rider")}${b.luggage ? ` · ${plural(b.luggage, "bag")}` : ""}${seatsLabel(b) ? ` · ${seatsLabel(b)}` : ""}${b.flightNumber ? ` · Flight ${b.flightNumber}` : ""}${b.passengerName ? ` · Passenger: ${b.passengerName}${b.passengerPhone ? `, ${b.passengerPhone}` : ""}${b.customer ? `, booked by ${b.customer.name}` : ""}` : ""}${underWay ? ` · Directions to the ${started ? "drop-off" : "pickup"}` : ""}${b.notes ? ` · Note: ${b.notes}` : ""}`,
+      meta: `${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} · ${b.vehicle ? `${b.vehicle.make} ${b.vehicle.model} ${b.vehicle.licensePlate}` : b.category.name} · ${plural(b.passengers, "rider")}${b.luggage ? ` · ${plural(b.luggage, "bag")}` : ""}${seatsLabel(b) ? ` · ${seatsLabel(b)}` : ""}${b.flightNumber ? ` · Flight ${b.flightNumber}` : ""}${b.passengerName ? ` · Passenger: ${b.passengerName}${b.passengerPhone ? `, ${formatPhone(b.passengerPhone)}` : ""}${b.customer ? `, booked by ${b.customer.name}` : ""}` : ""}${underWay ? ` · Directions to the ${started ? "drop-off" : "pickup"}` : ""}${b.notes ? ` · Note: ${b.notes}` : ""}`,
       value: driverPay(b),
       status: BOOKING_STATUS[b.status],
       buttons: driverJobButtons(b),

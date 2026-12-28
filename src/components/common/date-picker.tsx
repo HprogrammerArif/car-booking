@@ -62,7 +62,8 @@ export function DatePicker({
   const selected = toDate(value);
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<View>(startView);
-  const [month, setMonth] = useState<Date>(() => startOfMonth(selected ?? max));
+  // Nothing picked yet: open on this month (within the range), not years ahead.
+  const [month, setMonth] = useState<Date>(() => startOfMonth(selected ?? (new Date() > max ? max : new Date() < min ? min : new Date())));
   const [typed, setTyped] = useState("");
   const [typedError, setTypedError] = useState("");
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -92,7 +93,7 @@ export function DatePicker({
   function handleOpenChange(next: boolean) {
     setOpen(next);
     if (next) {
-      setMonth(clampMonth(selected ?? max));
+      setMonth(clampMonth(selected ?? new Date()));
       setView(selected ? "day" : startView);
       setTyped("");
       setTypedError("");
