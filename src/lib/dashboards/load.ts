@@ -11,6 +11,7 @@ import type { Role, SessionUser } from "@/lib/auth/roles";
 import { BOOKING_STATUS, day, duration, miles, money, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
 import { viewerTimeZone } from "@/lib/time-zone";
 import { PAPERS_WARN_DAYS, papersDue } from "./papers";
+import { isSavedAccent } from "@/lib/accent";
 import { TRUST_FACTS } from "@/lib/mock/content";
 import { getFleet, toVehicleCategory } from "@/lib/catalog";
 import { revenueChart, revenueStat, type Revenue } from "./revenue";
@@ -852,7 +853,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
   // Newer API features: the dashboard still works without them.
   const [paymentSettings, siteContent, payoutTotals, revenue, stats, payoutPage, fixedRoutes, hourly, childSeats, pickups] = await Promise.all([
     api<PaymentSettings>("/admin/settings").catch(() => null),
-    api<{ trustFacts: string[]; updatedAt: string | null }>("/admin/site-content").catch(() => null),
+    api<{ trustFacts: string[]; accentColor?: string | null; updatedAt: string | null }>("/admin/site-content").catch(() => null),
     api<PayoutTotals>("/admin/payouts").catch(() => null),
     api<Revenue>("/admin/revenue", { query: { range: "year", tz } }).catch(() => null),
     api<AdminStats>("/admin/stats").catch(() => null),
@@ -1079,7 +1080,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
       }),
       site: {
         title: "Site content",
-        text: "Text on the public website that you can change without a release. Changes show on the next page load.",
+        text: "The website's highlight colour, and text on the public website, that you can change without a release. Changes show on the next page load.",
         stats: [
           { k: String((siteContent?.trustFacts.length || TRUST_FACTS.length)), v: "facts in the home page strip" },
           { k: siteContent?.trustFacts.length ? "Custom" : "Default", v: "fact list in use" },
@@ -1087,6 +1088,9 @@ async function admin(tz: string): Promise<DashboardConfig> {
         ],
         notice: siteContent ? undefined : "Couldn't load the site content from the API. Try again in a moment.",
         forms: siteContent ? [{
+          type: "accent-color" as const,
+          accent: isSavedAccent(siteContent.accentColor) ? siteContent.accentColor : "default",
+        }, {
           type: "trust-facts" as const,
           facts: siteContent.trustFacts.length ? siteContent.trustFacts : [...TRUST_FACTS],
           defaults: [...TRUST_FACTS],

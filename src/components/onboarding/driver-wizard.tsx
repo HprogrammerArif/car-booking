@@ -164,7 +164,7 @@ export function DriverWizard({ data }: { data: DriverOnboardingData }) {
         ["Vehicle registration", v.vehicleRegistration ? `Uploaded · expires ${formatDateLabel(v.vehicleRegistrationExpiry)}` : "Not added (optional)"],
         ["Selfie", v.selfie ? "Uploaded" : undefined],
       ]} />
-      {([["consentBackground", "I consent to a criminal background check, motor vehicle record check and sex offender registry check."], ["consentAccuracy", "I confirm all information and documents I provide are accurate."]] as const).map(([k, text]) => (
+      {([["consentBackground", "I consent to a background check."], ["consentAccuracy", "I confirm all information and documents I provide are accurate."]] as const).map(([k, text]) => (
         <div key={k} className="space-y-1">
           <div className="flex items-start gap-2"><Checkbox id={k} checked={f.watch(k)} onCheckedChange={(c) => f.setValue(k, c === true, { shouldValidate: true })} /><Label htmlFor={k} className="text-sm font-normal leading-snug">{text}</Label></div>
           {e[k] && <p role="alert" className="text-xs text-destructive">{e[k]?.message}</p>}

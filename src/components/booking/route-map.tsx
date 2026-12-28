@@ -7,12 +7,11 @@ import { useTheme } from "next-themes";
 import { Hand, Loader2, MapPinOff, X } from "lucide-react";
 import { MapPlaceholder } from "@/components/common/map-placeholder";
 import { placeAt } from "@/lib/reverse-geocode";
+import { mapRouteColors } from "@/lib/accent";
 import { cn } from "@/lib/utils";
 import { useRideUpdate } from "./ride-update";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
-const LINE = "#a3e635";
-const CASING = "#1a2e05";
 /** The lower 48, shown before any place is chosen. */
 /** Room around the route, with extra on the right for the zoom buttons. */
 const PADDING = { top: 56, bottom: 48, left: 48, right: 72 };
@@ -53,7 +52,7 @@ function pin(kind: "pickup" | "destination" | "stop") {
   const el = document.createElement("div");
   el.className = {
     pickup: "size-4 rounded-full border-[3px] border-white bg-neutral-900 shadow-md",
-    destination: "size-4 rounded-sm border-[3px] border-neutral-900 bg-lime-400 shadow-md",
+    destination: "size-4 rounded-sm border-[3px] border-neutral-900 bg-primary shadow-md",
     stop: "size-2.5 rounded-full border-2 border-neutral-900 bg-white",
   }[kind];
   return el;
@@ -65,7 +64,7 @@ function dragPin() {
   el.className = "grid size-10 cursor-grab place-items-center active:cursor-grabbing";
   el.title = "Drag to change your drop-off";
   const dot = document.createElement("div");
-  dot.className = "size-6 rounded-full border-[3px] border-neutral-900 bg-lime-400 shadow-lg ring-4 ring-lime-400/30 transition-[transform,box-shadow] duration-150";
+  dot.className = "size-6 rounded-full border-[3px] border-neutral-900 bg-primary shadow-lg ring-4 ring-primary/30 transition-[transform,box-shadow] duration-150";
   el.append(dot);
   return { el, dot };
 }
@@ -77,7 +76,7 @@ function carPin() {
   const el = document.createElement("div");
   el.className = "grid size-9 place-items-center rounded-full border-[3px] border-white bg-neutral-900 shadow-lg";
   el.setAttribute("aria-label", "Your driver");
-  el.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="transition:transform .6s ease-out"><path d="M12 2.5 5 20l7-3.4 7 3.4z" fill="#a3e635"/></svg><span style="display:none" class="size-2.5 rounded-full bg-lime-400"></span>';
+  el.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="transition:transform .6s ease-out"><path d="M12 2.5 5 20l7-3.4 7 3.4z" fill="${mapRouteColors().line}"/></svg><span style="display:none" class="size-2.5 rounded-full bg-primary"></span>`;
   return el;
 }
 
@@ -123,7 +122,7 @@ type MapProps = {
 
 /**
  * A Mapbox map of the ride: pickup, drop-off and the driving route once there
- * is one. When `editable`, the rider can drag the green pin or tap the map to
+ * is one. When `editable`, the rider can drag the drop-off pin or tap the map to
  * choose a new drop-off inside the US.
  */
 export function RouteMap(props: MapProps) {
@@ -213,8 +212,8 @@ function LiveMap({ geometry, pickup, destination, via = [], editable = false, es
       map.on("style.load", () => {
         const m = map!;
         m.addSource("route", { type: "geojson", data: lineData(latest.current.geometry) });
-        m.addLayer({ id: "route-casing", type: "line", source: "route", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": CASING, "line-width": 8 } });
-        m.addLayer({ id: "route-line", type: "line", source: "route", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": LINE, "line-width": 5 } });
+        m.addLayer({ id: "route-casing", type: "line", source: "route", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": mapRouteColors().casing, "line-width": 8 } });
+        m.addLayer({ id: "route-line", type: "line", source: "route", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": mapRouteColors().line, "line-width": 5 } });
         if (latest.current.estimated) m.setPaintProperty("route-line", "line-dasharray", [1, 2]);
         setReady(true);
       });
@@ -354,7 +353,7 @@ function LiveMap({ geometry, pickup, destination, via = [], editable = false, es
           )}
         </p>
       )}
-      {editable && <p className="text-xs text-muted-foreground">Drag the green pin, or tap the map, to set your drop-off anywhere in the US.{ride ? " The route and prices update to match." : ""}</p>}
+      {editable && <p className="text-xs text-muted-foreground">Drag the drop-off pin, or tap the map, to set your drop-off anywhere in the US.{ride ? " The route and prices update to match." : ""}</p>}
     </div>
   );
 }

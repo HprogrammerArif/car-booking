@@ -40,7 +40,7 @@ export function TripStrip({ draft, editHref, vehicleHref, className = "md:hidden
         </div>
         <dl className="min-w-0 flex-1 space-y-2 text-sm">
           <div><dt className="sr-only">Pickup</dt><dd className="line-clamp-2 font-medium">{draft.pickup || "—"}</dd></div>
-          <div><dt className="sr-only">Destination</dt><dd className="line-clamp-2 font-medium">{draft.destination || (draft.tripType === "hourly" ? "Wherever you ask" : "—")}</dd></div>
+          <div><dt className="sr-only">Destination</dt><dd className="line-clamp-2 font-medium">{draft.destination || (draft.tripType === "hourly" ? "As directed by the client" : "—")}</dd></div>
         </dl>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground">

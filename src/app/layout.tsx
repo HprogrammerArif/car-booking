@@ -6,6 +6,7 @@ import { Analytics } from "@/components/analytics/analytics";
 import { TimeZoneCookie } from "@/components/common/time-zone-cookie";
 import { Toaster } from "@/components/ui/sonner";
 import { BRAND } from "@/lib/config";
+import { getAccentColor } from "@/lib/site-content";
 import { SITE_URL } from "@/lib/site-url";
 import "./globals.css";
 
@@ -40,10 +41,13 @@ export const metadata: Metadata = {
   formatDetection: { telephone: false },
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  // The highlight colour picked in the admin dashboard; none: the built-in green (globals.css).
+  const accent = await getAccentColor();
   return (
     <html
       lang="en"
+      data-accent={accent ?? undefined}
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
