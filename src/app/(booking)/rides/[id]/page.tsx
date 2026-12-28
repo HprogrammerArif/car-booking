@@ -61,6 +61,28 @@ const EDITABLE: BookingStatus[] = ["PENDING", "SEARCHING", "AWAITING_PROVIDER"];
 /** Rides can be rated for 30 days after they end (matches the API). */
 const RATE_WITHIN_MS = 30 * 24 * 3600 * 1000;
 const canStillRate = (completedAt: string) => Date.now() - Date.parse(completedAt) < RATE_WITHIN_MS;
+
+/** As the API: alerts start an hour before pickup, and rides no one took are cancelled 30 minutes after it. */
+const WORRY_BEFORE_MS = 60 * 60_000;
+const RIDE_NOW_WORRY_MS = 10 * 60_000;
+
+/**
+ * Still no driver close to pickup (an hour before, or 10 minutes into a ride
+ * booked for now): what the rider should know, instead of "you'll see them
+ * the moment one accepts".
+ */
+function noDriverYet(b: { status: string; driver?: unknown; timing: "IMMEDIATE" | "SCHEDULED"; scheduledAt: string; createdAt: string }, pickup: string) {
+  if (b.status !== "SEARCHING" || b.driver) return undefined;
+  const now = Date.now();
+  const soon = b.timing === "IMMEDIATE"
+    ? now - Date.parse(b.createdAt) >= RIDE_NOW_WORRY_MS
+    : Date.parse(b.scheduledAt) - now <= WORRY_BEFORE_MS;
+  if (!soon) return undefined;
+  return {
+    title: "Still finding your driver",
+    text: `No driver has taken your ride yet${b.timing === "IMMEDIATE" ? "" : ` for ${pickup}`}. We're still offering it, and our team knows. If no one takes it ${b.timing === "IMMEDIATE" ? "within 30 minutes of your request" : "by 30 minutes after pickup time"}, we cancel it and refund you in full. You can also cancel now for free.`,
+  };
+}
 const CANCELLABLE: BookingStatus[] = ["PENDING", "SEARCHING", "AWAITING_PROVIDER", "DRIVER_ASSIGNED", "CONFIRMED", "DRIVER_EN_ROUTE", "DRIVER_ARRIVED"];
 /** The arrival flight can change until the ride starts: flights get rebooked. */
 const FLIGHT_EDITABLE = CANCELLABLE;
@@ -241,6 +263,7 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
             <RideTracker
               steps={steps} current={PATH.indexOf(current)} done={finished}
               driverName={booking.driver?.user.name} plate={booking.vehicle?.licensePlate}
+              waiting={noDriverYet(booking, pickupWhen(booking.scheduledAt, booking.pickupLat, booking.pickupLng))}
             />
           )}
 

@@ -51,7 +51,7 @@ const STAGE: Record<TrackerStep["key"], { icon: LucideIcon; title: string; text:
  * stage, then every step with the time it happened. Re-renders live as the
  * page refreshes from the socket.
  */
-export function RideTracker({ steps, current, done, driverName, plate }: {
+export function RideTracker({ steps, current, done, driverName, plate, waiting }: {
   steps: TrackerStep[];
   /** Index of the step the ride is on. */
   current: number;
@@ -59,9 +59,11 @@ export function RideTracker({ steps, current, done, driverName, plate }: {
   done?: boolean;
   driverName?: string;
   plate?: string;
+  /** Still no driver close to pickup: say so plainly, and what happens next. */
+  waiting?: { title: string; text: string };
 }) {
   const active = steps[Math.min(current, steps.length - 1)];
-  const stage = STAGE[active.key];
+  const stage = active.key === "SEARCHING" && waiting ? { ...STAGE.SEARCHING, title: waiting.title, text: () => waiting.text } : STAGE[active.key];
   const Icon = stage.icon;
   const firstName = driverName?.split(" ")[0];
   const progress = done ? 1 : current / (steps.length - 1);

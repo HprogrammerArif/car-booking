@@ -895,6 +895,8 @@ async function admin(tz: string): Promise<DashboardConfig> {
       filters: [{ key: "Status", label: "Status", kind: "checks" }, { key: "Class", label: "Vehicle class", kind: "checks" }],
       empty: { title: "No bookings yet", text: "Bookings appear here as riders make them." },
       server: { nextCursor: bookings.nextCursor, search: "Search by reference, rider, driver, fleet or place" },
+      // Rides about to start with nobody to drive them: first thing an admin sees.
+      ...(stats?.urgent ? { todo: [{ count: stats.urgent, label: `${stats.urgent === 1 ? "ride starts" : "rides start"} soon with no driver`, href: "/dashboard/admin?view=queue&urgent=1", tone: "danger" as const }] } : {}),
     },
     panels: {
       overview: {
