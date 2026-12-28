@@ -17,7 +17,7 @@ const STAGE: Record<TrackerStep["key"], { icon: LucideIcon; title: string; text:
   SEARCHING: {
     icon: Search,
     title: "Finding your driver",
-    text: () => "We're offering your ride to verified drivers nearby. You'll see them here the moment one accepts.",
+    text: () => "We're offering your ride to verified drivers nearby. When one accepts, their name, car and plate show up here. Cancelling is free until then.",
   },
   DRIVER_ASSIGNED: {
     icon: UserCheck,

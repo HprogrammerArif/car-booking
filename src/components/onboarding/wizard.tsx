@@ -27,12 +27,14 @@ export type WizardResult = { ok: true; path: string } | { ok: false; error: stri
 /** What saving a step returns. */
 export type StepSaveResult = { ok: true } | { ok: false; error: string; fields?: Record<string, string> };
 
-export function Wizard<T extends FieldValues>({ form, steps, onSubmit, onStepComplete, initialStep = 0, submitLabel, doneTitle, doneText }: {
+export function Wizard<T extends FieldValues>({ form, steps, onSubmit, onStepComplete, initialStep = 0, submitLabel, doneTitle, doneText, doneNext }: {
   form: UseFormReturn<T>; steps: WizardStep<T>[]; onSubmit: (values: T) => Promise<WizardResult>;
   /** Saves a step when the person continues past it, so a reload resumes where they left off. */
   onStepComplete?: (stepId: string, values: T) => Promise<StepSaveResult>;
   initialStep?: number;
   submitLabel: string; doneTitle: string; doneText: string;
+  /** "What happens next", in order, under the thank-you. */
+  doneNext?: string[];
 }) {
   const [i, setI] = useState(initialStep);
   const [done, setDone] = useState<string | null>(null);
@@ -72,7 +74,7 @@ export function Wizard<T extends FieldValues>({ form, steps, onSubmit, onStepCom
     showErrors(res);
   }
 
-  if (done) return <SuccessScreen title={doneTitle} text={doneText} href={done} />;
+  if (done) return <SuccessScreen title={doneTitle} text={doneText} next={doneNext} href={done} />;
 
   return (
     <form noValidate onSubmit={form.handleSubmit(submit)}>
@@ -132,7 +134,7 @@ const BURST = Array.from({ length: 18 }, (_, i) => {
   };
 });
 
-function SuccessScreen({ title, text, href }: { title: string; text: string; href: string }) {
+function SuccessScreen({ title, text, next, href }: { title: string; text: string; next?: string[]; href: string }) {
   const reduce = !!useReducedMotion();
   const from = <T,>(value: T) => (reduce ? false : value);
 
@@ -204,6 +206,24 @@ function SuccessScreen({ title, text, href }: { title: string; text: string; hre
       >
         {text}
       </motion.p>
+      {next && next.length > 0 && (
+        <motion.div
+          className="mx-auto mt-7 w-full max-w-md rounded-2xl bg-muted/60 p-4 text-left"
+          initial={from({ opacity: 0, y: 14 })}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.7, delay: 1.3, ease: EASE }}
+        >
+          <h3 className="text-sm font-semibold">What happens next</h3>
+          <ol className="mt-3 space-y-2.5">
+            {next.map((line, i) => (
+              <li key={line} className="flex gap-3 text-sm">
+                <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full bg-foreground text-[11px] font-semibold text-background tabular-nums">{i + 1}</span>
+                <span className="text-muted-foreground">{line}</span>
+              </li>
+            ))}
+          </ol>
+        </motion.div>
+      )}
       <Link href={href} className={cn(buttonVariants({ size: "lg" }), "mt-8 h-12 rounded-full px-7")}>Go to your dashboard</Link>
     </div>
   );

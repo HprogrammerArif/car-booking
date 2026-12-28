@@ -211,7 +211,12 @@ export function DriverWizard({ data }: { data: DriverOnboardingData }) {
     <Wizard
       form={form} steps={steps} onStepComplete={saveStep} onSubmit={submit} initialStep={start}
       submitLabel="Submit application" doneTitle="Application submitted"
-      doneText="Thanks! Our team will review your license, insurance, selfie and background checks. You can accept jobs once you're approved and a fleet assigns you an approved vehicle."
+      doneText="Thanks! Your application is with our team now."
+      doneNext={[
+        "We check your license, insurance, selfie and background.",
+        "Meanwhile, join your fleet with their invitation or invite code.",
+        "Once you're approved and your fleet gives you a car, rides show up under Available jobs.",
+      ]}
     />
   );
 }

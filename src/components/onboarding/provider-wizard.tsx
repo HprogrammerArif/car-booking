@@ -146,5 +146,10 @@ export function ProviderWizard({ provider, documents }: { provider: Provider; do
   const firstMissing = steps.findIndex((s) => s.id !== "confirm" && !schema.pick(Object.fromEntries(s.fields.map((f) => [f, true])) as never).safeParse(values).success);
   const start = firstMissing === -1 ? steps.length - 1 : firstMissing;
 
-  return <Wizard form={form} steps={steps} onStepComplete={saveStep} initialStep={start} onSubmit={apply} submitLabel="Submit application" doneTitle="Company application submitted" doneText="Thanks! Once we verify your business you can add vehicles, invite drivers and set driver pay." />;
+  return <Wizard form={form} steps={steps} onStepComplete={saveStep} initialStep={start} onSubmit={apply} submitLabel="Submit application" doneTitle="Company application submitted" doneText="Thanks! Your company's application is with our team now."
+    doneNext={[
+      "We check your company: registration, EIN letter, insurance and owner ID.",
+      "Meanwhile, add your cars and invite your drivers. We check each car too.",
+      "Once you're approved, set driver pay and connect Stripe, and your cars can take rides.",
+    ]} />;
 }
