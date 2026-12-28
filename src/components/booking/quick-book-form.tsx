@@ -346,7 +346,7 @@ export function QuickBookForm({
                     {hourChoices.map((h) => <option key={h} value={h}>{hoursLabel(h)}</option>)}
                   </select>
                 </Field>
-                <p className="mt-1.5 text-xs text-muted-foreground">The car and driver are yours for the whole time, going wherever you ask.</p>
+                <p className="mt-1.5 text-xs text-muted-foreground">The car and driver are yours for the entire time, as directed.</p>
               </div>
             )}
           </motion.div>
