@@ -12,6 +12,7 @@ import { BOOKING_STATUS, day, duration, miles, money, VEHICLE_STATUS, VERIFICATI
 import { viewerTimeZone } from "@/lib/time-zone";
 import { PAPERS_WARN_DAYS, papersDue } from "./papers";
 import { isSavedAccent } from "@/lib/accent";
+import { EMPTY_QUERY, listQuery, type BookingCounts } from "./admin-bookings";
 import { TRUST_FACTS } from "@/lib/mock/content";
 import { getFleet, toVehicleCategory } from "@/lib/catalog";
 import { revenueChart, revenueStat, type Revenue } from "./revenue";
@@ -864,6 +865,13 @@ async function admin(tz: string): Promise<DashboardConfig> {
     api<{ airportWaitMinutes: number; standardWaitMinutes: number; airportNotes: Record<string, string> }>("/admin/pickup-settings").catch(() => null),
   ]);
   const customers = await api<Page<AdminCustomer>>("/admin/customers", { query: { limit: 20 } }).catch(() => null);
+  // The Bookings page: its first view, the tab counts, and every fleet and driver to filter by.
+  const [firstBookings, bookingCounts, fleetList, driverList] = await Promise.all([
+    api<Page<Booking>>("/admin/bookings", { query: { ...listQuery(EMPTY_QUERY), limit: 50 } }).catch(() => null),
+    api<BookingCounts>("/admin/bookings/counts").catch(() => null),
+    api<Page<AdminProvider>>("/admin/providers", { query: { limit: 100 } }).catch(() => null),
+    api<Page<AdminDriver>>("/admin/drivers", { query: { limit: 100 } }).catch(() => null),
+  ]);
 
   const photos = classPhotos(categories.map(toVehicleCategory));
   const build = adminRows({ tz, photos, vehicles: vehicles.items });
@@ -891,6 +899,17 @@ async function admin(tz: string): Promise<DashboardConfig> {
     nav: ADMIN_NAV.filter((n) => (n.id !== "fixed" || fixedRoutes) && (n.id !== "riders" || customers)),
     workspaceView: "queue",
     workspace: {
+      // An API without tabs and counts keeps the older list below.
+      ...(firstBookings && bookingCounts ? {
+        adminBookings: {
+          items: firstBookings.items.map((b) => adminBookingItem(b, tz, photos)),
+          nextCursor: firstBookings.nextCursor,
+          counts: bookingCounts,
+          classes: categories.filter((c) => c.active).map((c) => ({ value: c.id, label: c.name })),
+          fleets: (fleetList?.items ?? providers.items).map((p) => ({ value: p.id, label: p.displayName })).sort((a, b) => a.label.localeCompare(b.label)),
+          drivers: (driverList?.items ?? drivers.items).map((d) => ({ value: d.id, label: d.user.name })).sort((a, b) => a.label.localeCompare(b.label)),
+        },
+      } : {}),
       noun: "recent bookings", nounOne: "recent booking", priceLabel: "Fare", closestLabel: "Highest fare", items,
       layout: "table", noPriceRange: true,
       filters: [{ key: "Status", label: "Status", kind: "checks" }, { key: "Class", label: "Vehicle class", kind: "checks" }],
@@ -921,9 +940,9 @@ async function admin(tz: string): Promise<DashboardConfig> {
               value: String(stats.urgent), status: stats.urgent ? "Urgent" : undefined, urgent: stats.urgent > 0,
               href: "/dashboard/admin?view=queue&urgent=1",
             }] : []),
-            { id: "searching", title: "Rides without a driver", meta: "Still looking for a driver", value: String(count(["SEARCHING"])), status: count(["SEARCHING"]) ? "Review" : undefined, href: `/dashboard/admin?view=queue&status=${encodeURIComponent(BOOKING_STATUS.SEARCHING)}` },
+            { id: "searching", title: "Rides without a driver", meta: "Still looking for a driver", value: String(count(["SEARCHING"])), status: count(["SEARCHING"]) ? "Review" : undefined, href: "/dashboard/admin?view=queue&tab=needs-driver" },
             { id: "verify", title: "Verification queue", meta: `${plural(pending.drivers, "driver")}, ${plural(pending.providers, "fleet")} and ${plural(pending.vehicles, "vehicle")}`, value: String(pendingCount), status: pendingCount ? "Review" : undefined, href: "/dashboard/admin?view=verification" },
-            ...(stats ? [{ id: "disputed", title: "Disputed rides", meta: "Riders disputed the charge", value: String(count(["DISPUTED"])), status: count(["DISPUTED"]) ? "Review" : undefined, href: `/dashboard/admin?view=queue&status=${encodeURIComponent(BOOKING_STATUS.DISPUTED)}` }] : []),
+            ...(stats ? [{ id: "disputed", title: "Disputed rides", meta: "Riders disputed the charge", value: String(count(["DISPUTED"])), status: count(["DISPUTED"]) ? "Review" : undefined, href: "/dashboard/admin?view=queue&tab=all&payment=disputed" }] : []),
           ],
         }, {
           title: "Fleet payouts",

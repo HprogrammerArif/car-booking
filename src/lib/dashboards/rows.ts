@@ -7,7 +7,7 @@ import { BOOKING_STATUS, day, money, shortPlace, VEHICLE_STATUS, VERIFICATION, w
 import type { VehicleCategory, VehicleCategoryId } from "@/types";
 import { absoluteMediaUrl } from "@/lib/catalog";
 import { draftToParams } from "@/lib/booking";
-import type { DashboardRow, ListFilter, PayoutRole, RowAction, RowButton, Spotlight, WorkItem } from "./types";
+import type { DashboardRow, ListFilter, PayoutRole, RideStage, RowAction, RowButton, Spotlight, WorkItem } from "./types";
 import { pickupWhen } from "@/lib/pickup-time";
 
 /** Building blocks for the dashboards' rows and details panels, shared by the first load (load.ts) and "Show more" (lists.ts). */
@@ -442,8 +442,33 @@ export const adminBookingItem = (b: Booking, _tz: string, photos: ClassPhotos): 
     driver: b.driver ? `${b.driver.user.name}${b.provider ? ` · ${b.provider.displayName}` : ""}` : "",
     fare: money(fareOf(b)),
     urgent: isUrgent(b),
+    stage: stageOf(b.status),
+    driverNote: NO_DRIVER[stageOf(b.status)],
+    tags: [
+      ...(b.tripType === "HOURLY" ? ["By the hour"] : b.tripType === "ROUND_TRIP" ? ["Round trip"] : []),
+      ...(b.timing === "IMMEDIATE" ? ["Ride now"] : []),
+    ],
+    assignable: !b.driver && (b.status === "SEARCHING" || b.status === "AWAITING_PROVIDER"),
   },
 });
+
+/** Where a ride is in its life, from its status. */
+export function stageOf(status: BookingStatus): RideStage {
+  switch (status) {
+    case "PENDING": return "unpaid";
+    case "SEARCHING": case "AWAITING_PROVIDER": return "waiting";
+    case "DRIVER_ASSIGNED": case "CONFIRMED": return "upcoming";
+    case "DRIVER_EN_ROUTE": case "DRIVER_ARRIVED": case "IN_PROGRESS": return "live";
+    case "COMPLETED": case "PAYMENT_PENDING": case "PAID": return "done";
+    case "DISPUTED": return "disputed";
+    default: return "cancelled";
+  }
+}
+
+/** The Driver column for a ride with no driver: a cancelled ride wasn't "waiting" for one. */
+const NO_DRIVER: Record<RideStage, string> = {
+  unpaid: "After payment", waiting: "No driver yet", upcoming: "—", live: "—", done: "—", cancelled: "Not taken", disputed: "—",
+};
 
 /** What an admin can do to a ride: cancel it and refund the rider, until it starts. */
 export const adminRideActions = (b: Booking): RowAction[] =>

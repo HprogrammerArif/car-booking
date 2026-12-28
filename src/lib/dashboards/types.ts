@@ -1,4 +1,5 @@
 import type { Accent } from "@/lib/accent";
+import type { AdminBookingsData } from "./admin-bookings";
 import type { AdminFixedRoute, AssignCandidate, EmailTopic, SavedPlace } from "@/lib/api/types";
 import type { VehicleCategoryId } from "@/types";
 import type { RevenueRange } from "./revenue";
@@ -254,8 +255,20 @@ export type WorkItem = {
   /** A real photo of the vehicle class; without one the card draws the car. */
   photo?: { src: string; alt: string };
   /** The admin's bookings table: one line per booking. */
-  line?: { when: string; route: string; rider: string; driver: string; fare: string; urgent?: boolean };
+  line?: {
+    when: string; route: string; rider: string; driver: string; fare: string; urgent?: boolean;
+    /** Where the ride is in its life, for the status colour. */
+    stage?: RideStage;
+    /** Shown when there's no driver: "No driver yet", "Not taken"... */
+    driverNote?: string;
+    /** "By the hour", "Ride now", "Round trip". */
+    tags?: string[];
+    /** Waiting for a driver: the row offers "Assign driver". */
+    assignable?: boolean;
+  };
 };
+
+export type RideStage = "unpaid" | "waiting" | "upcoming" | "live" | "done" | "cancelled" | "disputed";
 
 export type FilterGroup = { key: string; label: string; kind: "checks" | "pills" };
 
@@ -268,6 +281,8 @@ export type SetupStep = {
 export type SetupChecklist = { title: string; steps: SetupStep[] };
 
 export type WorkspaceData = {
+  /** The admin's Bookings page, with tabs, filters and export (see AdminBookings). */
+  adminBookings?: AdminBookingsData;
   noun: string;
   /** The noun for exactly one, e.g. "job available" for "jobs available". */
   nounOne: string;
