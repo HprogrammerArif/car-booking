@@ -209,6 +209,10 @@ export type Booking = {
   /** Payments that went through (or were refunded), oldest first. */
   payments?: BookingPayment[];
   tip?: { amountCents: number; createdAt: string } | null;
+  /** The driver's own jobs only: their pay from the fleet's pay rule (null: the fleet hasn't set it). Older API: missing. */
+  estimatedPayCents?: number | null;
+  /** The driver's own jobs only: the ride pay recorded for a finished ride paid online. */
+  paidCents?: number | null;
   /** The rider's stars for the driver and the car, once given. */
   rating?: RideRating | null;
   notes: string | null;

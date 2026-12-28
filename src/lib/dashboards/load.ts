@@ -18,7 +18,7 @@ import type {
 import { pickupWhen, pickupZone } from "@/lib/pickup-time";
 import { seatsLabel } from "@/lib/ride-extras";
 import {
-  adminBookingItem, adminHref, adminRows, art, customerRow, minutes, bookingImage, AUDIT_FILTERS, auditRow, carName, carPhoto, CLASS_PAINT, classPhotos, coverOf, customerRideRow, DONE, driverPastRow,
+  adminBookingItem, adminHref, adminRows, art, customerRow, minutes, bookingImage, AUDIT_FILTERS, auditRow, carName, carPhoto, CLASS_PAINT, classPhotos, coverOf, customerRideRow, DONE, driverPastRow, driverPay,
   fareOf, fleetBookingRow, LIVE, nextRideSpot, rideHref, PAST_STATE_FILTER, STATE_FILTER, monthly, paint, PAYOUT_FILTERS, payoutRow, plural, route,
 } from "./rows";
 
@@ -297,7 +297,7 @@ async function driver(tz: string): Promise<DashboardConfig> {
       image: bookingImage(b, photos),
       title: route(b),
       meta: `${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} · ${b.vehicle ? `${b.vehicle.make} ${b.vehicle.model} ${b.vehicle.licensePlate}` : b.category.name} · ${plural(b.passengers, "rider")}${b.luggage ? ` · ${plural(b.luggage, "bag")}` : ""}${seatsLabel(b) ? ` · ${seatsLabel(b)}` : ""}${b.flightNumber ? ` · Flight ${b.flightNumber}` : ""}${b.passengerName ? ` · Passenger: ${b.passengerName}${b.passengerPhone ? `, ${b.passengerPhone}` : ""}${b.customer ? `, booked by ${b.customer.name}` : ""}` : ""}${underWay ? ` · Directions to the ${started ? "drop-off" : "pickup"}` : ""}${b.notes ? ` · Note: ${b.notes}` : ""}`,
-      value: money(fareOf(b)),
+      value: driverPay(b),
       status: BOOKING_STATUS[b.status],
       buttons: driverJobButtons(b),
       actions: driverJobActions(b, tz),
@@ -567,7 +567,12 @@ async function provider(tz: string): Promise<DashboardConfig> {
   const papersNotice = needPapers
     ? `${needPapers} ${needPapers === 1 ? "vehicle needs" : "vehicles need"} new registration or insurance papers. Update them under Papers in the menu.`
     : undefined;
-  const notice = [providerNotice(company), papersNotice].filter(Boolean).join(" ") || undefined;
+  // No pay rule: drivers see "pay not set" on every job and get nothing for their rides.
+  const payNotSet = !company.isPlatform && !pay.some((c) => c.driverId === null);
+  const payNotice = payNotSet
+    ? "Set your drivers' pay under Company in the menu. Until you do, drivers see \"pay not set\" on your jobs and get $0 for the rides they drive."
+    : undefined;
+  const notice = [providerNotice(company), payNotice, papersNotice].filter(Boolean).join(" ") || undefined;
   const dueOf = new Map(papers.map((p) => [p.id, p.due]));
   const driverName = new Map(drivers.map((d) => [d.id, d.user.name]));
   const upcoming = upcomingPage?.items ?? bookings.items.filter((b) => LIVE.includes(b.status));
@@ -645,7 +650,7 @@ async function provider(tz: string): Promise<DashboardConfig> {
         sections: [],
       },
       drivers: {
-        title: "Drivers", text: "Drivers who work with your company, and invitations you've sent. Open a driver's rides under Bookings.",
+        title: "Drivers", text: "Drivers who work with your company, and invitations you've sent. Open a driver's rides under Bookings.", notice: payNotice,
         action: { label: "Assign cars", href: "/dashboard/provider?view=assignments" },
         stats: [{ k: String(drivers.length), v: "drivers" }, { k: String(drivers.filter((d) => d.verificationStatus === "APPROVED").length), v: "approved" }, { k: String(invitations.filter((i) => i.status === "PENDING").length), v: "invitations pending" }],
         forms: [{ type: "invite" }],
@@ -725,16 +730,17 @@ async function provider(tz: string): Promise<DashboardConfig> {
       company: {
         title: company.displayName, text: "Your company profile and driver pay.", notice,
         stats: [{ k: VERIFICATION[company.verificationStatus], v: "verification" }, { k: percent === null ? "Not set" : `${percent}%`, v: payouts?.payDriversOnline === false ? "driver pay (you pay drivers)" : "default driver pay" }, { k: String(vehicles.length), v: "vehicles" }],
-        forms: [
+        // Driver pay comes first while it isn't set, not below the long registration form.
+        forms: ((forms) => payNotSet ? forms.reverse() : forms)([
           {
-            type: "company", status: company.verificationStatus,
+            type: "company" as const, status: company.verificationStatus,
             values: {
               displayName: company.displayName, legalName: company.legalName ?? "", ein: company.ein ?? "", addressLine: company.addressLine ?? "",
               city: company.city ?? "", state: company.state ?? "", postalCode: company.postalCode ?? "", phone: company.phone ?? "",
             },
           },
-          { type: "compensation", percent, online: payouts && !payouts.platformFleet ? payouts.payDriversOnline : null },
-        ],
+          { type: "compensation" as const, percent, online: payouts && !payouts.platformFleet ? payouts.payDriversOnline : null },
+        ]),
         sections: [{
           title: "Vehicle registration and insurance",
           rows: [{
