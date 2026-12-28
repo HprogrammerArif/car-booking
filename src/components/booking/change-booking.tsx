@@ -4,7 +4,10 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Minus, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { addDays, startOfDay } from "date-fns";
+import { DatePicker } from "@/components/common/date-picker";
 import { PhoneInput } from "@/components/common/phone-input";
+import { TimePicker } from "@/components/common/time-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -40,6 +43,8 @@ export function ChangeBooking({ id, date, time, zone, notes, passengerName, pass
   const [forSomeone, setForSomeone] = useState(Boolean(passengerName));
   const [phone, setPhone] = useState(passengerPhone ?? "");
   const [counts, setCounts] = useState(seats);
+  const [newDate, setNewDate] = useState(date);
+  const [newTime, setNewTime] = useState(time);
   const booked = seatTotal(seats);
   const total = seatTotal(counts);
   // A fee was priced in at booking, so only the mix of seat types can change.
@@ -51,10 +56,11 @@ export function ChangeBooking({ id, date, time, zone, notes, passengerName, pass
   const setSeat = (key: SeatKey, value: number) => setCounts((c) => ({ ...c, [key]: value }));
 
   if (!open) return <Button variant="outline" onClick={() => setOpen(true)}>Change booking</Button>;
+  // Only drawn once opened, so reading the clock here is fine. The API checks the exact limits.
+  const today = startOfDay(new Date());
 
   function submit(form: FormData) {
     const text = (k: string) => String(form.get(k) ?? "");
-    const newDate = text("date"), newTime = text("time");
     const moved = Boolean(date && time) && (newDate !== date || newTime !== time);
     start(async () => {
       const res = await changeBooking({
@@ -81,11 +87,11 @@ export function ChangeBooking({ id, date, time, zone, notes, passengerName, pass
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="change-date">Pickup date</Label>
-            <Input id="change-date" name="date" type="date" required defaultValue={date} />
+            <DatePicker id="change-date" short min={today} max={addDays(today, 90)} value={newDate} onChange={setNewDate} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="change-time">Pickup time ({zone})</Label>
-            <Input id="change-time" name="time" type="time" required step={300} defaultValue={time} />
+            <TimePicker id="change-time" value={newTime} onChange={setNewTime} onPickTomorrow={(t) => { setNewDate((d) => d && toDay(addDays(new Date(`${d}T12:00:00`), 1))); setNewTime(t); }} />
           </div>
         </div>
       )}
@@ -148,3 +154,6 @@ export function ChangeBooking({ id, date, time, zone, notes, passengerName, pass
     </form>
   );
 }
+
+/** A day as YYYY-MM-DD, as the date picker stores it. */
+const toDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
