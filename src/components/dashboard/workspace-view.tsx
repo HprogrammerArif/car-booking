@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { AvailabilitySwitch } from "./availability-switch";
 import { FilterBar, type Filters } from "./filter-panel";
 import { BookingTable } from "./booking-table";
+import { SetupChecklist } from "./setup-checklist";
 import { WorkCard } from "./work-card";
 
 type SortId = "closest" | "low" | "high" | "rating";
@@ -46,7 +47,7 @@ function useLiveList(items: WorkItem[], every: number | undefined) {
 }
 
 export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
-  const { items: baseItems, filters: groups, noun, nounOne, priceLabel, favourites, closestLabel, notice, empty, server, refreshEvery, availability, layout, noPriceRange, action, todo } = workspace;
+  const { items: baseItems, filters: groups, noun, nounOne, priceLabel, favourites, closestLabel, notice, empty, server, refreshEvery, availability, layout, noPriceRange, action, todo, setup } = workspace;
   useLiveList(baseItems, refreshEvery);
   const params = useSearchParams();
   const [found, setFound] = useState<{ base: WorkItem[]; items: WorkItem[]; cursor: string | null } | null>(null);
@@ -191,6 +192,7 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
   if (items.length === 0 && !searching) {
     return (
       <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-5">
+        {setup && <SetupChecklist {...setup} />}
         {notice && <Notice text={notice} />}
         {availability && <AvailabilitySwitch {...availability} />}
         <div className="grid place-items-center rounded-2xl bg-card px-6 py-20 text-center ring-1 ring-foreground/5">
@@ -206,6 +208,7 @@ export function WorkspaceView({ workspace }: { workspace: WorkspaceData }) {
   return (
     <div className="flex min-h-0 flex-1">
       <div className="min-w-0 flex-1 overflow-y-auto p-4 md:p-5">
+        {setup && <SetupChecklist {...setup} />}
         {notice && <Notice text={notice} />}
         {availability && <AvailabilitySwitch {...availability} />}
         {todo && todo.length > 0 && <TodoStrip items={todo} />}

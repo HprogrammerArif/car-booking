@@ -256,6 +256,14 @@ export type WorkItem = {
 
 export type FilterGroup = { key: string; label: string; kind: "checks" | "pills" };
 
+/** One step of a "Get started" checklist. `waiting`: done by someone else, e.g. our review. */
+export type SetupStep = {
+  id: string; label: string; state: "done" | "waiting" | "todo";
+  detail?: string; href?: string; cta?: string;
+};
+/** What a new fleet or driver still has to do, at the top of their dashboard until it's all done. */
+export type SetupChecklist = { title: string; steps: SetupStep[] };
+
 export type WorkspaceData = {
   noun: string;
   /** The noun for exactly one, e.g. "job available" for "jobs available". */
@@ -279,6 +287,8 @@ export type WorkspaceData = {
   noPriceRange?: boolean;
   /** A button beside the count, e.g. "Add vehicle". */
   action?: { label: string; href: string };
+  /** New fleets and drivers: the steps left before they can work. */
+  setup?: SetupChecklist;
   /** Things to do now, shown as links above the list. */
   todo?: { count: number; label: string; href: string; tone?: "danger" }[];
 };
