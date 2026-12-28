@@ -7,6 +7,7 @@ import type { Category, Invitation } from "@/lib/api/types";
 import { getSessionUser } from "@/lib/auth/session";
 import type { Role } from "@/lib/auth/roles";
 import { SITE_CONTENT_TAG } from "@/lib/site-content-tag";
+import { isSavedAccent, type Accent } from "@/lib/accent";
 import { CATALOG_TAG } from "@/lib/catalog-shared";
 import { viewerTimeZone } from "@/lib/time-zone";
 import { REVENUE_RANGES, revenueChart, revenueStat, type Revenue } from "./revenue";
@@ -304,6 +305,16 @@ export async function updateTrustFacts(facts: string[]): Promise<Result> {
   const parsed = trustFactsSchema.safeParse(facts);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   const result = await run(() => api("/admin/site-content", { method: "PATCH", body: { trustFacts: parsed.data } }), "admin");
+  if (result.ok) updateTag(SITE_CONTENT_TAG);
+  return result;
+}
+
+/** Admin: the highlight colour on every page. "default" goes back to the built-in green. */
+export async function updateAccentColor(accent: Accent): Promise<Result> {
+  const denied = await signedIn("admin");
+  if (denied) return denied;
+  if (accent !== "default" && !isSavedAccent(accent)) return { ok: false, error: "Pick one of the listed colours" };
+  const result = await run(() => api("/admin/site-theme", { method: "PATCH", body: { accentColor: accent === "default" ? null : accent } }), "admin");
   if (result.ok) updateTag(SITE_CONTENT_TAG);
   return result;
 }

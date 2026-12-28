@@ -9,8 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ACCENTS, type Accent } from "@/lib/accent";
 import { AIRPORTS } from "@/lib/airports";
-import { acceptInvitation, addVehicle, updateHourlySettings, updateChildSeatFee, updatePickupSettings, assignVehicle, inviteDriver, renewPapers, updateCompany, updateVehicle, setDriverPay, updateLicense, updatePaymentSettings, updateCancellationPolicy, updatePricing, updateTrustFacts, updateCategoryDisplay, uploadCategoryImage, removeCategoryImage, createCategory, setCategoryActive, stripeLink, refreshPayouts, setDriverPayOnline, type Result } from "@/lib/dashboards/actions";
+import { acceptInvitation, addVehicle, updateHourlySettings, updateChildSeatFee, updatePickupSettings, assignVehicle, inviteDriver, renewPapers, updateCompany, updateVehicle, setDriverPay, updateLicense, updatePaymentSettings, updateCancellationPolicy, updatePricing, updateTrustFacts, updateAccentColor, updateCategoryDisplay, uploadCategoryImage, removeCategoryImage, createCategory, setCategoryActive, stripeLink, refreshPayouts, setDriverPayOnline, type Result } from "@/lib/dashboards/actions";
 import type { CategoryDisplay, CompanyValues, PanelForm, PapersVehicle, PaymentSettings, PayoutRole, PricingCategory, StripeConnectState } from "@/lib/dashboards/types";
 import { isLocalUrl } from "@/lib/catalog-shared";
 import { money } from "@/lib/format";
@@ -728,6 +729,76 @@ function CancellationForm({ feePercent, freeHours }: { feePercent: number; freeH
 }
 
 const MAX_FACTS = 12;
+/** Admin: the highlight colour on every page of the website (buttons, links, accents). */
+function AccentColorForm({ accent: saved }: { accent: Accent }) {
+  const { pending, error, submit } = useSubmit();
+  const [accent, setAccent] = useState<Accent>(saved);
+  const picked = ACCENTS.find((a) => a.id === accent) ?? ACCENTS[0];
+  return (
+    <section className={card}>
+      <h2 className="text-[15px] font-semibold tracking-tight">Highlight colour</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Used for buttons, links and accents on every page, for riders, drivers and fleets. Green is the colour the site was built with.
+      </p>
+      <form
+        className="mt-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit(() => updateAccentColor(accent), `Highlight colour set to ${picked.name.toLowerCase()}`);
+        }}
+      >
+        <fieldset>
+          <legend className="sr-only">Highlight colour</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {ACCENTS.map((a) => (
+              <label
+                key={a.id}
+                className={cn(
+                  "flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+                  accent === a.id ? "border-foreground bg-muted/60" : "hover:bg-muted/40",
+                )}
+              >
+                <input type="radio" name="accent" value={a.id} checked={accent === a.id} onChange={() => setAccent(a.id)} className="sr-only" />
+                {/* Both shades: light pages, and the dark bands and dark mode. */}
+                <span aria-hidden className="flex shrink-0 overflow-hidden rounded-lg ring-1 ring-black/10">
+                  <span className="size-9" style={{ background: a.light }} />
+                  <span className="grid size-9 place-items-center bg-neutral-950"><span className="size-5 rounded-full" style={{ background: a.dark }} /></span>
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium">{a.name}{a.id === "default" && <span className="font-normal text-muted-foreground"> (default)</span>}</span>
+                  <span className="block text-xs text-muted-foreground">{a.note}</span>
+                </span>
+                {accent === a.id && <Check aria-hidden className="size-4 shrink-0" />}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        {/* A preview in the picked colour, light and dark, before saving. */}
+        <div aria-hidden className="mt-4 grid overflow-hidden rounded-xl border sm:grid-cols-2">
+          <div className="flex items-center gap-3 bg-white p-4 text-neutral-900">
+            <span className="rounded-full px-4 py-2 text-sm font-medium" style={{ background: a11yLight(picked).bg, color: a11yLight(picked).fg }}>Book a ride</span>
+            <span className="text-sm font-medium" style={{ color: picked.id === "default" ? "#4d7c0f" : picked.light }}>View details</span>
+          </div>
+          <div className="flex items-center gap-3 bg-neutral-950 p-4 text-white">
+            <span className="rounded-full px-4 py-2 text-sm font-medium text-neutral-950" style={{ background: picked.dark }}>Book a ride</span>
+            <span className="text-sm font-medium" style={{ color: picked.dark }}>your schedule.</span>
+          </div>
+        </div>
+
+        <div className="mt-4 flex items-center gap-2">
+          <span className="text-xs text-muted-foreground">{accent === saved ? "This is the colour in use." : "Not saved yet."}</span>
+          <Button type="submit" className="ml-auto" disabled={pending || accent === saved}>{pending && <Loader2 aria-hidden className="size-4 animate-spin" />}Save</Button>
+        </div>
+      </form>
+      <Problem text={error} />
+    </section>
+  );
+}
+
+/** A button on a light page: green has dark text, the darker colours white. */
+const a11yLight = (a: (typeof ACCENTS)[number]) => (a.id === "default" ? { bg: a.light, fg: "#1a2e05" } : { bg: a.light, fg: "#ffffff" });
+
 const FACT_MAX = 60;
 
 /** Admin: the facts that scroll under the home page hero. */
@@ -996,6 +1067,7 @@ export function PanelForms({ forms }: { forms: PanelForm[] }) {
           case "pickups": return <PickupsForm key="pickups" airportWaitMinutes={f.airportWaitMinutes} standardWaitMinutes={f.standardWaitMinutes} airportNotes={f.airportNotes} />;
           case "fixed-routes": return <FixedRoutesForm key="fixed-routes" routes={f.routes} categories={f.categories} />;
           case "payments": return <PaymentsForm key="payments" settings={f.settings} />;
+          case "accent-color": return <AccentColorForm key="accent-color" accent={f.accent} />;
           case "trust-facts": return <TrustFactsForm key="trust-facts" facts={f.facts} defaults={f.defaults} usingDefaults={f.usingDefaults} />;
           case "company": return <CompanyForm key="company" values={f.values} status={f.status} />;
           case "papers": return <PapersForm key="papers" vehicles={f.vehicles} />;

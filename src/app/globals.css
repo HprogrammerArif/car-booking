@@ -133,6 +133,27 @@
   --sidebar-ring: oklch(0.556 0 0);
 }
 
+/*
+ * Highlight colours picked in the admin dashboard (Settings → Site content); the
+ * root layout sets data-accent on <html>. Without it, the green above. Each needs
+ * a light set and a dark set (.dark pages and the dark bands inside light pages).
+ * Contrast: white text on the light purple 7.2:1; dark text on the dark one 4.8:1,
+ * and the dark one as text on the dark background 5:1.
+ */
+:root[data-accent="royal-purple"] {
+  --primary: oklch(0.48 0.19 300);
+  --primary-foreground: oklch(0.985 0 0);
+  --brand-ink: oklch(0.48 0.19 300);
+  --ring: oklch(0.55 0.18 300);
+}
+[data-accent="royal-purple"].dark,
+[data-accent="royal-purple"] .dark {
+  --primary: oklch(0.62 0.19 300);
+  --primary-foreground: oklch(0.18 0.04 300);
+  --brand-ink: oklch(0.68 0.17 300);
+  --ring: oklch(0.66 0.17 300);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
