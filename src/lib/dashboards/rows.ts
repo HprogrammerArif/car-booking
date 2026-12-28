@@ -242,12 +242,23 @@ export const customerRideRow = (b: Booking, photos?: ClassPhotos): DashboardRow 
 });
 
 /** A driver's finished or cancelled ride: opens its ride page. */
+/**
+ * What the driver gets for a ride, not what the rider paid: the pay recorded,
+ * else the estimate from the fleet's pay rule. Older API: the fare.
+ */
+export function driverPay(b: Booking) {
+  if (b.estimatedPayCents === undefined) return money(fareOf(b));
+  if (b.paidCents != null) return money(b.paidCents);
+  if (!LIVE.includes(b.status) && !DONE.includes(b.status)) return "No pay";
+  return b.estimatedPayCents === null ? "Pay not set" : `${money(b.estimatedPayCents)} est.`;
+}
+
 export const driverPastRow = (b: Booking, _tz: string, photos?: ClassPhotos): DashboardRow => ({
   id: b.id,
   image: bookingImage(b, photos),
   title: route(b),
   meta: `${pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)} · ${b.reference}${b.provider ? ` · ${b.provider.displayName}` : ""}${b.tip ? ` · ${money(b.tip.amountCents)} tip` : ""}`,
-  value: money(fareOf(b)),
+  value: driverPay(b),
   status: BOOKING_STATUS[b.status],
   href: rideHref("driver", b.id),
 });
