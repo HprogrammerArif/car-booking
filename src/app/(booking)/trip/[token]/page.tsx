@@ -22,6 +22,8 @@ type SharedTrip = {
   tripType: "ONE_WAY" | "ROUND_TRIP" | "HOURLY";
   hours: number | null;
   scheduledAt: string;
+  /** When it was booked. Older API: missing. */
+  requestedAt?: string;
   pickupAddress: string;
   dropoffAddress: string;
   pickupLat: number;
@@ -108,7 +110,7 @@ async function TripContent({ params }: Pick<PageProps<"/trip/[token]">, "params"
         <dl className="space-y-3">
           <div className="flex gap-3"><MapPin aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-ink" /><div><dt className="text-xs text-muted-foreground">Pickup</dt><dd>{t.pickupAddress}</dd></div></div>
           <div className="flex gap-3"><Navigation aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-ink" /><div><dt className="text-xs text-muted-foreground">{hourly ? "Then" : "Destination"}</dt><dd>{hourly ? `By the hour${t.hours ? ` for ${t.hours} ${t.hours === 1 ? "hour" : "hours"}` : ""}` : t.dropoffAddress}</dd></div></div>
-          <div className="flex gap-3"><CalendarDays aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-ink" /><div><dt className="text-xs text-muted-foreground">{t.timing === "IMMEDIATE" ? "Requested" : "Pickup time"}</dt><dd>{pickupWhen(t.scheduledAt, t.pickupLat, t.pickupLng)}</dd></div></div>
+          <div className="flex gap-3"><CalendarDays aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-ink" /><div><dt className="text-xs text-muted-foreground">{t.timing === "IMMEDIATE" ? "Requested" : "Pickup time"}</dt><dd>{pickupWhen(t.timing === "IMMEDIATE" ? t.requestedAt ?? t.scheduledAt : t.scheduledAt, t.pickupLat, t.pickupLng)}</dd></div></div>
         </dl>
         <dl className="grid gap-3 border-t pt-4 sm:grid-cols-2">
           <div className="flex gap-3"><UserRound aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-ink" /><div><dt className="text-xs text-muted-foreground">Driver</dt><dd>{t.driver ?? "Not assigned yet"}</dd></div></div>
