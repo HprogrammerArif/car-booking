@@ -92,7 +92,8 @@ export function AssignDriverCard({ bookingId, candidates, urgent, scope = "admin
 }) {
   const fleet = scope === "provider";
   return (
-    <section className={cn(card, urgent && "ring-2 ring-destructive/40")}>
+    // #assign: the Bookings list's "Assign" opens the ride here.
+    <section id="assign" className={cn(card, "scroll-mt-24 target:ring-2 target:ring-ring", urgent && "ring-2 ring-destructive/40")}>
       <h2 className="text-[15px] font-semibold tracking-tight">{change ? "Change driver" : "Assign a driver"}</h2>
       {urgent && (
         <p className="mt-2 flex items-start gap-2 text-sm font-medium text-destructive">

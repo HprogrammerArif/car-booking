@@ -19,6 +19,7 @@ import { InstallApp } from "./install-app";
 import { ICONS } from "./icons";
 import { PanelView } from "./panel-view";
 import { WorkspaceView } from "./workspace-view";
+import { AdminBookings } from "./admin-bookings";
 
 
 const railItem = "relative flex h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50";
@@ -121,7 +122,11 @@ export function DashboardShell({ user, config }: { user: SessionUser; config: Da
           initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.24, ease: EASE }}
         >
-          {isWorkspace ? <WorkspaceView workspace={config.workspace} /> : <PanelView panel={config.panels[view]} />}
+          {isWorkspace
+            ? config.workspace.adminBookings
+              ? <AdminBookings data={config.workspace.adminBookings} todo={config.workspace.todo} />
+              : <WorkspaceView workspace={config.workspace} />
+            : <PanelView panel={config.panels[view]} />}
         </motion.div>
       </AnimatePresence>
     </DashboardFrame>

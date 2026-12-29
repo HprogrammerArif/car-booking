@@ -9,6 +9,8 @@ import { getFleet, toVehicleCategory } from "@/lib/catalog";
 import { viewerTimeZone } from "@/lib/time-zone";
 import type { Result } from "./actions";
 import { adminBookingItem, adminRideRow, adminRows, auditRow, classPhotos, type ClassPhotos, customerRideRow, customerRow, driverPastRow, fleetBookingRow, payoutRow } from "./rows";
+import type { BookingCounts } from "./admin-bookings";
+import { adminCountsSchema, adminListSchema } from "./admin-bookings-schema";
 import type { DashboardRow, ListSource, WorkItem } from "./types";
 
 /** Rows fetched per request; the list shows 10 at a time. */
@@ -136,3 +138,42 @@ export async function loadWork(raw: ListParams): Promise<Result<{ items: WorkIte
   }
 }
 
+
+async function asAdmin() {
+  const user = await getSessionUser();
+  if (!user) return "Your session has ended. Please sign in again.";
+  if (user.role !== "admin") return "Your account can't see bookings.";
+  return null;
+}
+
+/** A page of the admin's Bookings list for a tab, its filters and sort. */
+export async function loadAdminBookings(raw: Record<string, string>): Promise<Result<{ items: WorkItem[]; nextCursor: string | null }>> {
+  const denied = await asAdmin();
+  if (denied) return { ok: false, error: denied };
+  const parsed = adminListSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: "Those filters couldn't be used." };
+  try {
+    const [page, categories, tz] = await Promise.all([
+      api<Page<Booking>>("/admin/bookings", { query: { ...parsed.data, limit: 50 } }),
+      api<Category[]>("/admin/vehicle-categories"),
+      viewerTimeZone(),
+    ]);
+    const photos = classPhotos(categories.map(toVehicleCategory));
+    return { ok: true, data: { items: page.items.map((b) => adminBookingItem(b, tz, photos)), nextCursor: page.nextCursor } };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+/** How many rides each tab of the admin's Bookings list holds, under the same filters. */
+export async function loadAdminBookingCounts(raw: Record<string, string>): Promise<Result<BookingCounts>> {
+  const denied = await asAdmin();
+  if (denied) return { ok: false, error: denied };
+  const parsed = adminCountsSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: "Those filters couldn't be used." };
+  try {
+    return { ok: true, data: await api<BookingCounts>("/admin/bookings/counts", { query: parsed.data }) };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
