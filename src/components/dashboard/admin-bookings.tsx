@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
-  AIRPORT_CODES, DATES, defaultSort, EMPTY_QUERY, FILTER_KEYS, filterCount, fromParams, listQuery, countsQuery, PAYMENTS, SORTS, STATUSES, TABS, TIMINGS, toParams, TRIP_TYPES,
+  ACTION_TABS, AIRPORT_CODES, DATES, defaultSort, EMPTY_QUERY, FILTER_KEYS, filterCount, fromParams, listQuery, countsQuery, PAYMENTS, SORTS, STATUSES, TABS, TIMINGS, toParams, TRIP_TYPES,
   type AdminBookingsData, type BookingCounts, type BookingQuery, type DateId, type FilterKey, type Option, type SortId, type TabId,
 } from "@/lib/dashboards/admin-bookings";
 import { loadAdminBookingCounts, loadAdminBookings } from "@/lib/dashboards/lists";
@@ -35,6 +35,7 @@ function useFilterMenus(data: AdminBookingsData) {
 /** What a tab with nothing in it says. */
 const EMPTY: Record<TabId, string> = {
   "needs-driver": "Every ride has a driver.",
+  overdue: "Every ride that was due has started.",
   today: "No pickups today.",
   upcoming: "No rides coming up.",
   live: "No ride is under way right now.",
@@ -128,7 +129,7 @@ export function AdminBookings({ data, todo }: { data: AdminBookingsData; todo?: 
     });
   }
 
-  const tabCount = (id: TabId) => (counts ? (id === "all" ? counts.all : id === "today" ? counts.today : counts[id]) : null);
+  const tabCount = (id: TabId) => (counts ? (id === "all" ? counts.all : id === "today" ? counts.today : (counts[id] ?? null)) : null);
   const shown = tabCount(query.tab);
   const exportHref = `/dashboard/admin/bookings/export?${new URLSearchParams(listQuery(query))}`;
 
@@ -182,7 +183,7 @@ export function AdminBookings({ data, todo }: { data: AdminBookingsData; todo?: 
               {n !== null && (
                 <span className={cn(
                   "min-w-5 rounded-full px-1.5 text-center text-[11px] tabular-nums",
-                  on ? "bg-background/20" : t.id === "needs-driver" && n > 0 ? "bg-orange-500/15 text-orange-800 dark:text-orange-300" : "bg-muted",
+                  on ? "bg-background/20" : ACTION_TABS.includes(t.id) && n > 0 ? "bg-orange-500/15 text-orange-800 dark:text-orange-300" : "bg-muted",
                 )}>{n}</span>
               )}
             </button>

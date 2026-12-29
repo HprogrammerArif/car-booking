@@ -941,6 +941,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
               href: "/dashboard/admin?view=queue&urgent=1",
             }] : []),
             { id: "searching", title: "Rides without a driver", meta: "Still looking for a driver", value: String(count(["SEARCHING"])), status: count(["SEARCHING"]) ? "Review" : undefined, href: "/dashboard/admin?view=queue&tab=needs-driver" },
+            ...(bookingCounts?.overdue !== undefined ? [{ id: "overdue", title: "Rides that never started", meta: "Pickup passed over 30 minutes ago and the driver hasn't started the trip. Check with them, then complete or cancel the ride.", value: String(bookingCounts.overdue), status: bookingCounts.overdue ? "Review" : undefined, href: "/dashboard/admin?view=queue&tab=overdue" }] : []),
             { id: "verify", title: "Verification queue", meta: `${plural(pending.drivers, "driver")}, ${plural(pending.providers, "fleet")} and ${plural(pending.vehicles, "vehicle")}`, value: String(pendingCount), status: pendingCount ? "Review" : undefined, href: "/dashboard/admin?view=verification" },
             ...(stats ? [{ id: "disputed", title: "Disputed rides", meta: "Riders disputed the charge", value: String(count(["DISPUTED"])), status: count(["DISPUTED"]) ? "Review" : undefined, href: "/dashboard/admin?view=queue&tab=all&payment=disputed" }] : []),
           ],
