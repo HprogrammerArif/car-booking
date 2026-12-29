@@ -194,6 +194,33 @@ const vehicleSchema = z.object({
   insuranceExpiresAt: z.string(),
 });
 
+const carSchema = vehicleSchema.omit({ categoryId: true });
+
+/** The driver's own car: added or changed, for their fleet to add. The API validates every field. */
+export async function saveDriverCar(values: Record<string, string>): Promise<Result> {
+  const denied = await signedIn("driver");
+  if (denied) return denied;
+  const parsed = carSchema.safeParse(values);
+  if (!parsed.success) return { ok: false, error: "Please fill in every field." };
+  return run(() => api("/drivers/me/car", { method: "PUT", body: parsed.data }), "driver");
+}
+
+/** Takes back the driver's own car before a fleet has added it. */
+export async function removeDriverCar(): Promise<Result> {
+  const denied = await signedIn("driver");
+  if (denied) return denied;
+  return run(() => api("/drivers/me/car", { method: "DELETE" }), "driver");
+}
+
+/** Adds one of our drivers' own cars to the fleet, in the class we pick. It goes to review, assigned to that driver. */
+export async function addDriverCar(carId: string, categoryId: string): Promise<Result> {
+  const denied = await signedIn("provider");
+  if (denied) return denied;
+  if (!id.safeParse(carId).success) return { ok: false, error: "Car not found" };
+  if (!id.safeParse(categoryId).success) return { ok: false, error: "Choose a vehicle class" };
+  return run(() => api(`/providers/me/driver-cars/${path(carId)}/add`, { method: "POST", body: { categoryId } }), "provider");
+}
+
 /** Adds a vehicle; it goes to review before it can take rides. The API validates every field. */
 export async function addVehicle(values: Record<string, string>): Promise<Result> {
   const denied = await signedIn("provider");

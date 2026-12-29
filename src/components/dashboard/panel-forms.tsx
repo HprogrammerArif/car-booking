@@ -11,10 +11,11 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ACCENTS, type Accent } from "@/lib/accent";
 import { AIRPORTS } from "@/lib/airports";
-import { acceptInvitation, addVehicle, updateHourlySettings, updateChildSeatFee, updatePickupSettings, assignVehicle, inviteDriver, renewPapers, updateCompany, updateVehicle, setDriverPay, updateLicense, updatePaymentSettings, updateCancellationPolicy, updatePricing, updateTrustFacts, updateAccentColor, updateCategoryDisplay, uploadCategoryImage, removeCategoryImage, createCategory, setCategoryActive, stripeLink, refreshPayouts, setDriverPayOnline, type Result } from "@/lib/dashboards/actions";
+import { acceptInvitation, addDriverCar, addVehicle, removeDriverCar, saveDriverCar, updateHourlySettings, updateChildSeatFee, updatePickupSettings, assignVehicle, inviteDriver, renewPapers, updateCompany, updateVehicle, setDriverPay, updateLicense, updatePaymentSettings, updateCancellationPolicy, updatePricing, updateTrustFacts, updateAccentColor, updateCategoryDisplay, uploadCategoryImage, removeCategoryImage, createCategory, setCategoryActive, stripeLink, refreshPayouts, setDriverPayOnline, type Result } from "@/lib/dashboards/actions";
+import type { CarDetails, DriverCar, DriverCarOffer } from "@/lib/api/types";
 import type { CategoryDisplay, CompanyValues, PanelForm, PapersVehicle, PaymentSettings, PayoutRole, PricingCategory, StripeConnectState } from "@/lib/dashboards/types";
 import { isLocalUrl } from "@/lib/catalog-shared";
-import { money } from "@/lib/format";
+import { money, VEHICLE_STATUS } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { FixedRoutesForm } from "./fixed-routes-form";
 import { AccountForm } from "./account-form";
@@ -264,6 +265,187 @@ export function VehicleForm({ categories, vehicleId, initial }: {
         </div>
       </form>
     </section>
+  );
+}
+
+/** "Jul 18, 2027" from a YYYY-MM-DD (or ISO) date, as the API stores it. */
+const dateLabel = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const carName = (c: Pick<CarDetails, "year" | "make" | "model">) => `${c.year} ${c.make} ${c.model}`;
+/** "Metro and Zscence": names joined for a sentence. */
+const andList = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] ?? "");
+const pill = "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium";
+const BOOKABLE = ["APPROVED", "AVAILABLE", "ASSIGNED"];
+
+/** A car's details at a glance: plate, seats, VIN and papers. */
+function CarFacts({ car }: { car: CarDetails }) {
+  const facts: [string, string, string?][] = [
+    ["Plate", `${car.licensePlate} (${car.registrationState})`],
+    ["Color", car.color],
+    ["Fits", `${car.passengerCapacity} riders · ${car.luggageCapacity} bags`],
+    ["VIN", car.vin, "font-mono text-[13px]"],
+    ["Registration expires", dateLabel(car.registrationExpiresAt)],
+    ["Insurance", `${car.insuranceProvider} · ${car.insurancePolicyNumber} · expires ${dateLabel(car.insuranceExpiresAt)}`],
+  ];
+  return (
+    <dl className="mt-3 grid gap-x-6 gap-y-2.5 text-sm sm:grid-cols-3">
+      {facts.map(([k, v, cls]) => (
+        <div key={k} className={cn(k === "Insurance" && "sm:col-span-2")}>
+          <dt className="text-xs text-muted-foreground">{k}</dt>
+          <dd className={cn("mt-0.5", cls)}>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * The driver's own car. They describe it once; the fleets they work with see
+ * it and add it in one click. Once added, the fleet keeps its details.
+ */
+function OwnCarForm({ car, fleets }: { car: DriverCar | null; fleets: string[] }) {
+  const { pending, error, fields, submit } = useSubmit();
+  const [open, setOpen] = useState(false);
+  const added = car?.vehicle;
+
+  if (added) {
+    const fleet = added.provider.displayName;
+    const ready = BOOKABLE.includes(added.status);
+    const text = ready
+      ? `It's in ${fleet} and ready for your rides.`
+      : added.status === "PENDING_VERIFICATION"
+        ? `${fleet} added it. Our team is checking it now, usually within a day.`
+        : added.status === "REJECTED"
+          ? `Our team couldn't approve it${added.statusNote ? `: ${added.statusNote}` : "."} Ask ${fleet} to fix its details.`
+          : `It's in ${fleet}. Ask them about its status.`;
+    return (
+      <section className={card}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[15px] font-semibold tracking-tight">Your car</h2>
+          <span className={cn(pill, ready ? "bg-primary/15 text-brand-ink" : added.status === "REJECTED" ? "bg-destructive/10 text-destructive" : "bg-amber-500/15 text-amber-700 dark:text-amber-400")}>
+            {VEHICLE_STATUS[added.status]}
+          </span>
+        </div>
+        <p className="mt-3 font-medium">{carName(car)}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{text}</p>
+        <CarFacts car={car} />
+        <p className="mt-4 text-xs text-muted-foreground">To change its details, ask {fleet}.</p>
+      </section>
+    );
+  }
+
+  if (!open) {
+    return (
+      <section className={card}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[15px] font-semibold tracking-tight">{car ? "Your car" : "Drive your own car?"}</h2>
+          {car && <span className={cn(pill, "bg-amber-500/15 text-amber-700 dark:text-amber-400")}>Waiting for your fleet</span>}
+        </div>
+        {car ? (<>
+          <p className="mt-3 font-medium">{carName(car)}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {fleets.length
+              ? `${andList(fleets)} can see it now. Once they add it, our team checks it and it's ready for your rides.`
+              : "Join your fleet with their invitation code. They'll see your car as soon as you join."}
+          </p>
+          <CarFacts car={car} />
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <Button type="button" variant="outline" onClick={() => setOpen(true)}>Edit details</Button>
+            <Button type="button" variant="ghost" disabled={pending} className="text-destructive hover:text-destructive" onClick={() => submit(() => removeDriverCar(), "Car removed")}>
+              {pending && <Loader2 aria-hidden className="size-4 animate-spin" />}Remove
+            </Button>
+            <Problem text={error} />
+          </div>
+        </>) : (<>
+          <p className="mt-1 text-sm text-muted-foreground">Add your car&apos;s details once. Your fleet adds it to their account in one click, so you don&apos;t have to send them anything.</p>
+          <Button type="button" className="mt-4" onClick={() => setOpen(true)}><Plus aria-hidden className="size-4" />Add your car</Button>
+        </>)}
+      </section>
+    );
+  }
+
+  return (
+    <section className={card}>
+      <h2 className="text-[15px] font-semibold tracking-tight">{car ? "Edit your car" : "Add your car"}</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Use the details on your registration and insurance card. Your fleet picks the vehicle class.</p>
+      <form
+        className="mt-4 grid gap-3 sm:grid-cols-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const values = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+          submit(() => saveDriverCar(values), car ? "Car saved" : "Car added. Your fleet can see it now.", () => setOpen(false));
+        }}
+      >
+        {VEHICLE_FIELDS.map((f) => (
+          <div key={f.name} className={cn("space-y-1.5", f.span && "sm:col-span-2")}>
+            <Label htmlFor={`own-${f.name}`}>{f.label}</Label>
+            <Input
+              id={`own-${f.name}`} name={f.name} type={f.type ?? "text"} required placeholder={f.placeholder}
+              defaultValue={car ? String(car[f.name as keyof CarDetails]).slice(0, f.type === "date" ? 10 : undefined) : undefined}
+              aria-invalid={!!fields[f.name]} className={cn("h-9", f.upper && "uppercase")}
+              {...(f.name === "year" ? { min: 1990, max: new Date().getFullYear() + 1 } : {})}
+              {...(f.name.endsWith("Capacity") ? { min: f.name.startsWith("luggage") ? 0 : 1, max: 16 } : {})}
+              {...(f.name.endsWith("ExpiresAt") ? { min: tomorrow() } : {})}
+              {...(f.name === "registrationState" ? { maxLength: 2 } : {})}
+            />
+            {fields[f.name] && <p className="text-xs text-destructive">{fields[f.name]}</p>}
+          </div>
+        ))}
+        <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+          <Button type="submit" disabled={pending}>{pending && <Loader2 aria-hidden className="size-4 animate-spin" />}{car ? "Save car" : "Add car"}</Button>
+          <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+          <Problem text={error} />
+        </div>
+      </form>
+    </section>
+  );
+}
+
+/** Our drivers' own cars: check the details, pick a class, add. */
+function DriverCarsForm({ cars, categories }: { cars: DriverCarOffer[]; categories: { id: string; name: string; passengers: number }[] }) {
+  return (
+    <section className={cn(card, "ring-2 ring-brand-ink/30")}>
+      <h2 className="text-[15px] font-semibold tracking-tight">Cars from your drivers</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Your drivers entered these themselves, so there&apos;s nothing to type. Check the details, pick a class and add the car. It&apos;s assigned to that driver, and our team reviews it before its first ride.
+      </p>
+      <ul className="mt-4 space-y-3">
+        {cars.map((c) => <DriverCarRow key={c.id} car={c} categories={categories} />)}
+      </ul>
+    </section>
+  );
+}
+
+function DriverCarRow({ car, categories }: { car: DriverCarOffer; categories: { id: string; name: string; passengers: number }[] }) {
+  const { pending, error, submit } = useSubmit();
+  const [categoryId, setCategoryId] = useState("");
+  const driver = car.driver.user.name;
+  const select = `dc-${car.id}`;
+  return (
+    <li className="rounded-xl p-4 ring-1 ring-foreground/10">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <p className="font-medium">{carName(car)}</p>
+        <p className="text-sm text-muted-foreground">
+          From {driver}{car.driver.verificationStatus === "PENDING" && " · driver profile in review"}
+        </p>
+      </div>
+      <CarFacts car={car} />
+      <form
+        className="mt-4 flex flex-col gap-2 border-t pt-4 sm:flex-row sm:items-end"
+        onSubmit={(e) => { e.preventDefault(); submit(() => addDriverCar(car.id, categoryId), `Added. It's assigned to ${driver} and waiting for review.`); }}
+      >
+        <div className="flex-1 space-y-1.5">
+          <Label htmlFor={select}>Vehicle class</Label>
+          <select id={select} required value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={selectClass}>
+            <option value="" disabled>Choose a class</option>
+            {categories.map((k) => (
+              <option key={k.id} value={k.id}>{k.name} (up to {k.passengers} riders){k.passengers > car.passengerCapacity ? " · needs more seats" : ""}</option>
+            ))}
+          </select>
+        </div>
+        <Button type="submit" disabled={pending}>{pending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <Plus aria-hidden className="size-4" />}Add to fleet</Button>
+      </form>
+      <Problem text={error} />
+    </li>
   );
 }
 
@@ -1061,6 +1243,8 @@ export function PanelForms({ forms }: { forms: PanelForm[] }) {
           case "assign": return <AssignForm key="assign" vehicles={f.vehicles} drivers={f.drivers} />;
           case "compensation": return <CompensationForm key="compensation" percent={f.percent} online={f.online} />;
           case "vehicle": return <VehicleForm key="vehicle" categories={f.categories} />;
+          case "own-car": return <OwnCarForm key="own-car" car={f.car} fleets={f.fleets} />;
+          case "driver-cars": return <DriverCarsForm key="driver-cars" cars={f.cars} categories={f.categories} />;
           case "pricing": return <PricingForm key="pricing" categories={f.categories} />;
           case "hourly": return <HourlyForm key="hourly" enabled={f.enabled} minHours={f.minHours} maxHours={f.maxHours} ratedClasses={f.ratedClasses} />;
           case "child-seats": return <ChildSeatsForm key="child-seats" feeCents={f.feeCents} />;

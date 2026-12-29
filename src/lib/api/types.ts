@@ -368,6 +368,38 @@ export type Vehicle = {
   photos?: CarPhoto[];
 };
 
+/** What a driver types in about their own car: everything but the class, which the fleet picks. */
+export type CarDetails = {
+  make: string;
+  model: string;
+  year: number;
+  vin: string;
+  licensePlate: string;
+  registrationState: string;
+  color: string;
+  passengerCapacity: number;
+  luggageCapacity: number;
+  registrationExpiresAt: string;
+  insuranceProvider: string;
+  insurancePolicyNumber: string;
+  insuranceExpiresAt: string;
+};
+
+/** A driver's own car. `vehicle`: the fleet car made from it, once a fleet added it. */
+export type DriverCar = CarDetails & {
+  id: string;
+  addedAt: string | null;
+  updatedAt: string;
+  vehicle: { id: string; status: VehicleStatus; statusNote: string | null; provider: { displayName: string } } | null;
+};
+
+/** A driver's own car, as the fleets they work with see it before adding it. */
+export type DriverCarOffer = CarDetails & {
+  id: string;
+  updatedAt: string;
+  driver: { id: string; verificationStatus: VerificationStatus; user: { name: string } };
+};
+
 /** A driver working with the company. `id` is the driver profile id. */
 export type ProviderDriver = {
   id: string;
