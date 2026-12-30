@@ -5,7 +5,7 @@ import { formatPhone } from "@/lib/phone";
 import { api } from "@/lib/api/server";
 import type {
   AdminCustomer, AdminDriver, AdminProvider, AdminStats, Assignment, AuditEntry, Booking, BookingStatus, Category, Compensation, DriverEarnings, DriverHistory,
-  DriverInvitation, DriverProfile, FleetEarnings, FleetHistory, Invitation, Job, Me, OpenJob, Page, Payouts, PayoutItem, PayoutTotals, Provider, ProviderDriver, Vehicle, AdminFixedRoute, SavedPlace,
+  DriverCar, DriverCarOffer, DriverInvitation, DriverProfile, FleetEarnings, FleetHistory, Invitation, Job, Me, OpenJob, Page, Payouts, PayoutItem, PayoutTotals, Provider, ProviderDriver, Vehicle, AdminFixedRoute, SavedPlace,
 } from "@/lib/api/types";
 import type { Role, SessionUser } from "@/lib/auth/roles";
 import { BOOKING_STATUS, day, duration, miles, money, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
@@ -248,13 +248,14 @@ async function driver(tz: string): Promise<DashboardConfig> {
   ]);
   const photos = classPhotos(classes);
   // Newer API features: the dashboard still works without them.
-  const [payouts, payoutPage, earnedYear, earnedAll, history, earnedWeek] = await Promise.all([
+  const [payouts, payoutPage, earnedYear, earnedAll, history, earnedWeek, own] = await Promise.all([
     api<Payouts>("/drivers/me/payouts").catch(() => null),
     api<Page<PayoutItem>>("/drivers/me/payouts/history", { query: { limit: 20 } }).catch(() => null),
     api<DriverEarnings>("/drivers/me/earnings", { query: { range: "year", tz } }).catch(() => null),
     api<DriverEarnings>("/drivers/me/earnings", { query: { range: "all", tz } }).catch(() => null),
     api<DriverHistory>("/drivers/me/history").catch(() => null),
     api<DriverEarnings>("/drivers/me/earnings", { query: { range: "week", tz } }).catch(() => null),
+    api<{ car: DriverCar | null }>("/drivers/me/car").catch(() => null),
   ]);
   // The API names exactly what stops this driver seeing jobs; fall back to the profile check.
   const blockers = board.blockers ?? [];
@@ -395,7 +396,13 @@ async function driver(tz: string): Promise<DashboardConfig> {
       fleets: {
         title: "Fleets & cars", text: "Companies you drive for, invitations to join one, and every car you've been assigned.",
         stats: [{ k: String(profile.providers.length), v: "fleets joined" }, { k: String(invitations.length), v: "pending invitations" }, { k: String(cars.length || profile.eligibleVehicles.length), v: "cars driven" }],
-        forms: [{ type: "invite-code" }],
+        // Not in a fleet yet: joining one comes first. Then their own car.
+        forms: own
+          ? (() => {
+              const ownCar = { type: "own-car" as const, car: own.car, fleets: profile.providers.map((p) => p.displayName) };
+              return profile.providers.length ? [ownCar, { type: "invite-code" as const }] : [{ type: "invite-code" as const }, ownCar];
+            })()
+          : [{ type: "invite-code" }],
         sections: [
           {
             title: "Your fleets",
@@ -562,7 +569,11 @@ async function provider(tz: string): Promise<DashboardConfig> {
     api<FleetEarnings>("/providers/me/earnings", { query: { range: "all", tz } }).catch(() => null),
     api<FleetHistory>("/providers/me/history").catch(() => null),
   ]);
-  const openJobs = (await api<OpenJob[]>("/providers/me/open-jobs").catch(() => [] as OpenJob[])).map(openJobItem);
+  const [openJobs, driverCars] = await Promise.all([
+    api<OpenJob[]>("/providers/me/open-jobs").catch(() => [] as OpenJob[]).then((jobs) => jobs.map(openJobItem)),
+    // Our drivers' own cars, waiting for us to add them (an older API has none).
+    api<DriverCarOffer[]>("/providers/me/driver-cars").catch(() => [] as DriverCarOffer[]),
+  ]);
   const papers: PapersVehicle[] = vehicles
     .filter((v) => v.status !== "SUSPENDED" && v.status !== "REJECTED")
     .map((v) => ({
@@ -638,6 +649,7 @@ async function provider(tz: string): Promise<DashboardConfig> {
       noPriceRange: true,
       action: { label: "Add vehicle", href: "/dashboard/provider?view=add-vehicle" },
       todo: [
+        { count: driverCars.length, label: driverCars.length === 1 ? "car from your drivers to add" : "cars from your drivers to add", href: "/dashboard/provider?view=add-vehicle" },
         { count: openJobs.length, label: openJobs.length === 1 ? "open ride your drivers can take" : "open rides your drivers can take", href: "/dashboard/provider?view=open-jobs" },
         { count: papers.filter((p) => p.due?.expired).length, label: "with expired papers", href: "/dashboard/provider?view=papers", tone: "danger" as const },
         { count: papers.filter((p) => p.due && !p.due.expired).length, label: `with papers due in ${PAPERS_WARN_DAYS} days`, href: "/dashboard/provider?view=papers" },
@@ -651,7 +663,10 @@ async function provider(tz: string): Promise<DashboardConfig> {
       "add-vehicle": {
         title: "Add a vehicle", text: "Every vehicle is reviewed before it can take rides. Keep registration and insurance current; expired papers stop the vehicle automatically.", notice,
         stats: [{ k: String(vehicles.length), v: "vehicles" }, { k: String(vehicles.filter((v) => v.status === "PENDING_VERIFICATION").length), v: "in review" }, { k: String(vehicles.filter((v) => IN_SERVICE.includes(v.status)).length), v: "in service" }],
-        forms: [{ type: "vehicle", categories: categories.map((c) => ({ id: c.id, name: c.name, passengers: c.passengers })) }],
+        forms: [
+          ...(driverCars.length ? [{ type: "driver-cars" as const, cars: driverCars, categories: categories.map((c) => ({ id: c.id, name: c.name, passengers: c.passengers })) }] : []),
+          { type: "vehicle", categories: categories.map((c) => ({ id: c.id, name: c.name, passengers: c.passengers })) },
+        ],
         sections: [],
       },
       papers: {

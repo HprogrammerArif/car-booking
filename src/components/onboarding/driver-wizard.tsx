@@ -10,8 +10,9 @@ import { PhoneInput } from "@/components/common/phone-input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { DriverProfile, OnboardingDocument } from "@/lib/api/types";
-import { finishOnboarding, saveOnboardingStep, type StepResult } from "@/lib/onboarding/actions";
+import type { DriverCar, DriverProfile, OnboardingDocument } from "@/lib/api/types";
+import { finishOnboarding, saveOnboardingStep, saveOwnCar, type StepResult } from "@/lib/onboarding/actions";
+import { cn } from "@/lib/utils";
 import type { DocumentType } from "@/lib/onboarding/files";
 import { phoneSchema } from "@/lib/phone";
 import { DocumentUpload } from "./document-upload";
@@ -36,20 +37,41 @@ const fields = z.object({
   licenseBack: uploadedFile("Upload a photo of the back of your license"),
   insurance: uploadedFile("Upload your insurance card or policy"),
   insuranceExpiry: z.string().min(1, "Expiry date is required").refine((v) => parseISO(v) > new Date(), "This insurance has expired"),
+  ownCar: z.enum(["yes", "no"], "Choose one to continue"),
+  // The car's details: checked on their own when the driver drives their own car (see carFields).
+  make: z.string(), model: z.string(), year: z.string(), color: z.string(),
+  licensePlate: z.string(), registrationState: z.string(), vin: z.string(),
+  passengerCapacity: z.string(), luggageCapacity: z.string(),
+  insuranceProvider: z.string(), insurancePolicyNumber: z.string(),
   vehicleRegistration: uploadedFile("").optional(),
-  vehicleRegistrationExpiry: z.string().refine(inFuture, "This registration has expired"),
+  vehicleRegistrationExpiry: z.string(),
   selfie: uploadedFile("Take or upload a selfie"),
   emergencyName: z.string().trim().min(2, "Contact name is required"),
   emergencyPhone: phoneSchema,
   consentBackground: z.boolean().refine((v) => v, "Consent is required to proceed"),
   consentAccuracy: z.boolean().refine((v) => v, "Please confirm your information is accurate"),
 });
-// The vehicle registration is optional, but once uploaded it needs its expiry date.
-const schema = fields.refine((v) => !v.vehicleRegistration || v.vehicleRegistrationExpiry, {
-  message: "Add the date your registration expires",
-  path: ["vehicleRegistrationExpiry"],
-});
+const schema = fields;
 type Values = z.infer<typeof fields>;
+
+/** The driver's own car, when they drive one: checked as they continue past that step. */
+const carFields = z.object({
+  make: z.string().trim().min(1, "Enter the make").max(60),
+  model: z.string().trim().min(1, "Enter the model").max(60),
+  year: z.coerce.number<string>().int("Enter the year").min(1990, "1990 or newer").max(new Date().getFullYear() + 1, "Enter the model year"),
+  color: z.string().trim().min(2, "Enter the color").max(30),
+  licensePlate: z.string().trim().min(2, "Enter the plate").max(10, "Up to 10 characters"),
+  registrationState: z.string().regex(/^[A-Za-z]{2}$/, "2-letter state"),
+  vin: z.string().trim().regex(/^[A-HJ-NPR-Za-hj-npr-z0-9]{17}$/, "17 letters and digits, without I, O or Q"),
+  passengerCapacity: z.coerce.number<string>().int().min(1, "At least 1").max(16, "Up to 16"),
+  luggageCapacity: z.coerce.number<string>().int().min(0, "0 or more").max(16, "Up to 16"),
+  insuranceProvider: z.string().trim().min(2, "Enter the insurance company").max(120),
+  insurancePolicyNumber: z.string().trim().min(3, "Enter the policy number").max(60),
+  vehicleRegistration: uploadedFile("Upload the car's registration"),
+  vehicleRegistrationExpiry: z.string().min(1, "Add the date the registration expires").refine(inFuture, "This registration has expired"),
+});
+/** The car's API fields that this form names differently. */
+const CAR_API_FIELDS: Record<string, keyof Values> = { registrationExpiresAt: "vehicleRegistrationExpiry", insuranceExpiresAt: "insuranceExpiry" };
 
 /** API field names, mapped back to this form's fields so server errors land on the right input. */
 const API_FIELDS: Record<string, keyof Values> = {
@@ -76,6 +98,8 @@ export type DriverOnboardingData = {
   driverId: string;
   profile: DriverProfile;
   documents: OnboardingDocument[];
+  /** Their own car, if they've added one. */
+  car: DriverCar | null;
 };
 
 /**
@@ -85,6 +109,9 @@ export type DriverOnboardingData = {
  */
 export function DriverWizard({ data }: { data: DriverOnboardingData }) {
   const p = data.profile;
+  const car = data.car;
+  /** A fleet already added their car: it's theirs to change now. */
+  const carAdded = car?.vehicle ?? null;
   const docs = useDocumentRecorder("driver", data.documents);
   const insuranceDoc = docs.byType("INSURANCE");
   const registrationDoc = docs.byType("VEHICLE_REGISTRATION");
@@ -97,7 +124,13 @@ export function DriverWizard({ data }: { data: DriverOnboardingData }) {
       licenseNumber: p.licenseNumber ?? "", licenseState: p.licenseState ?? "", licenseExpiry: day(p.licenseExpiresAt),
       licenseFront: onFile(docs.byType("LICENSE_FRONT")), licenseBack: onFile(docs.byType("LICENSE_BACK")),
       insurance: onFile(insuranceDoc), insuranceExpiry: day(insuranceDoc?.expiresAt),
-      vehicleRegistration: onFile(registrationDoc), vehicleRegistrationExpiry: day(registrationDoc?.expiresAt),
+      // Asked once: a driver past this step without a car chose a fleet's car.
+      ownCar: data.car ? "yes" : docs.byType("SELFIE") ? "no" : (undefined as never),
+      make: car?.make ?? "", model: car?.model ?? "", year: car ? String(car.year) : "", color: car?.color ?? "",
+      licensePlate: car?.licensePlate ?? "", registrationState: car?.registrationState ?? "", vin: car?.vin ?? "",
+      passengerCapacity: car ? String(car.passengerCapacity) : "4", luggageCapacity: car ? String(car.luggageCapacity) : "2",
+      insuranceProvider: car?.insuranceProvider ?? "", insurancePolicyNumber: car?.insurancePolicyNumber ?? "",
+      vehicleRegistration: onFile(registrationDoc), vehicleRegistrationExpiry: day(registrationDoc?.expiresAt ?? car?.registrationExpiresAt),
       selfie: onFile(docs.byType("SELFIE")),
       emergencyName: p.emergencyContactName ?? "", emergencyPhone: p.emergencyContactPhone ?? "",
       consentBackground: false, consentAccuracy: false,
@@ -105,6 +138,11 @@ export function DriverWizard({ data }: { data: DriverOnboardingData }) {
   });
   const reg = form.register;
   const e = form.formState.errors;
+  const text = (name: keyof Values, label: string, props: React.ComponentProps<typeof Input> = {}) => (
+    <FormField id={name} label={label} error={e[name] as never}>
+      <Input id={name} {...reg(name)} aria-invalid={!!e[name]} {...props} />
+    </FormField>
+  );
   const upload = (name: "licenseFront" | "licenseBack" | "insurance" | "vehicleRegistration" | "selfie", type: DocumentType, label: string) => (
     <FormField id={name} label={label} error={e[name] as never}>
       <Controller name={name} control={form.control} render={({ field }) => (
@@ -134,19 +172,57 @@ export function DriverWizard({ data }: { data: DriverOnboardingData }) {
       {upload("licenseFront", "LICENSE_FRONT", "Front of your license")}
       {upload("licenseBack", "LICENSE_BACK", "Back of your license")}
     </>) },
-    { id: "insurance", title: "Insurance and vehicle", description: "Upload your current auto insurance card or policy page. Our team checks it before you can take jobs.", fields: ["insurance", "insuranceExpiry", "vehicleRegistration", "vehicleRegistrationExpiry"], render: (f) => (<>
+    { id: "insurance", title: "Insurance", description: "Upload your current auto insurance card or policy page. Our team checks it before you can take jobs.", fields: ["insurance", "insuranceExpiry"], render: () => (<>
       {upload("insurance", "INSURANCE", "Insurance document")}
       <FormField id="insuranceExpiry" label="Insurance expiration date" error={e.insuranceExpiry}><Controller name="insuranceExpiry" control={form.control} render={({ field }) => <DatePicker id="insuranceExpiry" placeholder="Select expiration date" min={addDays(new Date(), 1)} max={addYears(new Date(), 3)} rangeMessage="This insurance has expired" value={field.value} onChange={field.onChange} onBlur={field.onBlur} ref={field.ref} aria-invalid={!!e.insuranceExpiry} />} /></FormField>
-      <div className="space-y-5 border-t pt-6">
-        <div>
-          <p className="text-sm font-medium">Vehicle registration <span className="font-normal text-muted-foreground">(optional)</span></p>
-          <p className="mt-1 text-xs text-muted-foreground">Only if you&apos;ll drive your own car. Fleet cars already have their papers on file.</p>
-        </div>
-        {upload("vehicleRegistration", "VEHICLE_REGISTRATION", "Registration document")}
-        {f.watch("vehicleRegistration") && (
+    </>) },
+    { id: "car", title: "Your car", description: "Driving your own car? Add it here once. Your fleet adds it to their account in one click, so you don't have to send them the details.", fields: ["ownCar"], render: (f) => carAdded ? (
+      <p className="rounded-xl bg-muted/60 p-4 text-sm">
+        Your {car!.year} {car!.make} {car!.model} is in <strong>{carAdded.provider.displayName}</strong> now. To change its details, ask them.
+      </p>
+    ) : (<>
+      <Controller name="ownCar" control={form.control} render={({ field }) => (
+        <fieldset aria-invalid={!!e.ownCar} className="grid gap-3 sm:grid-cols-2">
+          <legend className="sr-only">Will you drive your own car?</legend>
+          {([["yes", "I'll drive my own car", "Add its details below."], ["no", "I'll drive a fleet's car", "Your fleet gives you a car. Nothing to add."]] as const).map(([value, title, hint]) => (
+            <label key={value} className={cn(
+              "flex cursor-pointer items-start gap-3 rounded-xl p-4 ring-1 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+              field.value === value ? "bg-primary/10 ring-2 ring-brand-ink" : "ring-foreground/15 hover:bg-muted/60",
+            )}>
+              <input type="radio" name="ownCar" value={value} checked={field.value === value} onChange={() => { field.onChange(value); field.onBlur(); }} className="mt-0.5 size-4 accent-[var(--brand-ink)]" />
+              <span><span className="block text-sm font-medium">{title}</span><span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span></span>
+            </label>
+          ))}
+        </fieldset>
+      )} />
+      {e.ownCar && <p role="alert" className="text-xs text-destructive">{e.ownCar.message}</p>}
+      {f.watch("ownCar") === "yes" && (
+        <div className="space-y-5 border-t pt-6">
+          <div className="grid grid-cols-2 gap-3">
+            {text("make", "Make", { placeholder: "Toyota", autoComplete: "off" })}
+            {text("model", "Model", { placeholder: "Camry", autoComplete: "off" })}
+            {text("year", "Year", { inputMode: "numeric", placeholder: String(new Date().getFullYear() - 2), maxLength: 4 })}
+            {text("color", "Color", { placeholder: "Black" })}
+          </div>
+          <div className="grid grid-cols-[1fr_6rem] gap-3">
+            {text("licensePlate", "License plate", { className: "uppercase", autoComplete: "off" })}
+            {text("registrationState", "State", { className: "uppercase", maxLength: 2, placeholder: "CA" })}
+          </div>
+          <FormField id="vin" label="VIN" error={e.vin} hint="17 characters. It's on the registration and at the bottom of the windshield, driver's side.">
+            <Input id="vin" {...reg("vin")} aria-invalid={!!e.vin} maxLength={17} autoComplete="off" className="font-mono uppercase" />
+          </FormField>
+          <div className="grid grid-cols-2 gap-3">
+            {text("passengerCapacity", "Passenger seats", { type: "number", min: 1, max: 16 })}
+            {text("luggageCapacity", "Bags it fits", { type: "number", min: 0, max: 16 })}
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {text("insuranceProvider", "Insurance company", { placeholder: "State Farm" })}
+            {text("insurancePolicyNumber", "Policy number", { autoComplete: "off" })}
+          </div>
+          {upload("vehicleRegistration", "VEHICLE_REGISTRATION", "Registration document")}
           <FormField id="vehicleRegistrationExpiry" label="Registration expiration date" error={e.vehicleRegistrationExpiry}><Controller name="vehicleRegistrationExpiry" control={form.control} render={({ field }) => <DatePicker id="vehicleRegistrationExpiry" placeholder="Select expiration date" min={addDays(new Date(), 1)} max={addYears(new Date(), 3)} rangeMessage="This registration has expired" value={field.value} onChange={field.onChange} onBlur={field.onBlur} ref={field.ref} aria-invalid={!!e.vehicleRegistrationExpiry} />} /></FormField>
-        )}
-      </div>
+        </div>
+      )}
     </>) },
     { id: "selfie", title: "Take a selfie", description: "So we can confirm it's really you. Only our verification team sees it.", fields: ["selfie"], render: () => (
       upload("selfie", "SELFIE", "Selfie")
@@ -161,7 +237,7 @@ export function DriverWizard({ data }: { data: DriverOnboardingData }) {
         ["License", `${v.licenseNumber} (${v.licenseState?.toUpperCase()}) · expires ${formatDateLabel(v.licenseExpiry)}`],
         ["License photos", v.licenseFront && v.licenseBack ? "Front and back uploaded" : undefined],
         ["Insurance", v.insurance ? `Uploaded · expires ${formatDateLabel(v.insuranceExpiry)}` : undefined],
-        ["Vehicle registration", v.vehicleRegistration ? `Uploaded · expires ${formatDateLabel(v.vehicleRegistrationExpiry)}` : "Not added (optional)"],
+        ["Your car", carAdded ? `${car!.year} ${car!.make} ${car!.model} · in ${carAdded.provider.displayName}` : v.ownCar === "yes" ? `${v.year} ${v.make} ${v.model} · ${v.licensePlate.toUpperCase()} (${v.registrationState.toUpperCase()})` : "You'll drive a fleet's car"],
         ["Selfie", v.selfie ? "Uploaded" : undefined],
       ]} />
       {([["consentBackground", "I consent to a background check."], ["consentAccuracy", "I confirm all information and documents I provide are accurate."]] as const).map(([k, text]) => (
@@ -187,8 +263,24 @@ export function DriverWizard({ data }: { data: DriverOnboardingData }) {
       if (!saved.ok) return saved;
       return docs.record([["LICENSE_FRONT", v.licenseFront], ["LICENSE_BACK", v.licenseBack]], docField);
     }
-    if (id === "insurance") {
-      return docs.record([["INSURANCE", v.insurance, v.insuranceExpiry], ["VEHICLE_REGISTRATION", v.vehicleRegistration, v.vehicleRegistrationExpiry]], docField);
+    if (id === "insurance") return docs.record([["INSURANCE", v.insurance, v.insuranceExpiry]], docField);
+    if (id === "car") {
+      if (carAdded) return { ok: true };
+      if (v.ownCar === "no") return saveOwnCar(null);
+      const checked = carFields.safeParse(v);
+      if (!checked.success) {
+        return { ok: false, error: "Check your car's details.", fields: Object.fromEntries(checked.error.issues.map((i) => [String(i.path[0]), i.message])) };
+      }
+      const c = checked.data;
+      const doc = await docs.record([["VEHICLE_REGISTRATION", c.vehicleRegistration, c.vehicleRegistrationExpiry]], docField);
+      if (!doc.ok) return doc;
+      return withFormFields(await saveOwnCar({
+        make: c.make, model: c.model, year: c.year, color: c.color,
+        licensePlate: c.licensePlate.toUpperCase(), registrationState: c.registrationState.toUpperCase(), vin: c.vin.toUpperCase(),
+        passengerCapacity: c.passengerCapacity, luggageCapacity: c.luggageCapacity,
+        insuranceProvider: c.insuranceProvider, insurancePolicyNumber: c.insurancePolicyNumber,
+        registrationExpiresAt: c.vehicleRegistrationExpiry, insuranceExpiresAt: v.insuranceExpiry,
+      }), CAR_API_FIELDS);
     }
     if (id === "selfie") return docs.record([["SELFIE", v.selfie]], docField);
     return { ok: true };
@@ -204,7 +296,10 @@ export function DriverWizard({ data }: { data: DriverOnboardingData }) {
 
   // Resume at the first step with anything still missing.
   const values = form.getValues();
-  const firstMissing = steps.findIndex((s) => s.id !== "finish" && !fields.pick(Object.fromEntries(s.fields.map((f) => [f, true])) as never).safeParse(values).success);
+  const stepDone = (s: WizardStep<Values>) =>
+    fields.pick(Object.fromEntries(s.fields.map((f) => [f, true])) as never).safeParse(values).success &&
+    (s.id !== "car" || !!carAdded || values.ownCar === "no" || carFields.safeParse(values).success);
+  const firstMissing = steps.findIndex((s) => s.id !== "finish" && !stepDone(s));
   const start = firstMissing === -1 ? steps.length - 1 : firstMissing;
 
   return (
@@ -215,7 +310,8 @@ export function DriverWizard({ data }: { data: DriverOnboardingData }) {
       doneNext={[
         "We check your license, insurance, selfie and background.",
         "Meanwhile, join your fleet with their invitation or invite code.",
-        "Once you're approved and your fleet gives you a car, rides show up under Available jobs.",
+        "Driving your own car? Once you've joined, your fleet adds it in one click.",
+        "Once you're approved and your car is ready, rides show up under Available jobs.",
       ]}
     />
   );
