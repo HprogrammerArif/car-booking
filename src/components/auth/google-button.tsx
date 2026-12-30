@@ -106,25 +106,33 @@ function GoogleIdentityButton({ role = "CUSTOMER", next, context = "signin" }: G
     if (!ready || !el || !gis || !CLIENT_ID) return;
     gis.initialize({ client_id: CLIENT_ID, callback: onCredential, ux_mode: "popup", context, itp_support: true });
     // Google's button takes a pixel width (max 400), so match the form's.
+    // Drawn again only when that width changes: redrawing changes the box's
+    // height, so redrawing on every resize never settles and the form jumps.
+    let drawn = 0;
+    let frame = 0;
     const draw = () => {
+      const width = Math.min(400, Math.max(200, Math.round(el.getBoundingClientRect().width)));
+      if (width === drawn) return;
+      drawn = width;
       el.replaceChildren();
       gis.renderButton(el, {
         // In English like the rest of the site, not the visitor's location's language.
         type: "standard", theme: "outline", size: "large", shape: "pill", logo_alignment: "center", locale: "en",
         text: context === "signup" ? "signup_with" : "continue_with",
-        width: Math.min(400, Math.max(200, Math.round(el.getBoundingClientRect().width))),
+        width,
       });
     };
     draw();
-    const resize = new ResizeObserver(() => draw());
+    const resize = new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(draw); });
     resize.observe(el);
-    return () => resize.disconnect();
+    return () => { resize.disconnect(); cancelAnimationFrame(frame); };
   }, [ready, context, onCredential]);
 
   return (
     <div className="space-y-2">
       <Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive" onReady={() => setReady(true)} />
-      <div className="relative flex min-h-11 justify-center">
+      {/* A fixed height, so the form below never moves while Google draws its button. */}
+      <div className="relative flex h-11 items-center justify-center overflow-hidden rounded-full">
         <div ref={holder} className="w-full [&>div]:mx-auto" />
         {(!ready || pending) && (
           <div className="absolute inset-0 grid place-items-center rounded-full border bg-background text-sm text-muted-foreground">
