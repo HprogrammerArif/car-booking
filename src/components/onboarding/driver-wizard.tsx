@@ -194,7 +194,7 @@ export function DriverWizard({ data }: { data: DriverOnboardingData }) {
       doneNext={[
         "We check your license, insurance, selfie and background.",
         "Meanwhile, join your fleet with their invitation or invite code.",
-        "Driving your own car? Add it from your dashboard, under Fleets & cars.",
+        "Driving your own car? Add it from your dashboard, under Fleets & cars. With a TCP permit and commercial insurance, you can also drive for yourself, without a fleet.",
         "Once you're approved and you have a car, rides show up under Available jobs.",
       ]}
     />

@@ -1,4 +1,4 @@
-import type { Assignment, Compensation, DriverCar, DriverInvitation, DriverProfile, Invitation, Payouts, Provider, ProviderDriver, Vehicle } from "@/lib/api/types";
+import type { Assignment, Compensation, DriverCar, DriverInvitation, DriverProfile, Invitation, OwnerOperator, Payouts, Provider, ProviderDriver, Vehicle } from "@/lib/api/types";
 import type { SetupChecklist, SetupStep } from "./types";
 
 /** Cars that can take rides once they have a driver. */
@@ -51,10 +51,20 @@ export function fleetSetup(d: {
 
 /** What a driver does before they can take rides, in order. */
 /** A car to drive: their own (added by their fleet) or one the fleet gives them. */
-function driverCarStep(profile: DriverProfile, car: DriverCar | null, inFleet: boolean): SetupStep {
+function driverCarStep(profile: DriverProfile, car: DriverCar | null, inFleet: boolean, independent: OwnerOperator | null): SetupStep {
   const label = "Get a car to drive";
   const fleets = "/dashboard/driver?view=fleets";
   if (profile.eligibleVehicles.length) return { id: "car", label, state: "done" };
+  // In their own business: our team reviews it, not a fleet.
+  const solo = independent?.business?.vehicle;
+  if (solo) {
+    return solo.status === "REJECTED"
+      ? { id: "car", label, state: "todo", detail: `Our team couldn't approve your car${solo.statusNote ? `: ${solo.statusNote}` : "."}`, href: fleets, cta: "Renew its papers" }
+      : { id: "car", label, state: "waiting", detail: "Our team is checking your car, usually within a day." };
+  }
+  if (car && car.photos?.length && independent?.status === "PENDING") {
+    return { id: "car", label, state: "waiting", detail: `Our team checks your ${car.make} ${car.model} with your application.` };
+  }
   if (car?.vehicle) {
     return car.vehicle.status === "REJECTED"
       ? { id: "car", label, state: "todo", detail: `Our team couldn't approve your ${car.make} ${car.model}. Ask ${car.vehicle.provider.displayName} to fix its details.` }
@@ -71,23 +81,32 @@ function driverCarStep(profile: DriverProfile, car: DriverCar | null, inFleet: b
 
 export function driverSetup(d: {
   profile: DriverProfile; invitations: DriverInvitation[]; payouts: Payouts | null; car: DriverCar | null;
+  /** Their application to drive for themselves; null when the API doesn't have it. */
+  independent?: OwnerOperator | null;
 }): SetupChecklist | null {
   const { profile, invitations, payouts, car } = d;
+  const independent = d.independent ?? null;
   const status = profile.verificationStatus;
   if (status === "SUSPENDED") return null;
-  const inFleet = profile.providers.length > 0;
+  // Their own business (owner-operator) isn't a fleet.
+  const inFleet = profile.providers.some((p) => !p.soloDriverId);
+  const solo = independent?.status === "APPROVED" || (independent?.status === "PENDING" && !!independent.business);
   return checklist("Get ready to drive", [
     status === "APPROVED"
       ? { id: "profile", label: "Profile approved", state: "done" }
       : status === "PENDING"
         ? { id: "profile", label: "Profile approved", state: "waiting", detail: "We're checking your license and documents. You can join a fleet in the meantime." }
         : { id: "profile", label: "Profile approved", state: "todo", detail: "Fix what we asked about and save to send it again.", href: "/dashboard/driver?view=profile", cta: "Open your profile" },
-    inFleet
-      ? { id: "fleet", label: "Join a fleet", state: "done" }
-      : invitations.length
-        ? { id: "fleet", label: "Join a fleet", state: "todo", detail: `${invitations[0].provider.displayName} invited you.`, href: "/dashboard/driver?view=fleets", cta: "Accept the invitation" }
-        : { id: "fleet", label: "Join a fleet", state: "todo", detail: "Ask a fleet owner for an invitation or their invite code.", href: "/dashboard/driver?view=fleets", cta: "Enter an invite code" },
-    driverCarStep(profile, car, inFleet),
+    solo
+      ? { id: "fleet", label: "Drive for yourself", state: "done" }
+      : inFleet
+        ? { id: "fleet", label: "Join a fleet", state: "done" }
+        : independent?.status === "PENDING"
+          ? { id: "fleet", label: "Drive for yourself", state: "waiting", detail: "Our team is checking your application, usually within a day." }
+          : invitations.length
+            ? { id: "fleet", label: "Join a fleet", state: "todo", detail: `${invitations[0].provider.displayName} invited you.`, href: "/dashboard/driver?view=fleets", cta: "Accept the invitation" }
+            : { id: "fleet", label: "Join a fleet", state: "todo", detail: "Ask a fleet owner for their invite code. Own your car and hold a TCP permit? You can drive for yourself instead.", href: "/dashboard/driver?view=fleets", cta: "Enter an invite code" },
+    driverCarStep(profile, car, inFleet || solo, independent),
     !payouts || payouts.payDriversOnline === false ? null
       : payouts.account === "enabled"
         ? { id: "stripe", label: "Connect Stripe to get paid", state: "done" }

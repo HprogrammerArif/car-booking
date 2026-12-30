@@ -24,6 +24,8 @@ import { OpenJobsCard } from "./admin-ride-tools";
 import { PHOTO_MAX_BYTES, PHOTO_TYPES, shrinkPhoto } from "@/lib/photo-shrink";
 import { CarFacts, carName } from "./car-facts";
 import { OwnCar } from "./own-car";
+import { DriveIndependent } from "./drive-independent";
+import { AdminOwnerOperators } from "./admin-owner-operators";
 import { VehiclePhoto } from "./vehicle-photo";
 
 const card = "rounded-2xl bg-card p-5 ring-1 ring-foreground/5";
@@ -1124,7 +1126,9 @@ export function PanelForms({ forms }: { forms: PanelForm[] }) {
           case "assign": return <AssignForm key="assign" vehicles={f.vehicles} drivers={f.drivers} />;
           case "compensation": return <CompensationForm key="compensation" percent={f.percent} online={f.online} />;
           case "vehicle": return <VehicleForm key="vehicle" categories={f.categories} />;
-          case "own-car": return <OwnCar key="own-car" car={f.car} photos={f.photos} fleets={f.fleets} driverApproved={f.driverApproved} />;
+          case "own-car": return <OwnCar key="own-car" car={f.car} photos={f.photos} fleets={f.fleets} driverApproved={f.driverApproved} applying={f.applying} />;
+          case "owner-operators": return <AdminOwnerOperators key="owner-operators" items={f.items} categories={f.categories} />;
+          case "independent": return <DriveIndependent key="independent" data={f.data} photos={f.photos} payouts={f.payouts} />;
           case "driver-cars": return <DriverCarsForm key="driver-cars" cars={f.cars} categories={f.categories} />;
           case "pricing": return <PricingForm key="pricing" categories={f.categories} />;
           case "hourly": return <HourlyForm key="hourly" enabled={f.enabled} minHours={f.minHours} maxHours={f.maxHours} ratedClasses={f.ratedClasses} />;

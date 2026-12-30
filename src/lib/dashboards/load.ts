@@ -5,7 +5,7 @@ import { formatPhone } from "@/lib/phone";
 import { api } from "@/lib/api/server";
 import type {
   AdminCustomer, AdminDriver, AdminProvider, AdminStats, Assignment, AuditEntry, Booking, BookingStatus, Category, Compensation, DriverEarnings, DriverHistory,
-  DriverCar, DriverCarOffer, FleetDriverCar, DriverInvitation, DriverProfile, FleetEarnings, FleetHistory, Invitation, Job, Me, OpenJob, Page, Payouts, PayoutItem, PayoutTotals, Provider, ProviderDriver, Vehicle, AdminFixedRoute, SavedPlace,
+  DriverCar, DriverCarOffer, FleetDriverCar, OwnerOperator, DriverInvitation, DriverProfile, FleetEarnings, FleetHistory, Invitation, Job, Me, OpenJob, Page, Payouts, PayoutItem, PayoutTotals, Provider, ProviderDriver, Vehicle, AdminFixedRoute, SavedPlace,
   CarPhoto,
 } from "@/lib/api/types";
 import type { Role, SessionUser } from "@/lib/auth/roles";
@@ -23,7 +23,7 @@ import type {
 import { pickupWhen, pickupZone } from "@/lib/pickup-time";
 import { seatsLabel } from "@/lib/ride-extras";
 import {
-  adminBookingItem, adminHref, adminRows, art, customerRow, minutes, bookingImage, AUDIT_FILTERS, auditRow, carName, carPhoto, CLASS_PAINT, classPhotos, coverOf, customerRideRow, DONE, driverPastRow, driverPay,
+  adminBookingItem, adminHref, docLinks, adminRows, art, customerRow, minutes, bookingImage, AUDIT_FILTERS, auditRow, carName, carPhoto, CLASS_PAINT, classPhotos, coverOf, customerRideRow, DONE, driverPastRow, driverPay,
   fareOf, fleetBookingRow, LIVE, nextRideSpot, rideHref, PAST_STATE_FILTER, STATE_FILTER, monthly, paint, PAYOUT_FILTERS, payoutRow, plural, route,
 } from "./rows";
 
@@ -127,7 +127,7 @@ function driverNotice(profile: DriverProfile) {
   }
   if (profile.verificationStatus === "REJECTED") return `Your application wasn't approved${profile.verificationNote ? `: ${profile.verificationNote}` : "."} Update your license details to have it reviewed again.`;
   if (profile.verificationStatus === "SUSPENDED") return `Your driver profile is suspended${profile.verificationNote ? `: ${profile.verificationNote}` : "."} Contact support.`;
-  if (profile.providers.length === 0) return "You're approved. Join a fleet with an invitation code to get a vehicle.";
+  if (profile.providers.length === 0) return "You're approved. Join a fleet with an invitation code, or apply to drive for yourself under Fleets & cars.";
   if (!profile.canAcceptJobs) return "You're approved, but none of your assigned vehicles can take rides right now (not approved, or papers expired). Ask your fleet.";
   return undefined;
 }
@@ -236,7 +236,9 @@ function expiringSoon(profile: DriverProfile): string[] {
   return out;
 }
 
-type OwnFleetCar = Exclude<FleetDriverCar, { state: "OTHER_FLEET" }>;
+/** A driver's own car we can see the details of: not in another fleet, and not driven independently. */
+type OwnFleetCar = Exclude<FleetDriverCar, { state: "OTHER_FLEET" | "INDEPENDENT" }>;
+const seenCar = (c: FleetDriverCar | null | undefined): c is OwnFleetCar => !!c && c.state !== "OTHER_FLEET" && c.state !== "INDEPENDENT";
 const OWN_CAR_ORDER: Record<OwnFleetCar["state"], number> = { READY: 0, NEEDS_PHOTO: 1, ADDED: 2 };
 /** A driver's own car's status, as a fleet's pill shows it. */
 const OWN_CAR_STATUS = (c: OwnFleetCar) =>
@@ -267,7 +269,7 @@ async function driver(tz: string): Promise<DashboardConfig> {
   ]);
   const photos = classPhotos(classes);
   // Newer API features: the dashboard still works without them.
-  const [payouts, payoutPage, earnedYear, earnedAll, history, earnedWeek, own] = await Promise.all([
+  const [payouts, payoutPage, earnedYear, earnedAll, history, earnedWeek, own, independent] = await Promise.all([
     api<Payouts>("/drivers/me/payouts").catch(() => null),
     api<Page<PayoutItem>>("/drivers/me/payouts/history", { query: { limit: 20 } }).catch(() => null),
     api<DriverEarnings>("/drivers/me/earnings", { query: { range: "year", tz } }).catch(() => null),
@@ -275,13 +277,17 @@ async function driver(tz: string): Promise<DashboardConfig> {
     api<DriverHistory>("/drivers/me/history").catch(() => null),
     api<DriverEarnings>("/drivers/me/earnings", { query: { range: "week", tz } }).catch(() => null),
     api<{ car: DriverCar | null }>("/drivers/me/car").catch(() => null),
+    api<OwnerOperator>("/drivers/me/independent").catch(() => null),
   ]);
+  // Their own business (owner-operator) isn't a fleet they joined.
+  const fleetsJoined = profile.providers.filter((p) => !p.soloDriverId);
+  const ownBusiness = independent?.business?.vehicle ? independent.business : null;
   // The API names exactly what stops this driver seeing jobs; fall back to the profile check.
   const blockers = board.blockers ?? [];
   const notice = blockers.length
     ? `You can't see jobs yet. ${blockers.join(" ")}`
     : [driverNotice(profile), ...expiringSoon(profile)].filter(Boolean).join(" ") || undefined;
-  const setup = driverSetup({ profile, invitations, payouts, car: own?.car ?? null });
+  const setup = driverSetup({ profile, invitations, payouts, car: own?.car ?? null, independent });
   const classNames = (board.classes ?? []).map((c) => c.name);
   const classList = classNames.length > 1 ? `${classNames.slice(0, -1).join(", ")} and ${classNames.at(-1)}` : classNames[0];
 
@@ -334,7 +340,7 @@ async function driver(tz: string): Promise<DashboardConfig> {
   const doneLoaded = past.items.filter((b) => DONE.includes(b.status));
   const allTime = earnedAll ?? { rides: doneLoaded.length, totalCents: 0, tipCents: past.items.reduce((n, b) => n + (b.tip?.amountCents ?? 0), 0), payCents: 0 };
 
-  const fleets = history?.fleets ?? profile.providers.map((p) => ({ id: p.id, status: "ACTIVE" as const, createdAt: "", endedAt: null, provider: { id: p.id, displayName: p.displayName, verificationStatus: p.verificationStatus } }));
+  const fleets = (history?.fleets.filter((f) => !f.provider.soloDriverId)) ?? fleetsJoined.map((p) => ({ id: p.id, status: "ACTIVE" as const, createdAt: "", endedAt: null, provider: { id: p.id, displayName: p.displayName, verificationStatus: p.verificationStatus } }));
   const cars = history?.cars ?? [];
 
   return {
@@ -407,26 +413,32 @@ async function driver(tz: string): Promise<DashboardConfig> {
           },
           {
             title: "Vehicles you can drive",
-            rows: profile.eligibleVehicles.map((v) => ({ id: v.id, image: coverOf(v), title: `${v.make} ${v.model}`, meta: `${v.licensePlate} · ${v.provider.displayName}`, status: "Active" })),
+            rows: profile.eligibleVehicles.map((v) => ({ id: v.id, image: coverOf(v), title: `${v.make} ${v.model}`, meta: `${v.licensePlate} · ${v.provider.soloDriverId ? "your own business" : v.provider.displayName}`, status: "Active" })),
             empty: "No approved vehicles assigned to you yet.",
           },
         ],
       },
       fleets: {
-        title: "Fleets & cars", text: "Companies you drive for, invitations to join one, and every car you've been assigned.",
-        stats: [{ k: String(profile.providers.length), v: "fleets joined" }, { k: String(invitations.length), v: "pending invitations" }, { k: String(cars.length || profile.eligibleVehicles.length), v: "cars driven" }],
+        title: "Fleets & cars", text: "Companies you drive for, your own car, and driving for yourself.",
+        stats: [{ k: String(fleetsJoined.length), v: "fleets joined" }, { k: String(invitations.length), v: "pending invitations" }, { k: String(cars.length || profile.eligibleVehicles.length), v: "cars driven" }],
         // Not in a fleet yet: joining one comes first. Then their own car.
-        forms: own
-          ? (() => {
-              const ownCar = {
-                type: "own-car" as const, car: own.car,
-                // Once a fleet adds the car, its photos move to the fleet's car.
-                photos: pictures(own.car?.vehicle ? own.car.vehicle.photos : own.car?.photos),
-                fleets: profile.providers.map((p) => p.displayName), driverApproved: profile.verificationStatus === "APPROVED",
-              };
-              return profile.providers.length ? [ownCar, { type: "invite-code" as const }] : [{ type: "invite-code" as const }, ownCar];
-            })()
-          : [{ type: "invite-code" }],
+        forms: (() => {
+          // Drive for yourself: not while suspended, and not before the API has it.
+          const solo = independent && profile.verificationStatus !== "SUSPENDED"
+            ? [{ type: "independent" as const, data: independent, photos: pictures(ownBusiness?.vehicle?.photos), payouts: payouts?.account ?? null }]
+            : [];
+          // A car in their own business is shown in the business card.
+          const ownCar = own && !ownBusiness ? [{
+            type: "own-car" as const, car: own.car,
+            // Once a fleet adds the car, its photos move to the fleet's car.
+            photos: pictures(own.car?.vehicle ? own.car.vehicle.photos : own.car?.photos),
+            fleets: fleetsJoined.map((p) => p.displayName), driverApproved: profile.verificationStatus === "APPROVED",
+            applying: independent?.status === "PENDING" || independent?.status === "REJECTED",
+          }] : [];
+          const code = { type: "invite-code" as const };
+          // An owner-operator's business comes first; otherwise joining a fleet does.
+          return ownBusiness ? [...solo, code] : fleetsJoined.length ? [...ownCar, ...solo, code] : [code, ...ownCar, ...solo];
+        })(),
         sections: [
           {
             title: "Your fleets",
@@ -595,7 +607,7 @@ async function provider(tz: string): Promise<DashboardConfig> {
   ]);
   // Our drivers' own cars, whatever they stand at: the ones to add first.
   const ownCars = drivers
-    .flatMap((driver) => (driver.ownCar && driver.ownCar.state !== "OTHER_FLEET" ? [{ driver, car: driver.ownCar }] : []))
+    .flatMap((driver) => (seenCar(driver.ownCar) ? [{ driver, car: driver.ownCar }] : []))
     .sort((a, b) => OWN_CAR_ORDER[a.car.state] - OWN_CAR_ORDER[b.car.state]);
   const [openJobs, driverCars] = await Promise.all([
     api<OpenJob[]>("/providers/me/open-jobs").catch(() => [] as OpenJob[]).then((jobs) => jobs.map(openJobItem)),
@@ -716,7 +728,7 @@ async function provider(tz: string): Promise<DashboardConfig> {
               const totals = earnedAll?.byDriver.find((x) => x.id === d.id);
               return {
                 id: d.id, title: d.user.name, href: `/dashboard/provider?view=bookings&driverId=${d.id}`,
-                meta: `${d.user.email} · ${plural(d.assignments.length, "vehicle")}${d.ownCar && d.ownCar.state !== "OTHER_FLEET" ? ` · own car: ${d.ownCar.make} ${d.ownCar.model} (${OWN_CAR_STATUS(d.ownCar)})` : ""}${totals ? ` · ${plural(totals.rides, "completed ride")}` : ""}${d.licenseExpiresAt ? ` · license expires ${day(d.licenseExpiresAt)}` : ""}`,
+                meta: `${d.user.email} · ${plural(d.assignments.length, "vehicle")}${seenCar(d.ownCar) ? ` · own car: ${d.ownCar.make} ${d.ownCar.model} (${OWN_CAR_STATUS(d.ownCar)})` : ""}${totals ? ` · ${plural(totals.rides, "completed ride")}` : ""}${d.licenseExpiresAt ? ` · license expires ${day(d.licenseExpiresAt)}` : ""}`,
                 value: totals ? money(totals.cents) : undefined,
                 status: VERIFICATION[d.verificationStatus],
               };
@@ -922,6 +934,8 @@ async function admin(tz: string): Promise<DashboardConfig> {
     api<{ airportWaitMinutes: number; standardWaitMinutes: number; airportNotes: Record<string, string> }>("/admin/pickup-settings").catch(() => null),
   ]);
   const customers = await api<Page<AdminCustomer>>("/admin/customers", { query: { limit: 20 } }).catch(() => null);
+  // Owner-operators (newer API): drivers who drive their own car without a fleet.
+  const ownerOperators = await api<OwnerOperator[]>("/admin/owner-operators").catch(() => null);
   // The Bookings page: its first view, the tab counts, and every fleet and driver to filter by.
   const [firstBookings, bookingCounts, fleetList, driverList] = await Promise.all([
     api<Page<Booking>>("/admin/bookings", { query: { ...listQuery(EMPTY_QUERY), limit: 50 } }).catch(() => null),
@@ -942,7 +956,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
   // Live counts from the API; an older API only has the latest 100 bookings to count.
   const count = (s: BookingStatus[]) => stats ? s.reduce((n, x) => n + (stats.bookings[x] ?? 0), 0) : bookings.items.filter((b) => s.includes(b.status)).length;
   const pending = stats?.pending ?? { drivers: pendingDrivers.items.length, providers: pendingProviders.items.length, vehicles: pendingVehicles.items.length };
-  const pendingCount = pending.drivers + pending.providers + pending.vehicles;
+  const pendingCount = pending.drivers + pending.providers + pending.vehicles + (pending.ownerOperators ?? 0);
   const done = bookings.items.filter((b) => DONE.includes(b.status));
 
   const verificationFilter: ListFilter = {
@@ -999,7 +1013,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
             }] : []),
             { id: "searching", title: "Rides without a driver", meta: "Still looking for a driver", value: String(count(["SEARCHING"])), status: count(["SEARCHING"]) ? "Review" : undefined, href: "/dashboard/admin?view=queue&tab=needs-driver" },
             ...(bookingCounts?.overdue !== undefined ? [{ id: "overdue", title: "Rides that never started", meta: "Pickup passed over 30 minutes ago and the driver hasn't started the trip. Check with them, then complete or cancel the ride.", value: String(bookingCounts.overdue), status: bookingCounts.overdue ? "Review" : undefined, href: "/dashboard/admin?view=queue&tab=overdue" }] : []),
-            { id: "verify", title: "Verification queue", meta: `${plural(pending.drivers, "driver")}, ${plural(pending.providers, "fleet")} and ${plural(pending.vehicles, "vehicle")}`, value: String(pendingCount), status: pendingCount ? "Review" : undefined, href: "/dashboard/admin?view=verification" },
+            { id: "verify", title: "Verification queue", meta: `${plural(pending.drivers, "driver")}, ${plural(pending.providers, "fleet")}, ${plural(pending.vehicles, "vehicle")}${pending.ownerOperators ? ` and ${plural(pending.ownerOperators, "owner-operator")}` : ""}`, value: String(pendingCount), status: pendingCount ? "Review" : undefined, href: "/dashboard/admin?view=verification" },
             ...(stats ? [{ id: "disputed", title: "Disputed rides", meta: "Riders disputed the charge", value: String(count(["DISPUTED"])), status: count(["DISPUTED"]) ? "Review" : undefined, href: "/dashboard/admin?view=queue&tab=all&payment=disputed" }] : []),
           ],
         }, {
@@ -1013,6 +1027,13 @@ async function admin(tz: string): Promise<DashboardConfig> {
       verification: {
         title: "Verification", text: "Applications waiting for a decision. Approving checks the required details and expiry dates; every decision is audited.",
         stats: [{ k: String(pending.drivers), v: "drivers" }, { k: String(pending.providers), v: "fleets" }, { k: String(pending.vehicles), v: "vehicles" }],
+        ...(ownerOperators?.length ? {
+          forms: [{
+            type: "owner-operators" as const,
+            items: ownerOperators.map((o) => ({ ...o, pictures: pictures(o.business?.vehicle?.photos?.length ? o.business.vehicle.photos : o.car?.photos), docs: docLinks(o.documents) })),
+            categories: categories.filter((c) => c.active).map((c) => ({ id: c.id, name: c.name, passengers: c.passengers })),
+          }],
+        } : {}),
         sections: [
           { title: "Drivers", rows: pendingDrivers.items.map(build.pendingDriver), empty: "No drivers waiting.", list: { source: "admin.drivers", nextCursor: pendingDrivers.nextCursor, fixed: { status: "PENDING" }, search: "Search by name or email" } },
           { title: "Fleets", rows: pendingProviders.items.map(build.pendingFleet), empty: "No fleets waiting.", list: { source: "admin.providers", nextCursor: pendingProviders.nextCursor, fixed: { status: "PENDING" }, search: "Search by name, EIN or email" } },

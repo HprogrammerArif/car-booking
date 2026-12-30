@@ -301,8 +301,9 @@ export type DriverProfile = {
   submittedAt?: string | null;
   verificationStatus: VerificationStatus;
   verificationNote: string | null;
-  providers: { id: string; displayName: string; verificationStatus: VerificationStatus }[];
-  eligibleVehicles: { id: string; categoryId: string; make: string; model: string; licensePlate: string; photos?: CarPhoto[]; registrationExpiresAt?: string; insuranceExpiresAt?: string; provider: { displayName: string } }[];
+  /** `soloDriverId`: set on an owner-operator's own business (theirs), not a fleet. */
+  providers: { id: string; displayName: string; verificationStatus: VerificationStatus; soloDriverId?: string | null }[];
+  eligibleVehicles: { id: string; categoryId: string; make: string; model: string; licensePlate: string; photos?: CarPhoto[]; registrationExpiresAt?: string; insuranceExpiresAt?: string; provider: { displayName: string; soloDriverId?: string | null } }[];
   canAcceptJobs: boolean;
   /** Riders' average stars for this driver (null before the first rating). */
   rating?: { average: number | null; count: number };
@@ -361,7 +362,7 @@ export type Vehicle = {
   status: VehicleStatus;
   statusNote: string | null;
   category?: { name: string };
-  provider?: { id: string; displayName: string };
+  provider?: { id: string; displayName: string; soloDriverId?: string | null };
   /** Active assignments: which drivers can drive it. */
   assignments?: { id: string; driverId: string }[];
   /** The fleet's photos of the car; the first is the cover. */
@@ -397,6 +398,39 @@ export type DriverCar = CarDetails & {
   vehicle: { id: string; status: VehicleStatus; statusNote: string | null; photos?: CarPhoto[]; provider: { displayName: string } } | null;
 };
 
+/**
+ * An owner-operator: a driver who drives their own car for themselves, with
+ * their own TCP permit and commercial insurance. GET /drivers/me/independent
+ * (their own), GET /admin/owner-operators (all). `status` null: never applied.
+ */
+export type OwnerOperator = {
+  driverId: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  driverStatus: VerificationStatus;
+  status: VerificationStatus | null;
+  note: string | null;
+  submittedAt: string | null;
+  decidedAt: string | null;
+  tcpPermitNumber: string | null;
+  tcpPermitExpiresAt: string | null;
+  documents: OnboardingDocument[];
+  car: (CarDetails & { id: string; photos?: CarPhoto[] }) | null;
+  business: {
+    id: string; displayName: string; verificationStatus: VerificationStatus;
+    vehicle: {
+      id: string; categoryId: string; category: { name: string }; status: VehicleStatus; statusNote: string | null;
+      registrationExpiresAt: string; insuranceProvider: string; insurancePolicyNumber: string; insuranceExpiresAt: string;
+      photos?: CarPhoto[];
+    } | null;
+  } | null;
+  /** What's still needed to apply (or to be approved), in plain words. */
+  missing: string[];
+  /** The driver's own view only: what they keep of each fare, in percent. */
+  keepPercent?: number;
+};
+
 /** A driver's own car, as the fleets they work with see it before adding it. */
 export type DriverCarOffer = CarDetails & {
   id: string;
@@ -423,7 +457,7 @@ export type ProviderDriver = {
  * fleet; OTHER_FLEET: another fleet added it (we see no details).
  */
 export type FleetDriverCar =
-  | { state: "OTHER_FLEET" }
+  | { state: "OTHER_FLEET" | "INDEPENDENT" }
   | {
       state: "NEEDS_PHOTO" | "READY" | "ADDED";
       id: string; year: number; make: string; model: string; licensePlate: string; registrationState: string; updatedAt: string;
@@ -526,7 +560,7 @@ export type FleetEarnings = Earnings & {
 
 /** GET /drivers/me/history: fleets joined (and left) and cars driven. */
 export type DriverHistory = {
-  fleets: { id: string; status: "ACTIVE" | "ENDED"; createdAt: string; endedAt: string | null; provider: { id: string; displayName: string; verificationStatus: VerificationStatus } }[];
+  fleets: { id: string; status: "ACTIVE" | "ENDED"; createdAt: string; endedAt: string | null; provider: { id: string; displayName: string; verificationStatus: VerificationStatus; soloDriverId?: string | null } }[];
   cars: {
     id: string; status: "ACTIVE" | "ENDED"; startsAt: string; endedAt: string | null; completedRides: number;
     vehicle: { id: string; year: number; make: string; model: string; color: string; licensePlate: string; categoryId: string; provider: { displayName: string }; photos?: { url: string }[] };
@@ -546,7 +580,7 @@ export type FleetHistory = {
 /** GET /admin/stats: every ride by status, and the verification queue. */
 export type AdminStats = {
   bookings: Partial<Record<BookingStatus, number>>;
-  pending: { drivers: number; providers: number; vehicles: number };
+  pending: { drivers: number; providers: number; vehicles: number; ownerOperators?: number };
   /** Rides starting soon (within `urgentWindowMinutes`) that still have no driver. Older API: missing. */
   urgent?: number;
   urgentWindowMinutes?: number;

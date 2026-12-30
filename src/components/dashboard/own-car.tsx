@@ -87,13 +87,17 @@ function problems(values: Values, fields: Field[]): Partial<Record<Field, string
  * the car, its registration, its insurance and photos. The fleets they work
  * with then see it and add it in one click; from then on the fleet keeps it.
  */
-export function OwnCar({ car, photos, fleets, driverApproved }: { car: DriverCar | null; photos: Pic[]; fleets: string[]; driverApproved: boolean }) {
+export function OwnCar({ car, photos, fleets, driverApproved, applying }: {
+  car: DriverCar | null; photos: Pic[]; fleets: string[]; driverApproved: boolean;
+  /** Part of their application to drive for themselves. */
+  applying?: boolean;
+}) {
   /** The step open in the guided form, or null when it's closed. */
   const [step, setStep] = useState<number | null>(null);
   if (car?.vehicle) return <AddedCar car={car} photos={photos} driverApproved={driverApproved} />;
   if (step !== null) return <CarSteps car={car} photos={photos} fleets={fleets} start={step} onClose={() => setStep(null)} />;
   if (!car) return <Intro onStart={() => setStep(0)} />;
-  return <WaitingCar car={car} photos={photos} fleets={fleets} onEdit={() => setStep(0)} onPhotos={() => setStep(PHOTOS)} />;
+  return <WaitingCar car={car} photos={photos} fleets={fleets} applying={applying} onEdit={() => setStep(0)} onPhotos={() => setStep(PHOTOS)} />;
 }
 
 function Intro({ onStart }: { onStart: () => void }) {
@@ -362,7 +366,7 @@ function Cover({ photo, name, onAdd }: { photo?: Pic; name: string; onAdd?: () =
 }
 
 /** Saved, waiting for a fleet to add it. The driver can still change or take it back. */
-function WaitingCar({ car, photos, fleets, onEdit, onPhotos }: { car: DriverCar; photos: Pic[]; fleets: string[]; onEdit: () => void; onPhotos: () => void }) {
+function WaitingCar({ car, photos, fleets, applying, onEdit, onPhotos }: { car: DriverCar; photos: Pic[]; fleets: string[]; applying?: boolean; onEdit: () => void; onPhotos: () => void }) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [pending, start] = useTransition();
@@ -372,7 +376,9 @@ function WaitingCar({ car, photos, fleets, onEdit, onPhotos }: { car: DriverCar;
 
   const status = needsPhoto
     ? { label: "Needs a photo", text: "Add at least one photo to finish. Fleets see your car once it has one." }
-    : fleets.length
+    : applying
+      ? { label: "In your application", text: "Our team checks it with your application to drive for yourself, usually within a day." }
+      : fleets.length
       ? { label: "Waiting for your fleet", text: `${andList(fleets)} can see it now. Once they add it, our team checks it, usually within a day.` }
       : { label: "Waiting for a fleet", text: "Join your fleet with their invitation or invite code. They see your car as soon as you join." };
 

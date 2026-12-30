@@ -346,7 +346,7 @@ export function adminRows({ photos, vehicles }: AdminRowContext) {
       image: fleetThumb(fleetCars(p.id)), href: adminHref.fleet(p.id),
     }),
     vehicle: (v: Vehicle): DashboardRow => ({
-      id: v.id, title: `${v.year} ${v.make} ${v.model} · ${v.licensePlate}`, meta: `${v.provider?.displayName ?? ""} · ${v.category?.name ?? v.categoryId} · insurance to ${day(v.insuranceExpiresAt)}`, status: VEHICLE_STATUS[v.status],
+      id: v.id, title: `${v.year} ${v.make} ${v.model} · ${v.licensePlate}`, meta: `${ownerOf(v)} · ${v.category?.name ?? v.categoryId} · insurance to ${day(v.insuranceExpiresAt)}`, status: VEHICLE_STATUS[v.status],
       image: carPic(v), href: adminHref.vehicle(v.id),
     }),
     pendingDriver: (d: AdminDriver): DashboardRow => ({
@@ -361,11 +361,14 @@ export function adminRows({ photos, vehicles }: AdminRowContext) {
     }),
     pendingVehicle: (v: Vehicle): DashboardRow => ({
       id: v.id, image: carPic(v), title: `${v.year} ${v.make} ${v.model}`,
-      meta: `${v.provider?.displayName ?? ""} · ${v.licensePlate} · ${plural(v.photos?.length ?? 0, "photo")}`,
+      meta: `${ownerOf(v)} · ${v.licensePlate} · ${plural(v.photos?.length ?? 0, "photo")}`,
       status: "Review", actions: decide("vehicles", v.id), href: adminHref.vehicle(v.id),
     }),
   };
 }
+
+/** Who a vehicle belongs to: its fleet, or the owner-operator who drives it. */
+const ownerOf = (v: Vehicle) => (v.provider?.soloDriverId ? `Owner-operator ${v.provider.displayName}` : v.provider?.displayName ?? "");
 
 /** Approve and Reject. `blocked`: why Approve is greyed out (the API would refuse it anyway). */
 export const decisionActions = (entity: "drivers" | "providers" | "vehicles", id: string, blocked?: string): RowAction[] => [
