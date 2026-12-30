@@ -287,9 +287,9 @@ function CarFacts({ car }: { car: CarDetails }) {
     ["Insurance", `${car.insuranceProvider} · ${car.insurancePolicyNumber} · expires ${dateLabel(car.insuranceExpiresAt)}`],
   ];
   return (
-    <dl className="mt-3 grid gap-x-6 gap-y-2.5 text-sm sm:grid-cols-3">
+    <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2.5 text-sm sm:grid-cols-3">
       {facts.map(([k, v, cls]) => (
-        <div key={k} className={cn(k === "Insurance" && "sm:col-span-2")}>
+        <div key={k} className={cn(k === "Insurance" && "col-span-2", k === "VIN" && "col-span-2 sm:col-span-1")}>
           <dt className="text-xs text-muted-foreground">{k}</dt>
           <dd className={cn("mt-0.5", cls)}>{v}</dd>
         </div>
@@ -302,7 +302,7 @@ function CarFacts({ car }: { car: CarDetails }) {
  * The driver's own car. They describe it once; the fleets they work with see
  * it and add it in one click. Once added, the fleet keeps its details.
  */
-function OwnCarForm({ car, fleets }: { car: DriverCar | null; fleets: string[] }) {
+function OwnCarForm({ car, fleets, driverApproved }: { car: DriverCar | null; fleets: string[]; driverApproved: boolean }) {
   const { pending, error, fields, submit } = useSubmit();
   const [open, setOpen] = useState(false);
   const added = car?.vehicle;
@@ -311,7 +311,9 @@ function OwnCarForm({ car, fleets }: { car: DriverCar | null; fleets: string[] }
     const fleet = added.provider.displayName;
     const ready = BOOKABLE.includes(added.status);
     const text = ready
-      ? `It's in ${fleet} and ready for your rides.`
+      ? driverApproved
+        ? `It's in ${fleet} and ready for your rides.`
+        : `It's approved and in ${fleet}. You can take rides with it once your driver profile is approved too.`
       : added.status === "PENDING_VERIFICATION"
         ? `${fleet} added it. Our team is checking it now, usually within a day.`
         : added.status === "REJECTED"
@@ -1243,7 +1245,7 @@ export function PanelForms({ forms }: { forms: PanelForm[] }) {
           case "assign": return <AssignForm key="assign" vehicles={f.vehicles} drivers={f.drivers} />;
           case "compensation": return <CompensationForm key="compensation" percent={f.percent} online={f.online} />;
           case "vehicle": return <VehicleForm key="vehicle" categories={f.categories} />;
-          case "own-car": return <OwnCarForm key="own-car" car={f.car} fleets={f.fleets} />;
+          case "own-car": return <OwnCarForm key="own-car" car={f.car} fleets={f.fleets} driverApproved={f.driverApproved} />;
           case "driver-cars": return <DriverCarsForm key="driver-cars" cars={f.cars} categories={f.categories} />;
           case "pricing": return <PricingForm key="pricing" categories={f.categories} />;
           case "hourly": return <HourlyForm key="hourly" enabled={f.enabled} minHours={f.minHours} maxHours={f.maxHours} ratedClasses={f.ratedClasses} />;
