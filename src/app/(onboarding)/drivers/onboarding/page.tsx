@@ -4,7 +4,7 @@ import { AuthShell } from "@/components/auth/auth-shell";
 import { DriverWizard } from "@/components/onboarding/driver-wizard";
 import { SignedInAs } from "@/components/onboarding/signed-in-as";
 import { api } from "@/lib/api/server";
-import type { DriverCar, DriverProfile, Me, OnboardingDocument } from "@/lib/api/types";
+import type { DriverProfile, Me, OnboardingDocument } from "@/lib/api/types";
 import { requireOnboarding } from "@/lib/auth/session";
 import { BRAND } from "@/lib/config";
 
@@ -29,16 +29,14 @@ export default function Page() {
 
 async function Onboarding() {
   const user = await requireOnboarding("driver");
-  const [me, profile, documents, own] = await Promise.all([
+  const [me, profile, documents] = await Promise.all([
     api<Me>("/me"),
     api<DriverProfile>("/drivers/me"),
     api<OnboardingDocument[]>("/drivers/me/documents"),
-    // An older API has no own-car route: the step then starts empty.
-    api<{ car: DriverCar | null }>("/drivers/me/car").catch(() => ({ car: null })),
   ]);
   return (
     <>
-      <DriverWizard data={{ name: me.name, phone: me.phone, driverId: user.driverId!, profile, documents, car: own.car }} />
+      <DriverWizard data={{ name: me.name, phone: me.phone, driverId: user.driverId!, profile, documents }} />
       <SignedInAs email={user.email} />
     </>
   );

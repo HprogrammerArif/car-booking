@@ -1,4 +1,4 @@
-import type { Assignment, Compensation, DriverInvitation, DriverProfile, Invitation, Payouts, Provider, ProviderDriver, Vehicle } from "@/lib/api/types";
+import type { Assignment, Compensation, DriverCar, DriverInvitation, DriverProfile, Invitation, Payouts, Provider, ProviderDriver, Vehicle } from "@/lib/api/types";
 import type { SetupChecklist, SetupStep } from "./types";
 
 /** Cars that can take rides once they have a driver. */
@@ -50,10 +50,29 @@ export function fleetSetup(d: {
 }
 
 /** What a driver does before they can take rides, in order. */
+/** A car to drive: their own (added by their fleet) or one the fleet gives them. */
+function driverCarStep(profile: DriverProfile, car: DriverCar | null, inFleet: boolean): SetupStep {
+  const label = "Get a car to drive";
+  const fleets = "/dashboard/driver?view=fleets";
+  if (profile.eligibleVehicles.length) return { id: "car", label, state: "done" };
+  if (car?.vehicle) {
+    return car.vehicle.status === "REJECTED"
+      ? { id: "car", label, state: "todo", detail: `Our team couldn't approve your ${car.make} ${car.model}. Ask ${car.vehicle.provider.displayName} to fix its details.` }
+      : { id: "car", label, state: "waiting", detail: `${car.vehicle.provider.displayName} added your ${car.make} ${car.model}. Our team is checking it.` };
+  }
+  if (car && !car.photos?.length) return { id: "car", label, state: "todo", detail: `Add a photo of your ${car.make} ${car.model} to finish it.`, href: fleets, cta: "Add photos" };
+  if (car) return { id: "car", label, state: "waiting", detail: inFleet ? `Your fleet can see your ${car.make} ${car.model}. They add it in one click.` : `Join a fleet and they'll see your ${car.make} ${car.model}.` };
+  return {
+    id: "car", label, state: inFleet ? "waiting" : "todo",
+    detail: inFleet ? "Your fleet gives you a car, or you can add your own." : "Drive your own car, or one from the fleet you join.",
+    href: fleets, cta: "Add your own car",
+  };
+}
+
 export function driverSetup(d: {
-  profile: DriverProfile; invitations: DriverInvitation[]; payouts: Payouts | null;
+  profile: DriverProfile; invitations: DriverInvitation[]; payouts: Payouts | null; car: DriverCar | null;
 }): SetupChecklist | null {
-  const { profile, invitations, payouts } = d;
+  const { profile, invitations, payouts, car } = d;
   const status = profile.verificationStatus;
   if (status === "SUSPENDED") return null;
   const inFleet = profile.providers.length > 0;
@@ -68,9 +87,7 @@ export function driverSetup(d: {
       : invitations.length
         ? { id: "fleet", label: "Join a fleet", state: "todo", detail: `${invitations[0].provider.displayName} invited you.`, href: "/dashboard/driver?view=fleets", cta: "Accept the invitation" }
         : { id: "fleet", label: "Join a fleet", state: "todo", detail: "Ask a fleet owner for an invitation or their invite code.", href: "/dashboard/driver?view=fleets", cta: "Enter an invite code" },
-    profile.eligibleVehicles.length
-      ? { id: "car", label: "Get a car from your fleet", state: "done" }
-      : { id: "car", label: "Get a car from your fleet", state: inFleet ? "waiting" : "todo", detail: inFleet ? "Your fleet gives you a car. Ask them if it's taking a while." : "Once you're in a fleet, they give you a car to drive." },
+    driverCarStep(profile, car, inFleet),
     !payouts || payouts.payDriversOnline === false ? null
       : payouts.account === "enabled"
         ? { id: "stripe", label: "Connect Stripe to get paid", state: "done" }

@@ -5,7 +5,8 @@ import { formatPhone } from "@/lib/phone";
 import { api } from "@/lib/api/server";
 import type {
   AdminCustomer, AdminDriver, AdminProvider, AdminStats, Assignment, AuditEntry, Booking, BookingStatus, Category, Compensation, DriverEarnings, DriverHistory,
-  DriverCar, DriverCarOffer, DriverInvitation, DriverProfile, FleetEarnings, FleetHistory, Invitation, Job, Me, OpenJob, Page, Payouts, PayoutItem, PayoutTotals, Provider, ProviderDriver, Vehicle, AdminFixedRoute, SavedPlace,
+  DriverCar, DriverCarOffer, FleetDriverCar, DriverInvitation, DriverProfile, FleetEarnings, FleetHistory, Invitation, Job, Me, OpenJob, Page, Payouts, PayoutItem, PayoutTotals, Provider, ProviderDriver, Vehicle, AdminFixedRoute, SavedPlace,
+  CarPhoto,
 } from "@/lib/api/types";
 import type { Role, SessionUser } from "@/lib/auth/roles";
 import { BOOKING_STATUS, day, duration, miles, money, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
@@ -14,7 +15,7 @@ import { PAPERS_WARN_DAYS, papersDue } from "./papers";
 import { isSavedAccent } from "@/lib/accent";
 import { EMPTY_QUERY, listQuery, type BookingCounts } from "./admin-bookings";
 import { TRUST_FACTS } from "@/lib/mock/content";
-import { getFleet, toVehicleCategory } from "@/lib/catalog";
+import { absoluteMediaUrl, getFleet, toVehicleCategory } from "@/lib/catalog";
 import { revenueChart, revenueStat, type Revenue } from "./revenue";
 import type {
   AccountSettings, DashboardConfig, DashboardRow, DashboardSection, ListFilter, OpenJobItem, PanelData, PapersVehicle, PaymentSettings, PayoutRole, RowAction, RowButton, ScheduleDay, StripeConnectState, WorkItem,
@@ -235,6 +236,24 @@ function expiringSoon(profile: DriverProfile): string[] {
   return out;
 }
 
+type OwnFleetCar = Exclude<FleetDriverCar, { state: "OTHER_FLEET" }>;
+const OWN_CAR_ORDER: Record<OwnFleetCar["state"], number> = { READY: 0, NEEDS_PHOTO: 1, ADDED: 2 };
+/** A driver's own car's status, as a fleet's pill shows it. */
+const OWN_CAR_STATUS = (c: OwnFleetCar) =>
+  c.state === "READY" ? "Ready to add" : c.state === "NEEDS_PHOTO" ? "Not finished" : VEHICLE_STATUS[c.vehicle!.status];
+/** What the fleet does next about a driver's own car, in a few words. */
+const OWN_CAR_TEXT = (c: OwnFleetCar) => {
+  if (c.state === "READY") return "ready for you to add in one click";
+  if (c.state === "NEEDS_PHOTO") return "the driver still has to add a photo";
+  const v = c.vehicle!;
+  if (v.status === "PENDING_VERIFICATION") return "in your fleet, our team is checking it";
+  if (v.status === "REJECTED") return `not approved${v.statusNote ? `: ${v.statusNote}` : ""}. Fix its details`;
+  return "in your fleet";
+};
+
+/** A car's photos, ready for the browser to show. */
+const pictures = (photos?: CarPhoto[]) => (photos ?? []).map((p) => ({ id: p.id, src: absoluteMediaUrl(p.url)! }));
+
 async function driver(tz: string): Promise<DashboardConfig> {
   // Expiry warnings and set-off times depend on today: render per request.
   await connection();
@@ -262,7 +281,7 @@ async function driver(tz: string): Promise<DashboardConfig> {
   const notice = blockers.length
     ? `You can't see jobs yet. ${blockers.join(" ")}`
     : [driverNotice(profile), ...expiringSoon(profile)].filter(Boolean).join(" ") || undefined;
-  const setup = driverSetup({ profile, invitations, payouts });
+  const setup = driverSetup({ profile, invitations, payouts, car: own?.car ?? null });
   const classNames = (board.classes ?? []).map((c) => c.name);
   const classList = classNames.length > 1 ? `${classNames.slice(0, -1).join(", ")} and ${classNames.at(-1)}` : classNames[0];
 
@@ -399,7 +418,12 @@ async function driver(tz: string): Promise<DashboardConfig> {
         // Not in a fleet yet: joining one comes first. Then their own car.
         forms: own
           ? (() => {
-              const ownCar = { type: "own-car" as const, car: own.car, fleets: profile.providers.map((p) => p.displayName), driverApproved: profile.verificationStatus === "APPROVED" };
+              const ownCar = {
+                type: "own-car" as const, car: own.car,
+                // Once a fleet adds the car, its photos move to the fleet's car.
+                photos: pictures(own.car?.vehicle ? own.car.vehicle.photos : own.car?.photos),
+                fleets: profile.providers.map((p) => p.displayName), driverApproved: profile.verificationStatus === "APPROVED",
+              };
               return profile.providers.length ? [ownCar, { type: "invite-code" as const }] : [{ type: "invite-code" as const }, ownCar];
             })()
           : [{ type: "invite-code" }],
@@ -569,6 +593,10 @@ async function provider(tz: string): Promise<DashboardConfig> {
     api<FleetEarnings>("/providers/me/earnings", { query: { range: "all", tz } }).catch(() => null),
     api<FleetHistory>("/providers/me/history").catch(() => null),
   ]);
+  // Our drivers' own cars, whatever they stand at: the ones to add first.
+  const ownCars = drivers
+    .flatMap((driver) => (driver.ownCar && driver.ownCar.state !== "OTHER_FLEET" ? [{ driver, car: driver.ownCar }] : []))
+    .sort((a, b) => OWN_CAR_ORDER[a.car.state] - OWN_CAR_ORDER[b.car.state]);
   const [openJobs, driverCars] = await Promise.all([
     api<OpenJob[]>("/providers/me/open-jobs").catch(() => [] as OpenJob[]).then((jobs) => jobs.map(openJobItem)),
     // Our drivers' own cars, waiting for us to add them (an older API has none).
@@ -621,9 +649,9 @@ async function provider(tz: string): Promise<DashboardConfig> {
       price: (earned.get(v.id) ?? 0) / 100,
       unit: "completed fares",
       distance: earned.get(v.id) ?? 0,
-      meta: `${v.licensePlate} · ${v.category?.name ?? v.categoryId}${dueOf.get(v.id) ? ` · ${dueOf.get(v.id)!.label}` : ""}`,
+      meta: `${v.licensePlate} · ${v.category?.name ?? v.categoryId}${v.driverCar ? ` · ${v.driverCar.driver.user.name}'s own car` : ""}${dueOf.get(v.id) ? ` · ${dueOf.get(v.id)!.label}` : ""}`,
       status: VEHICLE_STATUS[v.status],
-      facets: { Status: VEHICLE_STATUS[v.status], Class: v.category?.name ?? v.categoryId },
+      facets: { Status: VEHICLE_STATUS[v.status], Class: v.category?.name ?? v.categoryId, Owner: v.driverCar ? "Driver's own car" : "Fleet car" },
       action: inService
         ? { label: "Mark unavailable", done: "Unavailable", op: { kind: "vehicle.availability", id: v.id, status: "TEMPORARILY_UNAVAILABLE" } }
         : paused
@@ -664,7 +692,7 @@ async function provider(tz: string): Promise<DashboardConfig> {
         title: "Add a vehicle", text: "Every vehicle is reviewed before it can take rides. Keep registration and insurance current; expired papers stop the vehicle automatically.", notice,
         stats: [{ k: String(vehicles.length), v: "vehicles" }, { k: String(vehicles.filter((v) => v.status === "PENDING_VERIFICATION").length), v: "in review" }, { k: String(vehicles.filter((v) => IN_SERVICE.includes(v.status)).length), v: "in service" }],
         forms: [
-          ...(driverCars.length ? [{ type: "driver-cars" as const, cars: driverCars, categories: categories.map((c) => ({ id: c.id, name: c.name, passengers: c.passengers })) }] : []),
+          ...(driverCars.length ? [{ type: "driver-cars" as const, cars: driverCars.map((c) => ({ ...c, pictures: pictures(c.photos) })), categories: categories.map((c) => ({ id: c.id, name: c.name, passengers: c.passengers })) }] : []),
           { type: "vehicle", categories: categories.map((c) => ({ id: c.id, name: c.name, passengers: c.passengers })) },
         ],
         sections: [],
@@ -688,13 +716,27 @@ async function provider(tz: string): Promise<DashboardConfig> {
               const totals = earnedAll?.byDriver.find((x) => x.id === d.id);
               return {
                 id: d.id, title: d.user.name, href: `/dashboard/provider?view=bookings&driverId=${d.id}`,
-                meta: `${d.user.email} · ${plural(d.assignments.length, "vehicle")}${totals ? ` · ${plural(totals.rides, "completed ride")}` : ""}${d.licenseExpiresAt ? ` · license expires ${day(d.licenseExpiresAt)}` : ""}`,
+                meta: `${d.user.email} · ${plural(d.assignments.length, "vehicle")}${d.ownCar && d.ownCar.state !== "OTHER_FLEET" ? ` · own car: ${d.ownCar.make} ${d.ownCar.model} (${OWN_CAR_STATUS(d.ownCar)})` : ""}${totals ? ` · ${plural(totals.rides, "completed ride")}` : ""}${d.licenseExpiresAt ? ` · license expires ${day(d.licenseExpiresAt)}` : ""}`,
                 value: totals ? money(totals.cents) : undefined,
                 status: VERIFICATION[d.verificationStatus],
               };
             }),
             empty: "No drivers yet. Invite one by email.",
           },
+          ...(ownCars.length ? [{
+            title: "Drivers' own cars",
+            rows: ownCars.map(({ driver: d, car: c }) => {
+              const shown = c.vehicle?.photos?.length ? c.vehicle.photos : c.photos;
+              return {
+                id: c.id,
+                title: `${c.year} ${c.make} ${c.model}`,
+                meta: `${d.user.name} · ${c.licensePlate} (${c.registrationState}) · ${OWN_CAR_TEXT(c)}`,
+                image: pictures(shown)[0]?.src,
+                status: OWN_CAR_STATUS(c),
+                href: c.vehicle ? `/dashboard/provider/vehicles/${c.vehicle.id}` : c.state === "READY" ? "/dashboard/provider?view=add-vehicle" : undefined,
+              };
+            }),
+          }] : []),
           ...(history?.formerDrivers.length ? [{
             title: "Former drivers",
             rows: history.formerDrivers.map((f) => ({ id: f.id, title: f.driver.user.name, href: `/dashboard/provider?view=bookings&driverId=${f.driver.id}`, meta: `${f.driver.user.email} · joined ${day(f.createdAt)}${f.endedAt ? ` · left ${day(f.endedAt)}` : ""}`, status: "Left" })),

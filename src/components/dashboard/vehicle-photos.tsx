@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, ImagePlus, Loader2, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { arrangeVehiclePhotos, uploadVehiclePhoto } from "@/lib/dashboards/actions";
+import { arrangeVehiclePhotos, uploadVehiclePhoto, type Result } from "@/lib/dashboards/actions";
 import { PHOTO_MAX_BYTES, PHOTO_TYPES, shrinkPhoto } from "@/lib/photo-shrink";
 import { cn } from "@/lib/utils";
 import { VehiclePhoto } from "./vehicle-photo";
@@ -14,8 +14,21 @@ export const MAX_CAR_PHOTOS = 6;
 
 type Photo = { id: string; src: string };
 
-/** A fleet's photos of one car: add up to 6, reorder, pick the cover (the first), remove. */
-export function VehiclePhotos({ vehicleId, name, photos, locked }: { vehicleId: string; name: string; photos: Photo[]; locked?: string }) {
+/** Where the photos are saved: a fleet's car (the default), or a driver's own car. */
+export type PhotoActions = { upload: (form: FormData) => Promise<Result>; arrange: (ids: string[]) => Promise<Result> };
+
+/**
+ * Photos of one car: add up to 6, reorder, pick the cover (the first), remove.
+ * A fleet's car by default; `actions` saves them elsewhere. `embedded` leaves
+ * out the card and heading, for a form that has its own.
+ */
+export function VehiclePhotos({ vehicleId, name, photos, locked, actions, embedded, emptyText }: {
+  vehicleId?: string; name: string; photos: Photo[]; locked?: string; actions?: PhotoActions; embedded?: boolean; emptyText?: string;
+}) {
+  const save: PhotoActions = actions ?? {
+    upload: (form) => uploadVehiclePhoto(vehicleId!, form),
+    arrange: (ids) => arrangeVehiclePhotos(vehicleId!, ids),
+  };
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -25,7 +38,7 @@ export function VehiclePhotos({ vehicleId, name, photos, locked }: { vehicleId: 
   function arrange(ids: string[], label: string, done: string) {
     setBusy(label);
     start(async () => {
-      const res = await arrangeVehiclePhotos(vehicleId, ids);
+      const res = await save.arrange(ids);
       setBusy(null);
       if (!res.ok) return void toast.error(res.error);
       toast.success(done);
@@ -55,7 +68,7 @@ export function VehiclePhotos({ vehicleId, name, photos, locked }: { vehicleId: 
         if (file.size > PHOTO_MAX_BYTES) { toast.error(`${original.name} is over 4 MB, even after shrinking.`); continue; }
         const form = new FormData();
         form.set("file", file);
-        const res = await uploadVehiclePhoto(vehicleId, form);
+        const res = await save.upload(form);
         if (!res.ok) { toast.error(res.error); break; }
         added++;
       }
@@ -66,19 +79,22 @@ export function VehiclePhotos({ vehicleId, name, photos, locked }: { vehicleId: 
   }
 
   return (
-    <section className="rounded-2xl bg-card p-5 ring-1 ring-foreground/5">
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-[15px] font-semibold tracking-tight">Photos</h2>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            Up to {MAX_CAR_PHOTOS}. The first is the cover riders and drivers see. Changing photos doesn&apos;t send the car back to review.
-          </p>
-        </div>
+    <section className={embedded ? undefined : "rounded-2xl bg-card p-5 ring-1 ring-foreground/5"}>
+      <div className={cn("mb-4 flex flex-wrap items-end gap-3", embedded ? "justify-start" : "justify-between")}>
+        {!embedded && (
+          <div>
+            <h2 className="text-[15px] font-semibold tracking-tight">Photos</h2>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              Up to {MAX_CAR_PHOTOS}. The first is the cover riders and drivers see. Changing photos doesn&apos;t send the car back to review.
+            </p>
+          </div>
+        )}
         <input ref={input} type="file" multiple accept={PHOTO_TYPES.join(",")} className="sr-only" onChange={add} tabIndex={-1} aria-hidden />
         <Button type="button" onClick={() => input.current?.click()} disabled={!!busy || free <= 0 || !!locked} title={locked}>
           {busy === "add" ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <ImagePlus aria-hidden className="size-4" />}
           {free <= 0 ? "6 of 6 photos" : "Add photos"}
         </Button>
+        {embedded && <span className="text-xs text-muted-foreground">{photos.length} of {MAX_CAR_PHOTOS}</span>}
       </div>
       {locked && <p className="mb-3 text-sm text-muted-foreground">{locked}</p>}
 
@@ -89,7 +105,7 @@ export function VehiclePhotos({ vehicleId, name, photos, locked }: { vehicleId: 
         >
           <ImagePlus aria-hidden className="size-6" />
           <span className="font-medium text-foreground">No photos of this car yet</span>
-          Until you add some, riders see the photo for its vehicle class.
+          {emptyText ?? "Until you add some, riders see the photo for its vehicle class."}
         </button>
       ) : (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">

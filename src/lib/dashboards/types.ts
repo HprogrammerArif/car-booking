@@ -141,10 +141,10 @@ export type PanelForm =
   /** Connect the fleet's Stripe account. `off`: the platform has no Stripe keys; `platform`: our own fleet, never paid out. */
   | { type: "stripe-connect"; role: PayoutRole; state: StripeConnectState; owedCents: number }
   | { type: "vehicle"; categories: { id: string; name: string; passengers: number }[] }
-  /** The driver's own car, for the fleets they work with (`fleets`, by name) to add. */
-  | { type: "own-car"; car: DriverCar | null; fleets: string[]; driverApproved: boolean }
-  /** Our drivers' own cars, waiting for us to add them in a class we pick. */
-  | { type: "driver-cars"; cars: DriverCarOffer[]; categories: { id: string; name: string; passengers: number }[] }
+  /** The driver's own car, for the fleets they work with (`fleets`, by name) to add. `photos`: its photos, ready to show. */
+  | { type: "own-car"; car: DriverCar | null; photos: { id: string; src: string }[]; fleets: string[]; driverApproved: boolean }
+  /** Our drivers' own cars, waiting for us to add them in a class we pick. `pictures`: each car's photos, ready to show. */
+  | { type: "driver-cars"; cars: (DriverCarOffer & { pictures: { id: string; src: string }[] })[]; categories: { id: string; name: string; passengers: number }[] }
   | { type: "pricing"; categories: PricingCategory[] }
   /** Hourly bookings: on or off, and the hours riders may book. */
   | { type: "hourly"; enabled: boolean; minHours: number; maxHours: number; ratedClasses: number }

@@ -366,6 +366,8 @@ export type Vehicle = {
   assignments?: { id: string; driverId: string }[];
   /** The fleet's photos of the car; the first is the cover. */
   photos?: CarPhoto[];
+  /** Set when the car is one of our drivers' own (fleet views only). */
+  driverCar?: { driverId: string; driver: { user: { name: string } } } | null;
 };
 
 /** What a driver types in about their own car: everything but the class, which the fleet picks. */
@@ -390,13 +392,16 @@ export type DriverCar = CarDetails & {
   id: string;
   addedAt: string | null;
   updatedAt: string;
-  vehicle: { id: string; status: VehicleStatus; statusNote: string | null; provider: { displayName: string } } | null;
+  /** The driver's photos; the first is the cover. Empty once a fleet added the car (they move to it). */
+  photos?: CarPhoto[];
+  vehicle: { id: string; status: VehicleStatus; statusNote: string | null; photos?: CarPhoto[]; provider: { displayName: string } } | null;
 };
 
 /** A driver's own car, as the fleets they work with see it before adding it. */
 export type DriverCarOffer = CarDetails & {
   id: string;
   updatedAt: string;
+  photos?: CarPhoto[];
   driver: { id: string; verificationStatus: VerificationStatus; user: { name: string } };
 };
 
@@ -408,7 +413,23 @@ export type ProviderDriver = {
   user: { name: string; email: string; phone: string | null };
   assignments: { id: string; vehicleId: string }[];
   joinedAt: string;
+  /** Their own car, as we see it. Missing from an older API; null when they haven't added one. */
+  ownCar?: FleetDriverCar | null;
 };
+
+/**
+ * A driver's own car, as one of their fleets sees it. NEEDS_PHOTO: the driver
+ * hasn't finished it; READY: waiting for a fleet to add it; ADDED: in our
+ * fleet; OTHER_FLEET: another fleet added it (we see no details).
+ */
+export type FleetDriverCar =
+  | { state: "OTHER_FLEET" }
+  | {
+      state: "NEEDS_PHOTO" | "READY" | "ADDED";
+      id: string; year: number; make: string; model: string; licensePlate: string; registrationState: string; updatedAt: string;
+      photos?: CarPhoto[];
+      vehicle: { id: string; status: VehicleStatus; statusNote: string | null; photos?: CarPhoto[] } | null;
+    };
 
 export type Assignment = {
   id: string;
