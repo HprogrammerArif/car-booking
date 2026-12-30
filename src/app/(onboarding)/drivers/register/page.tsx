@@ -15,9 +15,9 @@ export default function Page() {
       eyebrow={`Drive with ${BRAND.name}`}
       headline="Start driving."
       accent="Apply in minutes."
-      text="Drivers need an approved vehicle assignment from a company, an individual provider or our own fleet before performing rides."
+      text="Drive for a fleet with their car or yours, or for yourself if you have your own car, a TCP permit and commercial insurance."
       title="Create your driver account"
-      subtitle="Next, you'll add your license (photos of both sides), your insurance and a selfie. You can't take jobs until that's done and approved."
+      subtitle="Next, you'll add your license (photos of both sides), your insurance and a selfie. You can't take jobs until that's done and approved. Then drive for a fleet, or for yourself if you have your own car and a TCP permit."
     >
       <Suspense fallback={<div aria-hidden className="h-96" />}>
         <SignedInRedirect />
