@@ -41,7 +41,7 @@ export function AdminOwnerOperators({ items, categories }: { items: OwnerOperato
         <h2 id="oo-admin" className="text-[15px] font-semibold tracking-tight">Owner-operators</h2>
         {items.length > waiting.length && (
           <Button type="button" variant="ghost" size="sm" onClick={() => setShowAll((v) => !v)}>
-            {showAll ? "Only those waiting" : `Show all ${items.length}`}
+            {showAll ? "Only those waiting" : `Show all (${items.length})`}
           </Button>
         )}
       </div>

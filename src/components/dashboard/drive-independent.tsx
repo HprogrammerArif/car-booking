@@ -27,9 +27,10 @@ type Paper = "TCP_PERMIT" | "COMMERCIAL_INSURANCE";
 
 const card = "rounded-2xl bg-card p-5 ring-1 ring-foreground/5";
 const amber = "bg-amber-500/15 text-amber-700 dark:text-amber-400";
-const PAPERS: { type: Paper; label: string; hint: string }[] = [
-  { type: "TCP_PERMIT", label: "TCP permit", hint: "Your Charter-party Carrier permit from the CPUC." },
-  { type: "COMMERCIAL_INSURANCE", label: "Commercial auto insurance", hint: "The certificate or policy page covering this car for paid rides." },
+/** `noun`: the name in a sentence ("Upload your TCP permit"). */
+const PAPERS: { type: Paper; label: string; noun: string; hint: string }[] = [
+  { type: "TCP_PERMIT", label: "TCP permit", noun: "TCP permit", hint: "Your Charter-party Carrier permit from the CPUC." },
+  { type: "COMMERCIAL_INSURANCE", label: "Commercial auto insurance", noun: "commercial auto insurance", hint: "The certificate or policy page covering this car for paid rides." },
 ];
 const today = () => new Date().toISOString().slice(0, 10);
 const current = (docs: OnboardingDocument[], type: Paper) => docs.find((d) => d.type === type && (!d.expiresAt || d.expiresAt.slice(0, 10) > today()));
@@ -102,8 +103,8 @@ function Pitch({ keep, onStart }: { keep: number; onStart: () => void }) {
 /** A permit or insurance paper: what's on file, or a new upload with its expiry date. */
 type PaperDraft = { file?: UploadedFile; expiresAt: string };
 
-function PaperField({ type, label, hint, onFile, draft, onChange, error }: {
-  type: Paper; label: string; hint: string; onFile?: OnboardingDocument; draft: PaperDraft; onChange: (d: PaperDraft) => void; error?: string;
+function PaperField({ type, label, noun, hint, onFile, draft, onChange, error }: {
+  type: Paper; label: string; noun: string; hint: string; onFile?: OnboardingDocument; draft: PaperDraft; onChange: (d: PaperDraft) => void; error?: string;
 }) {
   const [replacing, setReplacing] = useState(!onFile);
   const id = `oo-${type}`;
@@ -128,7 +129,7 @@ function PaperField({ type, label, hint, onFile, draft, onChange, error }: {
         <Label htmlFor={`${id}-expires`}>Expires</Label>
         <DatePicker
           id={`${id}-expires`} placeholder="Select expiration date" min={addDays(new Date(), 1)} max={addYears(new Date(), 5)}
-          rangeMessage={`This ${label.toLowerCase()} has expired`} value={draft.expiresAt} onChange={(expiresAt) => onChange({ ...draft, expiresAt })}
+          rangeMessage={`This ${noun} has expired`} value={draft.expiresAt} onChange={(expiresAt) => onChange({ ...draft, expiresAt })}
           aria-invalid={!!error && !draft.expiresAt}
         />
       </div>
@@ -167,10 +168,10 @@ function Apply({ data, keep, onClose }: { data: OwnerOperator; keep: number; onC
     e.preventDefault();
     const found: Record<string, string> = {};
     if (!/^[A-Z0-9-]{3,20}$/.test(permit.trim().toUpperCase())) found.permit = "Enter your TCP permit number, like TCP0012345";
-    for (const { type, label } of PAPERS) {
+    for (const { type, noun } of PAPERS) {
       const d = drafts[type];
-      if (!current(data.documents, type) && !d.file) found[type] = `Upload your ${label.toLowerCase()}`;
-      else if (d.file && !(d.expiresAt > today())) found[type] = `Pick the date your ${label.toLowerCase()} expires`;
+      if (!current(data.documents, type) && !d.file) found[type] = `Upload your ${noun}`;
+      else if (d.file && !(d.expiresAt > today())) found[type] = `Pick the date your ${noun} expires`;
     }
     setErrors(found);
     setProblem([]);
@@ -444,7 +445,7 @@ function NewPermit({ data, onDone }: { data: OwnerOperator; onDone: () => void }
     e.preventDefault();
     if (!picked.length) return setProblem("Upload the new permit or insurance first.");
     const undated = picked.find((p) => !(drafts[p.type].expiresAt > today()));
-    if (undated) return setProblem(`Pick the date your new ${undated.label.toLowerCase()} expires.`);
+    if (undated) return setProblem(`Pick the date your new ${undated.noun} expires.`);
     start(async () => {
       const failed = await savePapers(drafts);
       if (failed) return setProblem(failed);
