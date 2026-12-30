@@ -500,6 +500,77 @@ export async function arrangeVehiclePhotos(vehicleId: string, photoIds: string[]
   return result;
 }
 
+// ── Owner-operators: drivers who drive their own car for themselves ──
+
+/** Sends (or sends again) the driver's application to drive for themselves. Upload the permit and insurance first. */
+export async function applyIndependent(tcpPermitNumber: string): Promise<Result> {
+  const denied = await signedIn("driver");
+  if (denied) return denied;
+  const permit = z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{3,20}$/).safeParse(tcpPermitNumber);
+  if (!permit.success) return { ok: false, error: "Enter your TCP permit number, like TCP0012345", fields: { tcpPermitNumber: "Enter your TCP permit number, like TCP0012345" } };
+  return run(() => api("/drivers/me/independent", { method: "PUT", body: { tcpPermitNumber: permit.data } }), "driver");
+}
+
+/** Takes back an application that hasn't been approved. */
+export async function withdrawIndependent(): Promise<Result> {
+  const denied = await signedIn("driver");
+  if (denied) return denied;
+  return run(() => api("/drivers/me/independent", { method: "DELETE" }), "driver");
+}
+
+/** New registration and insurance papers for the car in the driver's own business; it goes to review. */
+export async function renewOwnPapers(values: Record<string, string>): Promise<Result> {
+  const denied = await signedIn("driver");
+  if (denied) return denied;
+  const parsed = z.object({
+    registrationExpiresAt: z.string().min(1), insuranceProvider: z.string().trim().min(2).max(120),
+    insurancePolicyNumber: z.string().trim().min(3).max(60), insuranceExpiresAt: z.string().min(1),
+  }).safeParse(values);
+  if (!parsed.success) return { ok: false, error: "Please fill in every field." };
+  return run(() => api("/drivers/me/independent/car/papers", { method: "PUT", body: parsed.data }), "driver");
+}
+
+/** Takes the driver's own car off the road for a while, or puts it back. */
+export async function setOwnCarAvailability(status: "AVAILABLE" | "TEMPORARILY_UNAVAILABLE"): Promise<Result> {
+  const denied = await signedIn("driver");
+  if (denied) return denied;
+  if (status !== "AVAILABLE" && status !== "TEMPORARILY_UNAVAILABLE") return { ok: false, error: "That isn't a status you can set." };
+  return run(() => api("/drivers/me/independent/car/availability", { method: "POST", body: { status } }), "driver");
+}
+
+/** Adds a photo of the car in the driver's own business (up to 6). */
+export async function uploadOwnBusinessPhoto(form: FormData): Promise<Result> {
+  const denied = await signedIn("driver");
+  if (denied) return denied;
+  const file = form.get("file");
+  if (!(file instanceof File) || !file.size) return { ok: false, error: "Choose a photo to upload" };
+  if (!PHOTO_TYPES.includes(file.type)) return { ok: false, error: "Upload a JPEG, PNG or WebP photo" };
+  if (file.size > 4 * 1024 * 1024) return { ok: false, error: "Photos can be up to 4 MB" };
+  const body = new FormData();
+  body.set("file", file, file.name || "photo");
+  return run(() => api("/drivers/me/independent/car/photos", { method: "POST", body }), "driver");
+}
+
+export async function arrangeOwnBusinessPhotos(photoIds: string[]): Promise<Result> {
+  const denied = await signedIn("driver");
+  if (denied) return denied;
+  const ids = z.array(z.string().regex(/^[\w.-]{1,120}$/)).max(6).safeParse(photoIds);
+  if (!ids.success) return { ok: false, error: "Those photos can't be saved. Reload and try again." };
+  return run(() => api("/drivers/me/independent/car/photos", { method: "PUT", body: { ids: ids.data } }), "driver");
+}
+
+/** An admin approves (the first time, in the class picked for their car), rejects or suspends an owner-operator. */
+export async function decideOwnerOperator(driverId: string, decision: "APPROVED" | "REJECTED" | "SUSPENDED", note?: string, categoryId?: string): Promise<Result> {
+  const denied = await signedIn("admin");
+  if (denied) return denied;
+  if (!id.safeParse(driverId).success) return { ok: false, error: "Driver not found" };
+  if (!["APPROVED", "REJECTED", "SUSPENDED"].includes(decision)) return { ok: false, error: "Choose a decision" };
+  const reason = note?.trim() || undefined;
+  if (decision !== "APPROVED" && (!reason || reason.length < 2)) return { ok: false, error: "Give a short reason", fields: { note: "Give a short reason" } };
+  if (categoryId !== undefined && !id.safeParse(categoryId).success) return { ok: false, error: "Choose a vehicle class" };
+  return run(() => api(`/admin/owner-operators/${path(driverId)}/verification`, { method: "POST", body: { decision, note: reason, categoryId } }), "admin");
+}
+
 // ── Drivers' photos of their own car ──
 
 /** Adds a photo of the driver's own car (up to 6; the API checks again). */

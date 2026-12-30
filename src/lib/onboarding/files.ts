@@ -6,7 +6,8 @@ export const MAX_UPLOAD_BYTES = 10_000_000;
 
 export type DocumentType =
   | "SELFIE" | "INSURANCE" | "LICENSE_FRONT" | "LICENSE_BACK" | "VEHICLE_REGISTRATION"
-  | "BUSINESS_REGISTRATION" | "EIN_LETTER" | "OWNER_ID";
+  | "BUSINESS_REGISTRATION" | "EIN_LETTER" | "OWNER_ID"
+  | "TCP_PERMIT" | "COMMERCIAL_INSURANCE";
 
 type DocumentInfo = {
   /** Short name, e.g. for "View …" links. */
@@ -27,11 +28,13 @@ export const DOCUMENTS: Record<DocumentType, DocumentInfo> = {
   BUSINESS_REGISTRATION: { label: "business registration", prompt: "Drop your articles of organization, certificate of formation or business license here, or" },
   EIN_LETTER: { label: "EIN letter", prompt: "Drop your IRS EIN letter (CP 575 or 147C) here, or" },
   OWNER_ID: { label: "owner ID", prompt: "Drop a photo of your driver's license or passport here, or" },
+  TCP_PERMIT: { label: "TCP permit", prompt: "Drop your CPUC TCP permit here, or" },
+  COMMERCIAL_INSURANCE: { label: "commercial insurance", prompt: "Drop your commercial auto insurance certificate or policy page here, or" },
 };
 
 /** Which documents each role may upload. */
 export const ROLE_DOCUMENTS = {
-  driver: ["SELFIE", "INSURANCE", "LICENSE_FRONT", "LICENSE_BACK", "VEHICLE_REGISTRATION"],
+  driver: ["SELFIE", "INSURANCE", "LICENSE_FRONT", "LICENSE_BACK", "VEHICLE_REGISTRATION", "TCP_PERMIT", "COMMERCIAL_INSURANCE"],
   provider: ["SELFIE", "INSURANCE", "BUSINESS_REGISTRATION", "EIN_LETTER", "OWNER_ID"],
 } as const satisfies Record<string, readonly DocumentType[]>;
 
