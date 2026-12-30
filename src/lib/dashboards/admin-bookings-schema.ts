@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { API_TABS } from "./admin-bookings";
 
 const text = z.string().trim().max(80).optional();
 const id = z.string().min(1).max(64).optional();
@@ -16,7 +17,7 @@ const filters = {
   airport: z.string().regex(/^[A-Z]{3}$/).optional(),
 };
 const tabAndSort = {
-  tab: z.enum(["needs-driver", "upcoming", "live", "done", "cancelled"]).optional(),
+  tab: z.enum(API_TABS).optional(),
   sort: z.enum(["pickup-asc", "pickup-desc", "booked-desc", "fare-desc"]).optional(),
 };
 

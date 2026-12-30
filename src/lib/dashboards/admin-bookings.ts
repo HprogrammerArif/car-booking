@@ -18,6 +18,7 @@ export type AdminBookingsData = {
 
 export const TABS = [
   { id: "needs-driver", label: "Needs a driver" },
+  { id: "overdue", label: "Overdue" },
   { id: "today", label: "Today" },
   { id: "upcoming", label: "Upcoming" },
   { id: "live", label: "In progress" },
@@ -27,7 +28,7 @@ export const TABS = [
 ] as const;
 export type TabId = (typeof TABS)[number]["id"];
 /** The tabs the API filters by; "today" is a date range and "all" is none. */
-export const API_TABS = ["needs-driver", "upcoming", "live", "done", "cancelled"] as const;
+export const API_TABS = ["needs-driver", "overdue", "upcoming", "live", "done", "cancelled"] as const;
 export type ApiTab = (typeof API_TABS)[number];
 export const DEFAULT_TAB: TabId = "upcoming";
 
@@ -38,8 +39,10 @@ export const SORTS = [
   { id: "fare-desc", label: "Highest fare" },
 ] as const;
 export type SortId = (typeof SORTS)[number]["id"];
-/** What's ahead reads soonest first; what's behind, latest first. */
-export const defaultSort = (tab: TabId): SortId => (tab === "done" || tab === "cancelled" || tab === "all" ? "pickup-desc" : "pickup-asc");
+/** What's ahead reads soonest first; what's behind (and the latest missed pickup), latest first. */
+export const defaultSort = (tab: TabId): SortId => (tab === "overdue" || tab === "done" || tab === "cancelled" || tab === "all" ? "pickup-desc" : "pickup-asc");
+/** Tabs that hold rides someone should act on: their count stands out. */
+export const ACTION_TABS: readonly TabId[] = ["needs-driver", "overdue"];
 
 export const DATES = [
   { id: "", label: "Any date" },
