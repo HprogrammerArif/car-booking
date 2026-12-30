@@ -500,6 +500,30 @@ export async function arrangeVehiclePhotos(vehicleId: string, photoIds: string[]
   return result;
 }
 
+// ── Drivers' photos of their own car ──
+
+/** Adds a photo of the driver's own car (up to 6; the API checks again). */
+export async function uploadDriverCarPhoto(form: FormData): Promise<Result> {
+  const denied = await signedIn("driver");
+  if (denied) return denied;
+  const file = form.get("file");
+  if (!(file instanceof File) || !file.size) return { ok: false, error: "Choose a photo to upload" };
+  if (!PHOTO_TYPES.includes(file.type)) return { ok: false, error: "Upload a JPEG, PNG or WebP photo" };
+  if (file.size > 4 * 1024 * 1024) return { ok: false, error: "Photos can be up to 4 MB" };
+  const body = new FormData();
+  body.set("file", file, file.name || "photo");
+  return run(() => api("/drivers/me/car/photos", { method: "POST", body }), "driver");
+}
+
+/** Keeps these photos of the driver's car in this order (the first is the cover) and deletes the rest. */
+export async function arrangeDriverCarPhotos(photoIds: string[]): Promise<Result> {
+  const denied = await signedIn("driver");
+  if (denied) return denied;
+  const ids = z.array(z.string().regex(/^[\w.-]{1,120}$/)).max(6).safeParse(photoIds);
+  if (!ids.success) return { ok: false, error: "Those photos can't be saved. Reload and try again." };
+  return run(() => api("/drivers/me/car/photos", { method: "PUT", body: { ids: ids.data } }), "driver");
+}
+
 /** Removes an uploaded photo, so the class shows its built-in one again. */
 export async function removeCategoryImage(categoryId: string): Promise<Result> {
   const denied = await signedIn("admin");

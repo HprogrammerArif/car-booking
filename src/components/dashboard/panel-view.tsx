@@ -22,7 +22,7 @@ import { VehiclePhoto } from "./vehicle-photo";
 
 const POSITIVE = new Set([
   "Confirmed", "Paid", "Approved", "Active", "Available", "Assigned", "Accepted", "New", "Completed",
-  "Driver assigned", "Driver on the way", "Driver arrived", "Ride in progress",
+  "Driver assigned", "Driver on the way", "Driver arrived", "Ride in progress", "Ready to add",
 ]);
 const NEGATIVE = new Set(["Disputed", "Rejected", "Suspended", "Cancelled", "Revoked", "Expired", "Papers expired", "Missing", "Urgent", "Not sent"]);
 

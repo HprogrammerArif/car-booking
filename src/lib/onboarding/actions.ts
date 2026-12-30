@@ -30,20 +30,6 @@ export async function saveOnboardingStep(input: {
   });
 }
 
-/**
- * The driver's own car, for their fleet to add: saved, or (null) taken back.
- * Taking back a car that was never saved is fine.
- */
-export async function saveOwnCar(car: Record<string, string | number> | null): Promise<StepResult> {
-  return attempt(async () => {
-    if (car) await api("/drivers/me/car", { method: "PUT", body: car });
-    else
-      await api("/drivers/me/car", { method: "DELETE" }).catch((error: unknown) => {
-        if (!(error instanceof ApiError && error.status === 404)) throw error;
-      });
-  });
-}
-
 /** Records a registration document the browser has uploaded to the private Blob store. */
 export async function recordDocument(
   role: "driver" | "provider",
