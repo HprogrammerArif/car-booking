@@ -142,7 +142,7 @@ export type PanelForm =
   | { type: "stripe-connect"; role: PayoutRole; state: StripeConnectState; owedCents: number }
   | { type: "vehicle"; categories: { id: string; name: string; passengers: number }[] }
   /** The driver's own car, for the fleets they work with (`fleets`, by name) to add. */
-  | { type: "own-car"; car: DriverCar | null; fleets: string[] }
+  | { type: "own-car"; car: DriverCar | null; fleets: string[]; driverApproved: boolean }
   /** Our drivers' own cars, waiting for us to add them in a class we pick. */
   | { type: "driver-cars"; cars: DriverCarOffer[]; categories: { id: string; name: string; passengers: number }[] }
   | { type: "pricing"; categories: PricingCategory[] }

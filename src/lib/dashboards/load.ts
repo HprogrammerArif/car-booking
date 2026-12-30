@@ -399,7 +399,7 @@ async function driver(tz: string): Promise<DashboardConfig> {
         // Not in a fleet yet: joining one comes first. Then their own car.
         forms: own
           ? (() => {
-              const ownCar = { type: "own-car" as const, car: own.car, fleets: profile.providers.map((p) => p.displayName) };
+              const ownCar = { type: "own-car" as const, car: own.car, fleets: profile.providers.map((p) => p.displayName), driverApproved: profile.verificationStatus === "APPROVED" };
               return profile.providers.length ? [ownCar, { type: "invite-code" as const }] : [{ type: "invite-code" as const }, ownCar];
             })()
           : [{ type: "invite-code" }],
