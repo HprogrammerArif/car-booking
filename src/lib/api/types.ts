@@ -27,6 +27,8 @@ export type Me = {
   status: "ACTIVE" | "SUSPENDED";
   /** False for accounts that only sign in with Google. */
   hasPassword: boolean;
+  /** When the email was confirmed (Google sign-ups at once); null until then. Older API: missing. */
+  emailVerifiedAt?: string | null;
   /** Drivers: emailed when a job they can take is posted. */
   newJobEmails: boolean;
   /** Drivers: on shift. Off, no new-job emails. Older API: missing. */

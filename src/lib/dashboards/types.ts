@@ -344,6 +344,8 @@ export type DashboardConfig = {
   home?: string;
   /** The menu item that shows the workspace. Unset: the first. */
   workspaceView?: string;
+  /** Set while the account's email isn't confirmed: the dashboard reminds them. Nothing is locked. */
+  confirmEmail?: string;
 };
 
 /** How riders pay: the full fare upfront, or a deposit with the balance after the ride. */

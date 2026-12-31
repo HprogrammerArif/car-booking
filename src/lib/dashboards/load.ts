@@ -1281,6 +1281,8 @@ function withAccount(config: DashboardConfig, me: Me, role: Role, places?: Saved
     ...config,
     workspace: shift ? { ...config.workspace, availability: { on: me.availableForJobs !== false, emails: me.newJobEmails } } : config.workspace,
     nav: [...config.nav, ACCOUNT_NAV],
+    // Admin accounts are made by hand; everyone else is reminded until they confirm.
+    ...(role !== "admin" && me.emailVerifiedAt === null && { confirmEmail: me.email }),
     panels: {
       ...config.panels,
       account: {
