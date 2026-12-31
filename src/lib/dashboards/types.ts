@@ -15,6 +15,8 @@ export type Op =
   | { kind: "job.accept"; id: string; seatsConfirmed?: boolean }
   | { kind: "job.status"; id: string; status: "DRIVER_EN_ROUTE" | "DRIVER_ARRIVED" | "IN_PROGRESS" | "COMPLETED" }
   | { kind: "job.release"; id: string }
+  /** The driver waited the free waiting time at the pickup and the rider never came. */
+  | { kind: "job.noShow"; id: string }
   | { kind: "vehicle.availability"; id: string; status: "AVAILABLE" | "TEMPORARILY_UNAVAILABLE" | "MAINTENANCE" }
   | { kind: "invite.revoke"; id: string }
   | { kind: "assignment.end"; id: string }

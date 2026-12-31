@@ -215,6 +215,8 @@ export type AdminDispute = {
 export type Booking = {
   /** Admins only: chargebacks on this ride's payments. */
   disputes?: AdminDispute[];
+  /** The driver's view once they've arrived: when they may mark the rider a no-show. */
+  noShowAt?: string;
   id: string;
   /** A ride back: the ride it goes back from. Older API: missing. */
   returnOf?: LinkedRide | null;
