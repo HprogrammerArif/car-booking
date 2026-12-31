@@ -146,7 +146,8 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
 
   const details: [string, string][] = [
     ["Booked", when(b.createdAt, tz)],
-    [b.timing === "IMMEDIATE" ? "Requested for" : "Pickup time", pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)],
+    // A Ride now ride's pickup time moves to when a driver takes it; riders asked at booking time.
+    [b.timing === "IMMEDIATE" ? "Requested" : "Pickup time", pickupWhen(b.timing === "IMMEDIATE" ? b.createdAt : b.scheduledAt, b.pickupLat, b.pickupLng)],
     ["Trip", TRIP[b.tripType]],
     ...(hourly ? [] : [["Drive time", `About ${duration(b.durationMinutes)}${round ? " each way" : ""}`] as [string, string]]),
     ...(b.completedAt ? [["Completed", when(b.completedAt, tz)] as [string, string]] : []),
@@ -202,7 +203,7 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
               <StatusPill label={BOOKING_STATUS[b.status]} />
             </div>
             <h1 className="text-2xl font-semibold leading-tight tracking-tight md:text-[1.75rem]">{title}</h1>
-            <p className="text-sm text-muted-foreground">{b.timing === "IMMEDIATE" ? "Requested for " : ""}{pickupWhen(b.scheduledAt, b.pickupLat, b.pickupLng)}</p>
+            <p className="text-sm text-muted-foreground">{b.timing === "IMMEDIATE" ? "Requested " : ""}{pickupWhen(b.timing === "IMMEDIATE" ? b.createdAt : b.scheduledAt, b.pickupLat, b.pickupLng)}</p>
           </div>
 
           <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-foreground/[0.06] ring-1 ring-foreground/[0.06] sm:grid-cols-4">

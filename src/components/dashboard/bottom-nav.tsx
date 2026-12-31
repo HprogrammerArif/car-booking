@@ -24,9 +24,11 @@ const SPRING = { type: "spring", stiffness: 520, damping: 38 } as const;
  */
 export function BottomNav({ user, nav, view, onSelect }: { user: SessionUser | null; nav: Nav; view: string; onSelect: (id: string) => void }) {
   const [open, setOpen] = useState(false);
-  const overflow = nav.length > MAX_TABS;
-  const marked = nav.filter((n) => n.tab);
-  const tabs = !overflow ? nav : (marked.length ? marked : nav).slice(0, MAX_TABS);
+  // Account settings live in the last slot's sheet, never as a tab beside it (two "Account"s).
+  const main = nav.filter((n) => n.id !== "account");
+  const overflow = main.length > MAX_TABS;
+  const marked = main.filter((n) => n.tab);
+  const tabs = !overflow ? main : (marked.length ? marked : main).slice(0, MAX_TABS);
   const rest = nav.filter((n) => !tabs.includes(n));
   const inRest = rest.some((n) => n.id === view);
   const MoreIcon = overflow ? Ellipsis : CircleUserRound;

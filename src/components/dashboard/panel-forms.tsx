@@ -7,6 +7,7 @@ import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpRight, Check, CircleCheck, Co
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PhoneInput } from "@/components/common/phone-input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ACCENTS, type Accent } from "@/lib/accent";
@@ -405,11 +406,11 @@ function CompanyForm({ values, status }: { values: CompanyValues; status: string
         {COMPANY_FIELDS.map((f) => (
           <div key={f.name} className={cn("space-y-1.5", f.span && "sm:col-span-2")}>
             <Label htmlFor={`c-${f.name}`}>{f.label}</Label>
-            <Input
+            {f.name === "phone" ? <CompanyPhone value={values.phone} invalid={!!fields.phone} /> : <Input
               id={`c-${f.name}`} name={f.name} defaultValue={values[f.name]} placeholder={f.placeholder}
               maxLength={f.name === "state" ? 2 : undefined} disabled={status === "SUSPENDED"}
               aria-invalid={!!fields[f.name]} className={cn("h-9", f.upper && "uppercase")}
-            />
+            />}
             {fields[f.name] && <p className="text-xs text-destructive">{fields[f.name]}</p>}
           </div>
         ))}
@@ -419,6 +420,17 @@ function CompanyForm({ values, status }: { values: CompanyValues; status: string
         </div>
       </form>
     </section>
+  );
+}
+
+/** The company phone with the same country picker and formatting as everywhere else; the form reads the hidden field. */
+function CompanyPhone({ value, invalid }: { value: string; invalid: boolean }) {
+  const [phone, setPhone] = useState(value);
+  return (
+    <>
+      <PhoneInput id="c-phone" value={value} onChange={setPhone} aria-invalid={invalid} />
+      <input type="hidden" name="phone" value={phone} />
+    </>
   );
 }
 
@@ -544,7 +556,7 @@ function PricingCard({ category, lastShown }: { category: PricingCategory; lastS
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            The last rate applies to every km beyond {(bands.length - 1) * BAND_KM} km.
+            Each km is charged at the rate of the band it falls in; the last rate applies beyond {(bands.length - 1) * BAND_KM} km.
           </p>
         </fieldset>
 

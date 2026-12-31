@@ -728,7 +728,7 @@ async function provider(tz: string): Promise<DashboardConfig> {
       },
       papers: {
         title: "Registration and insurance", notice: papersNotice,
-        text: "Keep each vehicle's registration and insurance current. Expired papers stop it from taking rides. Saving sends the car to admin review until it's approved again.",
+        text: "Keep registration and insurance current: expired papers stop a car from taking rides.",
         stats: [{ k: String(papers.length), v: "vehicles" }, { k: String(papers.filter((p) => p.due?.expired).length), v: "expired" }, { k: String(papers.filter((p) => p.due && !p.due.expired).length), v: `due in ${PAPERS_WARN_DAYS} days` }],
         forms: [{ type: "papers", vehicles: papers }],
         sections: [],
@@ -782,7 +782,7 @@ async function provider(tz: string): Promise<DashboardConfig> {
         ],
       },
       assignments: {
-        title: "Assignments", text: "Which driver may drive which vehicle. A driver sees jobs for the classes of the vehicles assigned to them. Back to Drivers in the menu.",
+        title: "Assignments", text: "Which driver may drive which car. Drivers see jobs for the classes of their cars.",
         stats: [{ k: String(assignments.length), v: "active assignments" }, { k: String(vehicles.filter((v) => !(v.assignments ?? []).length).length), v: "vehicles without a driver" }, { k: String(drivers.filter((d) => !d.assignments.length).length), v: "drivers without a vehicle" }],
         forms: [{
           type: "assign",
@@ -800,7 +800,7 @@ async function provider(tz: string): Promise<DashboardConfig> {
         }] : [])],
       },
       "open-jobs": {
-        title: "Open rides", text: "Rides waiting for a driver that your drivers and cars fit. Give one to a driver; they and the rider are emailed. Back to Bookings in the menu.",
+        title: "Open rides", text: "Booked rides that fit your drivers and cars. Give one to a driver.",
         stats: [
           { k: String(openJobs.length), v: openJobs.length === 1 ? "open ride" : "open rides" },
           { k: String(upcoming.length), v: "upcoming for your fleet" },
@@ -809,7 +809,7 @@ async function provider(tz: string): Promise<DashboardConfig> {
         sections: [],
       },
       bookings: {
-        title: "Bookings", text: "Who's driving this week, and every ride your drivers have taken. Open one for the route, the car, the fare and each step of the trip, or to change its driver.",
+        title: "Bookings", text: "Who's driving this week, and every ride your drivers have taken.",
         action: { label: openJobs.length ? `Open rides (${openJobs.length})` : "Open rides", href: "/dashboard/provider?view=open-jobs" },
         forms: [{ type: "schedule", days: weekSchedule(upcoming) }],
         stats: [
@@ -1081,7 +1081,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
         ],
       },
       people: {
-        title: "Drivers & fleets", text: "Search everyone on the platform. Open a driver or fleet for their details and rides. Suspend one to stop them taking rides; suspending an account signs the person out everywhere.",
+        title: "Drivers & fleets", text: "Find any driver or fleet. Suspending an account stops its rides and signs the person out.",
         stats: [
           { k: String(drivers.items.length) + (drivers.nextCursor ? "+" : ""), v: "drivers" },
           { k: String(providers.items.length) + (providers.nextCursor ? "+" : ""), v: "fleets" },
@@ -1143,7 +1143,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
       },
       pricing: {
         title: "Vehicle classes",
-        text: "What riders see for each class on the website (photo, description, capacity, wait time) and how it's priced. Changes show on the site on the next page load. Each vehicle class is priced by distance in 50 km bands, each with its own rate per km. A 120 km trip pays the first band's rate for 0–50 km, the second band's for 50–100 km and the third band's for the last 20 km. The last band's rate keeps applying beyond it. New prices apply to new quotes; booked rides keep their price.",
+        text: "What riders see for each class and how it is priced. Price changes apply to new quotes.",
         stats: [
           { k: String(categories.filter((c) => c.active).length), v: "active vehicle classes" },
           { k: categories.length ? `${money(Math.min(...categories.map((c) => c.perKmBandCents[0])))}/km` : "—", v: "lowest first-band rate" },
@@ -1169,7 +1169,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
       },
       settings: {
         title: "Settings",
-        text: "How riders pay, Rezerve's commission, the cancellation policy, hourly bookings, child seats and what fleets need, in one place. Changes apply to new bookings; booked rides keep their terms.",
+        text: "Payments, commission, cancellations and rules for fleets. Changes apply to new bookings.",
         stats: [
           { k: paymentSettings?.commissionPercent !== undefined ? `${paymentSettings.commissionPercent}%` : "—", v: "commission on each fare" },
           { k: paymentSettings ? (paymentSettings.partialPaymentEnabled ? `${paymentSettings.depositPercent}%` : "Full fare") : "—", v: "paid when booking" },
@@ -1207,7 +1207,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
       ...(fixedRoutes && {
         fixed: {
           title: "Fixed airport prices",
-          text: "A set price between an airport and an area, such as LAX to Santa Monica, per vehicle class. Riders see the routes on the homepage, and a trip straight between the two ends gets the fixed price instead of the distance price. Trips with a stop, and classes without a price here, are priced by distance.",
+          text: "Flat prices between an airport and an area, per class. Other trips are priced by distance.",
           stats: [
             { k: String(fixedRoutes.filter((r) => r.active).length), v: "active routes" },
             { k: String(fixedRoutes.filter((r) => r.active && r.bothWays).length), v: "go both ways" },
@@ -1240,7 +1240,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
       ...(safetyReports && {
         safety: {
           title: "Safety reports",
-          text: "Problems riders and drivers reported on their rides, urgent ones first. Contact the reporter, mark it as being looked into, and resolve it with what you found: the reporter is emailed your note.",
+          text: "Reports from riders and drivers, urgent first. Resolving one emails your note to the reporter.",
           stats: [
             { k: String(stats?.safety?.open ?? safetyReports.items.filter((r) => r.status !== "RESOLVED").length), v: "open reports" },
             { k: String(stats?.safety?.urgent ?? safetyReports.items.filter((r) => r.urgent && r.status !== "RESOLVED").length), v: "urgent" },
