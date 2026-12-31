@@ -10,7 +10,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { AssignCandidate } from "@/lib/api/types";
 import type { OpenJobItem } from "@/lib/dashboards/types";
-import { assignDriver, editBooking, type Result } from "@/lib/dashboards/actions";
+import { assignDriver, editBooking, refundRide, type Result } from "@/lib/dashboards/actions";
+import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const card = "rounded-2xl bg-card p-5 ring-1 ring-foreground/5 md:p-6";
@@ -31,6 +32,62 @@ function useAction() {
     });
   };
   return { pending, error, go };
+}
+
+/**
+ * Gives the rider money back after the ride: all of what is left, or part.
+ * By default the fleet and driver give back their share from their payouts.
+ */
+export function RefundCard({ bookingId, refundableCents }: { bookingId: string; refundableCents: number }) {
+  const { pending, error, go } = useAction();
+  const [open, setOpen] = useState(false);
+  const [dollars, setDollars] = useState("");
+  const [reason, setReason] = useState("");
+  const [takeBack, setTakeBack] = useState(true);
+  const cents = Math.round(Number(dollars) * 100) || 0;
+  if (!open)
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">{money(refundableCents)} can still be refunded.</p>
+        <Button variant="outline" onClick={() => setOpen(true)}>Refund the rider</Button>
+      </div>
+    );
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(e) => { e.preventDefault(); go(() => refundRide(bookingId, { dollars, reason, takeBack }), `Refunded ${money(cents)}`, () => { setOpen(false); setDollars(""); setReason(""); }); }}
+    >
+      <div className="space-y-1.5">
+        <Label htmlFor="refund-amount">Amount</Label>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-32">
+            <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">$</span>
+            <Input id="refund-amount" inputMode="decimal" value={dollars} onChange={(e) => setDollars(e.target.value)} placeholder="0.00" className="pl-6" />
+          </div>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setDollars((refundableCents / 100).toFixed(2))}>All {money(refundableCents)}</Button>
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="refund-reason">Why (the rider sees this)</Label>
+        <Textarea id="refund-reason" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. The driver arrived 20 minutes late." />
+      </div>
+      <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm">
+        <input type="checkbox" checked={takeBack} onChange={(e) => setTakeBack(e.target.checked)} className="mt-0.5 size-4 accent-primary" />
+        <span>
+          <span className="font-medium">Take it back from the fleet and driver</span>
+          <span className="block text-muted-foreground">{takeBack ? "Their payouts for this ride give back the same share of the refund." : "Off: Rezerve pays the whole refund; their payouts stay as they are."}</span>
+        </span>
+      </label>
+      {cents > refundableCents && <p className="flex items-center gap-2 text-sm text-destructive"><AlertTriangle aria-hidden className="size-4" />At most {money(refundableCents)} is left to refund.</p>}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={pending || cents < 1 || cents > refundableCents || reason.trim().length < 3}>
+          {pending && <Loader2 aria-hidden className="size-4 animate-spin" />}Refund {cents > 0 ? money(cents) : ""}
+        </Button>
+        <Button type="button" variant="ghost" disabled={pending} onClick={() => setOpen(false)}>Cancel</Button>
+      </div>
+    </form>
+  );
 }
 
 const pairOf = (c: AssignCandidate) => `${c.driverId}:${c.vehicleId}`;

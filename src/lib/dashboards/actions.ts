@@ -722,6 +722,30 @@ export async function updateChildSeatFee(feeCents: number): Promise<Result> {
   return result;
 }
 
+/**
+ * Money back to the rider after the ride, in dollars as typed. `takeBack`: the
+ * fleet and driver give their share back from their payouts. The API audits
+ * it and emails the rider.
+ */
+export async function refundRide(bookingId: string, values: { dollars: string; reason: string; takeBack: boolean }): Promise<Result> {
+  const denied = await signedIn("admin");
+  if (denied) return denied;
+  if (!id.safeParse(bookingId).success) return { ok: false, error: "Unknown ride" };
+  const parsed = z.object({
+    dollars: z.string().trim().regex(/^\d+(\.\d{1,2})?$/, "Enter an amount like 12.50"),
+    reason: z.string().trim().min(3, "Say why, for the rider and the records").max(500),
+    takeBack: z.boolean(),
+  }).safeParse(values);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const amountCents = Math.round(Number(parsed.data.dollars) * 100);
+  if (amountCents < 1) return { ok: false, error: "Enter an amount above $0" };
+  const result = await run(() => api(`/admin/bookings/${encodeURIComponent(bookingId)}/refund`, {
+    method: "POST", body: { amountCents, reason: parsed.data.reason, takeBack: parsed.data.takeBack },
+  }), "admin");
+  if (result.ok) revalidatePath(`/dashboard/admin/rides/${bookingId}`);
+  return result;
+}
+
 /** Fleets: whether they must hold a CPUC TCP permit. The API audits it. */
 export async function updateFleetRules(fleetTcpRequired: boolean): Promise<Result> {
   const denied = await signedIn("admin");

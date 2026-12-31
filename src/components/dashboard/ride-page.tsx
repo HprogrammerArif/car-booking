@@ -21,7 +21,7 @@ import { pickupAirport, pickupTerms } from "@/lib/pickup-info";
 import { PickupTerms } from "@/components/booking/pickup-terms";
 import { cn } from "@/lib/utils";
 import { formatPhone } from "@/lib/phone";
-import { AssignDriverCard, EditBookingCard } from "./admin-ride-tools";
+import { AssignDriverCard, EditBookingCard, RefundCard } from "./admin-ride-tools";
 import { DashboardSubpage } from "./dashboard-shell";
 import { DriverStatusBar } from "./driver-status-bar";
 import { RowButtons, StatusPill } from "./panel-view";
@@ -51,6 +51,8 @@ const ADMIN_EDITABLE: Booking["status"][] = ["PENDING", "SEARCHING", "AWAITING_P
 const TIME_EDITABLE: Booking["status"][] = ["PENDING", "SEARCHING", "AWAITING_PROVIDER"];
 /** Statuses where the driver may still be changed (assigned, not on the way yet). As the API checks. */
 const REASSIGNABLE: Booking["status"][] = ["DRIVER_ASSIGNED", "CONFIRMED"];
+/** Rides that took place can be refunded after the ride (matches the API); earlier ones are cancelled instead. */
+const REFUNDABLE: Booking["status"][] = ["COMPLETED", "PAYMENT_PENDING", "PAID"];
 
 /** What each email is, for the admin's email log. */
 const EMAIL_LABEL: Record<string, string> = {
@@ -66,6 +68,7 @@ const EMAIL_LABEL: Record<string, string> = {
   "dispute-closed-admin": "Chargeback decided (to admins)",
   "safety-report-admin": "Problem reported (to admins)",
   "safety-resolved-reporter": "Report resolved (to the reporter)",
+  "ride-refunded": "Refund after the ride (to the rider)",
   "new-job-fleet": "New ride (to a fleet)",
   "job-assigned-driver": "Ride given (to the driver)",
   "job-removed-driver": "Ride moved off (to the driver)",
@@ -422,6 +425,30 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
             </dl>
             <p className="mt-3 text-xs text-muted-foreground">{payNote}</p>
           </Card>
+
+          {role === "admin" && (!!b.refunds?.length || (REFUNDABLE.includes(b.status) && !!b.refundableCents)) && (
+            <Card title="Refunds">
+              {!!b.refunds?.length && (
+                <ul className="mb-4 divide-y divide-foreground/[0.06]">
+                  {b.refunds.map((r) => (
+                    <li key={r.id} className="space-y-0.5 py-2.5 first:pt-0">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <p className="text-sm font-medium">{money(r.amountCents)} refunded</p>
+                        <span className="text-xs text-muted-foreground">{when(r.createdAt, tz)}</span>
+                      </div>
+                      <p className="text-sm text-muted-foreground">{r.reason}</p>
+                      <p className={cn("text-xs", r.recoveryError ? "text-destructive" : "text-muted-foreground")}>
+                        {!r.takeBack ? "Paid by Rezerve; payouts left as they were."
+                          : r.recoveryError ? `${money(r.recoveredCents)} taken back from payouts so far. The rest is retried hourly: ${r.recoveryError}`
+                            : `${money(r.recoveredCents)} taken back from the fleet's and driver's payouts.`}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {REFUNDABLE.includes(b.status) && !!b.refundableCents && <RefundCard bookingId={b.id} refundableCents={b.refundableCents} />}
+            </Card>
+          )}
 
           {role === "admin" && !!b.disputes?.length && (
             <Card title="Chargeback">

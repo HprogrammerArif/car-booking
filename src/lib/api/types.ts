@@ -167,6 +167,19 @@ export type LinkedRide = { id: string; reference: string; status: BookingStatus;
  * ride page. While open, the payouts it funds wait; if lost, the fleet's and
  * driver's part is taken back.
  */
+/** Money an admin gave back after the ride, from one payment, and what the payouts gave back for it. */
+export type RideRefund = {
+  id: string;
+  amountCents: number;
+  reason: string;
+  takeBack: boolean;
+  recoveredCents: number;
+  /** Taking it back failed (a balance too low); retried hourly. */
+  recoveryError: string | null;
+  recoveredAt: string | null;
+  createdAt: string;
+};
+
 /** A problem a rider or driver reported on a ride, as the reporter sees it. The note shows once it's resolved. */
 export type SafetyReport = {
   id: string;
@@ -215,6 +228,9 @@ export type AdminDispute = {
 export type Booking = {
   /** Admins only: chargebacks on this ride's payments. */
   disputes?: AdminDispute[];
+  /** Admins only: money given back after the ride, and what's left to give back. Older API: missing. */
+  refunds?: RideRefund[];
+  refundableCents?: number;
   /** The driver's view once they've arrived: when they may mark the rider a no-show. */
   noShowAt?: string;
   id: string;
