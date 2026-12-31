@@ -11,7 +11,7 @@ import type { SessionUser } from "@/lib/auth/roles";
 import { absoluteMediaUrl, getFleet } from "@/lib/catalog";
 import { ACCOUNT_NAV, ADMIN_NAV } from "@/lib/dashboards/load";
 import {
-  accountAction, address, adminHref, adminRideRow, carName, classPhotos, coverOf, decisionActions, driverBlocker, fleetBlocker, plural, ROLE_DOCS, selfieOf, suspendOrRestore,
+  accountAction, address, adminHref, adminRideRow, carName, classPhotos, coverOf, decisionActions, driverBlocker, fleetBlocker, fleetDocs, plural, ROLE_DOCS, selfieOf, suspendOrRestore,
 } from "@/lib/dashboards/rows";
 import type { DashboardSection, RowAction } from "@/lib/dashboards/types";
 import { BOOKING_STATUS, day, money, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
@@ -174,7 +174,7 @@ export async function FleetRecordPage({ params }: { params: Promise<{ id: string
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
         <div className="space-y-5">
-          {!p.isPlatform && <Documents docs={p.documents} required={ROLE_DOCS.provider} />}
+          {!p.isPlatform && <Documents docs={p.documents} required={fleetDocs(p)} />}
           <Card title={`Vehicles (${cars.length})`}>
             <LinkList
               empty="No vehicles yet."
@@ -187,13 +187,14 @@ export async function FleetRecordPage({ params }: { params: Promise<{ id: string
           {!p.isPlatform && (
             <Checklist
               items={[
-                ...detailChecks([["Legal name", p.legalName], ["EIN", p.ein], ["Street address", p.addressLine], ["City", p.city], ["State", p.state], ["ZIP code", p.postalCode]]),
-                ...docChecks(p.documents, ROLE_DOCS.provider),
+                ...detailChecks([["Legal name", p.legalName], ["EIN", p.ein], ["Street address", p.addressLine], ["City", p.city], ["State", p.state], ["ZIP code", p.postalCode],
+                  ...(p.tcpPermitRequired ? [["TCP permit number", p.tcpPermitNumber] as [string, string | null | undefined]] : [])]),
+                ...docChecks(p.documents, fleetDocs(p)),
               ]}
             />
           )}
           <Card title="Company">
-            <Facts facts={[["Legal name", p.legalName], ["EIN", p.ein], ["Address", address(p)], ["Phone", formatPhone(p.phone) ?? null]]} />
+            <Facts facts={[["Legal name", p.legalName], ["EIN", p.ein], ["Address", address(p)], ["Phone", formatPhone(p.phone) ?? null], ["TCP permit", p.tcpPermitNumber ?? (p.tcpPermitRequired ? "Not added" : null)]]} />
           </Card>
           <Card title="Owners">
             <PeopleList

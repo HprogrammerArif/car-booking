@@ -7,6 +7,7 @@ import type {
   AdminCustomer, AdminDriver, AdminProvider, AdminStats, Assignment, AuditEntry, Booking, BookingStatus, Category, Compensation, DriverEarnings, DriverHistory,
   DriverCar, DriverCarOffer, FleetDriverCar, OwnerOperator, DriverInvitation, DriverProfile, FleetEarnings, FleetHistory, Invitation, Job, Me, OpenJob, Page, Payouts, PayoutItem, PayoutTotals, Provider, ProviderDriver, Vehicle, AdminFixedRoute, SavedPlace,
   CarPhoto,
+  OnboardingDocument,
 } from "@/lib/api/types";
 import type { Role, SessionUser } from "@/lib/auth/roles";
 import { BOOKING_STATUS, day, duration, miles, money, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
@@ -605,6 +606,11 @@ async function provider(tz: string): Promise<DashboardConfig> {
     api<FleetEarnings>("/providers/me/earnings", { query: { range: "all", tz } }).catch(() => null),
     api<FleetHistory>("/providers/me/history").catch(() => null),
   ]);
+  // The company's TCP permit, newest first (the API lists the documents on file).
+  const permitDoc = company.isPlatform ? null : await api<OnboardingDocument[]>("/providers/me/documents")
+    .then((docs) => docs.find((d) => d.type === "TCP_PERMIT") ?? null).catch(() => null);
+  const permitMissing = !!company.tcpPermitRequired && (!company.tcpPermitNumber || !permitDoc || (!!permitDoc.expiresAt && permitDoc.expiresAt.slice(0, 10) <= new Date().toISOString().slice(0, 10)));
+  const permitNotice = permitMissing ? "Rezerve requires a TCP permit: your cars can't take rides until it's on file and in date. Add it under Company in the menu." : undefined;
   // Our drivers' own cars, whatever they stand at: the ones to add first.
   const ownCars = drivers
     .flatMap((driver) => (seenCar(driver.ownCar) ? [{ driver, car: driver.ownCar }] : []))
@@ -632,10 +638,10 @@ async function provider(tz: string): Promise<DashboardConfig> {
   const payNotice = payNotSet
     ? "Set your drivers' pay under Company in the menu. Until you do, drivers see \"pay not set\" on your jobs and get $0 for the rides they drive."
     : undefined;
-  const notice = [providerNotice(company), payNotice, papersNotice].filter(Boolean).join(" ") || undefined;
+  const notice = [providerNotice(company), permitNotice, payNotice, papersNotice].filter(Boolean).join(" ") || undefined;
   const setup = fleetSetup({ company, vehicles, drivers, invitations, assignments, pay, payouts });
   // The checklist already asks for driver pay on the Fleet page.
-  const fleetNotice = (setup ? [providerNotice(company), papersNotice] : [providerNotice(company), payNotice, papersNotice]).filter(Boolean).join(" ") || undefined;
+  const fleetNotice = (setup ? [providerNotice(company), permitNotice, papersNotice] : [providerNotice(company), permitNotice, payNotice, papersNotice]).filter(Boolean).join(" ") || undefined;
   const dueOf = new Map(papers.map((p) => [p.id, p.due]));
   const driverName = new Map(drivers.map((d) => [d.id, d.user.name]));
   const upcoming = upcomingPage?.items ?? bookings.items.filter((b) => LIVE.includes(b.status));
@@ -820,6 +826,7 @@ async function provider(tz: string): Promise<DashboardConfig> {
               city: company.city ?? "", state: company.state ?? "", postalCode: company.postalCode ?? "", phone: company.phone ?? "",
             },
           },
+          ...(company.isPlatform ? [] : [{ type: "fleet-permit" as const, required: !!company.tcpPermitRequired, number: company.tcpPermitNumber ?? "", document: permitDoc, status: company.verificationStatus }]),
           { type: "compensation" as const, percent, online: payouts && !payouts.platformFleet ? payouts.payDriversOnline : null },
         ]),
         sections: [{
@@ -921,7 +928,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
     api<Category[]>("/admin/vehicle-categories"),
   ]);
   // Newer API features: the dashboard still works without them.
-  const [paymentSettings, siteContent, payoutTotals, revenue, stats, payoutPage, fixedRoutes, hourly, childSeats, pickups] = await Promise.all([
+  const [paymentSettings, siteContent, payoutTotals, revenue, stats, payoutPage, fixedRoutes, hourly, childSeats, pickups, fleetRules] = await Promise.all([
     api<PaymentSettings>("/admin/settings").catch(() => null),
     api<{ trustFacts: string[]; accentColor?: string | null; updatedAt: string | null }>("/admin/site-content").catch(() => null),
     api<PayoutTotals>("/admin/payouts").catch(() => null),
@@ -932,6 +939,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
     api<{ enabled: boolean; minHours: number; maxHours: number }>("/admin/hourly-settings").catch(() => null),
     api<{ feeCents: number }>("/admin/child-seat-settings").catch(() => null),
     api<{ airportWaitMinutes: number; standardWaitMinutes: number; airportNotes: Record<string, string> }>("/admin/pickup-settings").catch(() => null),
+    api<{ fleetTcpRequired: boolean }>("/admin/fleet-rules").catch(() => null),
   ]);
   const customers = await api<Page<AdminCustomer>>("/admin/customers", { query: { limit: 20 } }).catch(() => null);
   // Owner-operators (newer API): drivers who drive their own car without a fleet.
@@ -1138,7 +1146,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
       },
       settings: {
         title: "Settings",
-        text: "How riders pay, Rezerve's commission, the cancellation policy, hourly bookings and child seats, in one place. Changes apply to new bookings; booked rides keep their terms.",
+        text: "How riders pay, Rezerve's commission, the cancellation policy, hourly bookings, child seats and what fleets need, in one place. Changes apply to new bookings; booked rides keep their terms.",
         stats: [
           { k: paymentSettings?.commissionPercent !== undefined ? `${paymentSettings.commissionPercent}%` : "—", v: "commission on each fare" },
           { k: paymentSettings ? (paymentSettings.partialPaymentEnabled ? `${paymentSettings.depositPercent}%` : "Full fare") : "—", v: "paid when booking" },
@@ -1151,6 +1159,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
           ...(hourly ? [{ type: "hourly" as const, ...hourly, ratedClasses: categories.filter((c) => c.active && c.hourlyRateCents).length }] : []),
           ...(childSeats ? [{ type: "child-seats" as const, feeCents: childSeats.feeCents }] : []),
           ...(pickups ? [{ type: "pickups" as const, ...pickups }] : []),
+          ...(fleetRules ? [{ type: "fleet-rules" as const, fleetTcpRequired: fleetRules.fleetTcpRequired }] : []),
         ],
         sections: [],
       },

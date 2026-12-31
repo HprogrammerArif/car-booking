@@ -359,6 +359,10 @@ export type Provider = {
   postalCode: string | null;
   phone: string | null;
   isPlatform: boolean;
+  /** The company's CPUC TCP permit number. */
+  tcpPermitNumber?: string | null;
+  /** True while the platform requires fleets to hold a TCP permit (never for the platform's own fleet). */
+  tcpPermitRequired?: boolean;
   /** When the owner pressed Submit on the last onboarding step; null while still applying. */
   submittedAt?: string | null;
   verificationStatus: VerificationStatus;

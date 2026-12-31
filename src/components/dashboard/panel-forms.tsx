@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ACCENTS, type Accent } from "@/lib/accent";
 import { AIRPORTS } from "@/lib/airports";
-import { acceptInvitation, addDriverCar, addVehicle, updateHourlySettings, updateChildSeatFee, updatePickupSettings, assignVehicle, inviteDriver, renewPapers, updateCompany, updateVehicle, setDriverPay, updateLicense, updatePaymentSettings, updateCancellationPolicy, updatePricing, updateTrustFacts, updateAccentColor, updateCategoryDisplay, uploadCategoryImage, removeCategoryImage, createCategory, setCategoryActive, stripeLink, refreshPayouts, setDriverPayOnline, type Result } from "@/lib/dashboards/actions";
+import { acceptInvitation, addDriverCar, addVehicle, updateHourlySettings, updateChildSeatFee, updateFleetRules, updatePickupSettings, assignVehicle, inviteDriver, renewPapers, updateCompany, updateVehicle, setDriverPay, updateLicense, updatePaymentSettings, updateCancellationPolicy, updatePricing, updateTrustFacts, updateAccentColor, updateCategoryDisplay, uploadCategoryImage, removeCategoryImage, createCategory, setCategoryActive, stripeLink, refreshPayouts, setDriverPayOnline, type Result } from "@/lib/dashboards/actions";
 import type { DriverCarOffer } from "@/lib/api/types";
 import type { CategoryDisplay, CompanyValues, PanelForm, PapersVehicle, PaymentSettings, PayoutRole, PricingCategory, StripeConnectState } from "@/lib/dashboards/types";
 import { isLocalUrl } from "@/lib/catalog-shared";
@@ -24,6 +24,7 @@ import { OpenJobsCard } from "./admin-ride-tools";
 import { PHOTO_MAX_BYTES, PHOTO_TYPES, shrinkPhoto } from "@/lib/photo-shrink";
 import { CarFacts, carName } from "./car-facts";
 import { OwnCar } from "./own-car";
+import { FleetPermitForm } from "./fleet-permit";
 import { DriveIndependent } from "./drive-independent";
 import { AdminOwnerOperators } from "./admin-owner-operators";
 import { VehiclePhoto } from "./vehicle-photo";
@@ -1133,12 +1134,14 @@ export function PanelForms({ forms }: { forms: PanelForm[] }) {
           case "pricing": return <PricingForm key="pricing" categories={f.categories} />;
           case "hourly": return <HourlyForm key="hourly" enabled={f.enabled} minHours={f.minHours} maxHours={f.maxHours} ratedClasses={f.ratedClasses} />;
           case "child-seats": return <ChildSeatsForm key="child-seats" feeCents={f.feeCents} />;
+          case "fleet-rules": return <FleetRulesForm key="fleet-rules" fleetTcpRequired={f.fleetTcpRequired} />;
           case "pickups": return <PickupsForm key="pickups" airportWaitMinutes={f.airportWaitMinutes} standardWaitMinutes={f.standardWaitMinutes} airportNotes={f.airportNotes} />;
           case "fixed-routes": return <FixedRoutesForm key="fixed-routes" routes={f.routes} categories={f.categories} />;
           case "payments": return <PaymentsForm key="payments" settings={f.settings} />;
           case "accent-color": return <AccentColorForm key="accent-color" accent={f.accent} />;
           case "trust-facts": return <TrustFactsForm key="trust-facts" facts={f.facts} defaults={f.defaults} usingDefaults={f.usingDefaults} />;
           case "company": return <CompanyForm key="company" values={f.values} status={f.status} />;
+          case "fleet-permit": return <FleetPermitForm key="fleet-permit" required={f.required} number={f.number} document={f.document} status={f.status} />;
           case "papers": return <PapersForm key="papers" vehicles={f.vehicles} />;
           case "stripe-connect": return <StripeConnectForm key="stripe-connect" role={f.role} state={f.state} owedCents={f.owedCents} />;
           case "license": return <LicenseForm key="license" licenseNumber={f.licenseNumber} licenseState={f.licenseState} licenseExpiresAt={f.licenseExpiresAt} />;
@@ -1215,6 +1218,39 @@ function PickupsForm({ airportWaitMinutes, standardWaitMinutes, airportNotes }: 
           <Button type="submit" disabled={pending || !valid || !changed}>{pending && <Loader2 aria-hidden className="size-4 animate-spin" />}Save</Button>
           {!valid && <p className="text-sm text-muted-foreground">Use whole minutes: up to 180 at airports, up to 60 elsewhere.</p>}
         </div>
+        <Problem text={error} />
+      </form>
+    </section>
+  );
+}
+
+function FleetRulesForm({ fleetTcpRequired }: { fleetTcpRequired: boolean }) {
+  const { pending, error, submit } = useSubmit();
+  const [on, setOn] = useState(fleetTcpRequired);
+  return (
+    <section className={card}>
+      <h2 className="text-[15px] font-semibold tracking-tight">Fleet TCP permits</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Whether fleets must hold a charter-party carrier (TCP) permit from the CPUC. Rezerve&apos;s own fleet and owner-operators (who already add their own permit) aren&apos;t affected.</p>
+      {on && !fleetTcpRequired && (
+        <p className="mt-3 flex items-start gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+          <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
+          Once saved, cars of fleets without a TCP permit in date stop getting new rides, and rides they already hold can&apos;t start, until the fleet adds its permit and you approve it again. Their drivers and owners are told why.
+        </p>
+      )}
+      <form className="mt-4 space-y-4" onSubmit={(e) => { e.preventDefault(); submit(() => updateFleetRules(on), on ? "Fleets now need a TCP permit" : "TCP permit no longer required"); }}>
+        <label className="flex cursor-pointer items-start gap-3">
+          <button
+            type="button" role="switch" aria-checked={on} onClick={() => setOn(!on)}
+            className={cn("relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors", on ? "bg-primary" : "bg-muted-foreground/30")}
+          >
+            <span className={cn("absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform", on && "translate-x-5")} />
+          </button>
+          <span className="text-sm">
+            <span className="font-medium">Require a TCP permit from fleets</span>
+            <span className="block text-muted-foreground">{on ? "Fleets add the permit number and upload the permit to be approved, and their cars take rides only while it's in date." : "Off: fleets may add a permit, but don't have to."}</span>
+          </span>
+        </label>
+        <Button type="submit" disabled={pending || on === fleetTcpRequired}>{pending && <Loader2 aria-hidden className="size-4 animate-spin" />}Save</Button>
         <Problem text={error} />
       </form>
     </section>

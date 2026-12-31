@@ -102,6 +102,9 @@ export const ROLE_DOCS: Record<"driver" | "provider", DocumentType[]> = {
   driver: ["LICENSE_FRONT", "LICENSE_BACK", "INSURANCE", "SELFIE"],
   provider: ["BUSINESS_REGISTRATION", "EIN_LETTER", "INSURANCE", "OWNER_ID", "SELFIE"],
 };
+/** A fleet's required documents: the TCP permit too, while the platform requires one. */
+export const fleetDocs = (p: { tcpPermitRequired?: boolean }): DocumentType[] =>
+  p.tcpPermitRequired ? [...ROLE_DOCS.provider, "TCP_PERMIT"] : ROLE_DOCS.provider;
 
 /** Links to someone's registration documents, for the admin reviewing them (served by /api/documents). */
 export function docLinks(docs: OnboardingDocument[] = []) {
@@ -154,8 +157,9 @@ export const driverBlocker = (d: AdminDriver) => approvalBlocker(
 );
 
 export const fleetBlocker = (p: AdminProvider) => p.isPlatform ? undefined : approvalBlocker(
-  [["legal name", p.legalName], ["EIN", p.ein], ["street address", p.addressLine], ["city", p.city], ["state", p.state], ["ZIP code", p.postalCode]],
-  p.documents, ROLE_DOCS.provider, [],
+  [["legal name", p.legalName], ["EIN", p.ein], ["street address", p.addressLine], ["city", p.city], ["state", p.state], ["ZIP code", p.postalCode],
+    ...(p.tcpPermitRequired ? [["TCP permit number", p.tcpPermitNumber] as [string, string | null | undefined]] : [])],
+  p.documents, fleetDocs(p), [],
   p.submittedAt !== null,
 );
 
@@ -362,7 +366,7 @@ export function adminRows({ photos, vehicles }: AdminRowContext) {
     }),
     pendingFleet: (p: AdminProvider): DashboardRow => ({
       id: p.id, title: p.displayName,
-      meta: `${p.legalName ?? "No legal name"} · ${docCount(p.documents, ROLE_DOCS.provider)}${missingDocsNote(p.documents, ROLE_DOCS.provider)}`,
+      meta: `${p.legalName ?? "No legal name"} · ${docCount(p.documents, fleetDocs(p))}${missingDocsNote(p.documents, fleetDocs(p))}`,
       status: "Review", actions: decide("providers", p.id, fleetBlocker(p)), image: fleetThumb(fleetCars(p.id)), href: adminHref.fleet(p.id),
     }),
     pendingVehicle: (v: Vehicle): DashboardRow => ({
