@@ -8,6 +8,7 @@ import type {
   DriverCar, DriverCarOffer, FleetDriverCar, OwnerOperator, DriverInvitation, DriverProfile, FleetEarnings, FleetHistory, Invitation, Job, Me, OpenJob, Page, Payouts, PayoutItem, PayoutTotals, Provider, ProviderDriver, Vehicle, AdminFixedRoute, SavedPlace,
   CarPhoto,
   OnboardingDocument,
+  AdminSafetyReport,
 } from "@/lib/api/types";
 import type { Role, SessionUser } from "@/lib/auth/roles";
 import { BOOKING_STATUS, day, duration, miles, money, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
@@ -25,7 +26,7 @@ import { pickupWhen, pickupZone } from "@/lib/pickup-time";
 import { seatsLabel } from "@/lib/ride-extras";
 import {
   adminBookingItem, adminHref, docLinks, adminRows, art, customerRow, minutes, bookingImage, AUDIT_FILTERS, auditRow, carName, carPhoto, CLASS_PAINT, classPhotos, coverOf, customerRideRow, DONE, driverPastRow, driverPay,
-  fareOf, fleetBookingRow, LIVE, nextRideSpot, rideHref, PAST_STATE_FILTER, STATE_FILTER, monthly, paint, PAYOUT_FILTERS, payoutRow, plural, route,
+  fareOf, fleetBookingRow, LIVE, nextRideSpot, rideHref, PAST_STATE_FILTER, STATE_FILTER, monthly, paint, PAYOUT_FILTERS, payoutRow, plural, route, safetyRow,
 } from "./rows";
 
 // ── Customer ──
@@ -492,6 +493,7 @@ export const ADMIN_NAV: DashboardConfig["nav"] = [
   { id: "riders", label: "Riders", icon: "user" },
   { id: "vehicles", label: "Vehicles", icon: "car" },
   { id: "payouts", label: "Payouts", icon: "wallet" },
+  { id: "safety", label: "Safety reports", short: "Safety", icon: "flag" },
   { id: "settings", label: "Settings", icon: "card" },
   { id: "pricing", label: "Vehicle classes", short: "Classes", icon: "car" },
   { id: "fixed", label: "Fixed prices", short: "Fixed", icon: "plane" },
@@ -942,6 +944,8 @@ async function admin(tz: string): Promise<DashboardConfig> {
     api<{ fleetTcpRequired: boolean }>("/admin/fleet-rules").catch(() => null),
   ]);
   const customers = await api<Page<AdminCustomer>>("/admin/customers", { query: { limit: 20 } }).catch(() => null);
+  // Problem reports from riders and drivers (newer API): unresolved ones first.
+  const safetyReports = await api<Page<AdminSafetyReport>>("/admin/safety-reports", { query: { limit: 100 } }).catch(() => null);
   // Owner-operators (newer API): drivers who drive their own car without a fleet.
   const ownerOperators = await api<OwnerOperator[]>("/admin/owner-operators").catch(() => null);
   // The Bookings page: its first view, the tab counts, and every fleet and driver to filter by.
@@ -975,7 +979,7 @@ async function admin(tz: string): Promise<DashboardConfig> {
 
   return {
     // An older API has no fixed prices.
-    nav: ADMIN_NAV.filter((n) => (n.id !== "fixed" || fixedRoutes) && (n.id !== "riders" || customers)),
+    nav: ADMIN_NAV.filter((n) => (n.id !== "fixed" || fixedRoutes) && (n.id !== "riders" || customers) && (n.id !== "safety" || safetyReports)),
     workspaceView: "queue",
     workspace: {
       // An API without tabs and counts keeps the older list below.
@@ -1031,6 +1035,16 @@ async function admin(tz: string): Promise<DashboardConfig> {
               status: (stats.disputes ? stats.disputes.open + stats.disputes.recoveryFailed : count(["DISPUTED"])) ? "Review" : undefined,
               urgent: !!stats.disputes?.open,
               href: "/dashboard/admin?view=queue&tab=all&payment=disputed",
+            }] : []),
+            ...(stats?.safety ? [{
+              id: "safety", title: "Problem reports",
+              meta: stats.safety.open
+                ? `${plural(stats.safety.open, "report")} from riders and drivers to look into${stats.safety.urgent ? `, ${stats.safety.urgent} urgent` : ""}.`
+                : "No open reports from riders or drivers.",
+              value: String(stats.safety.open),
+              status: stats.safety.open ? "Review" : undefined,
+              urgent: !!stats.safety.urgent,
+              href: "/dashboard/admin?view=safety",
             }] : []),
           ],
         }, {
@@ -1214,6 +1228,21 @@ async function admin(tz: string): Promise<DashboardConfig> {
         }] : [],
         sections: [],
       },
+      ...(safetyReports && {
+        safety: {
+          title: "Safety reports",
+          text: "Problems riders and drivers reported on their rides, urgent ones first. Contact the reporter, mark it as being looked into, and resolve it with what you found: the reporter is emailed your note.",
+          stats: [
+            { k: String(stats?.safety?.open ?? safetyReports.items.filter((r) => r.status !== "RESOLVED").length), v: "open reports" },
+            { k: String(stats?.safety?.urgent ?? safetyReports.items.filter((r) => r.urgent && r.status !== "RESOLVED").length), v: "urgent" },
+            { k: String(safetyReports.items.filter((r) => r.status === "RESOLVED").length) + (safetyReports.nextCursor ? "+" : ""), v: "resolved" },
+          ],
+          sections: [
+            { title: "To look into", rows: safetyReports.items.filter((r) => r.status !== "RESOLVED").map((r) => safetyRow(r, tz)), empty: "Nothing to look into." },
+            { title: "Resolved", rows: safetyReports.items.filter((r) => r.status === "RESOLVED").map((r) => safetyRow(r, tz)), empty: "No resolved reports yet." },
+          ],
+        },
+      }),
       audit: {
         title: "Audit log", text: "Sensitive changes, newest first: approvals, suspensions, price changes and more, with who made them.",
         stats: [{ k: String(audit.items.length) + (audit.nextCursor ? "+" : ""), v: "latest events" }, { k: String(audit.items.filter((a) => a.action.endsWith(".approved")).length), v: "approvals" }, { k: String(audit.items.filter((a) => /suspend|reject/.test(a.action)).length), v: "rejections and suspensions" }],

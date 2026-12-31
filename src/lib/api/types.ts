@@ -167,6 +167,32 @@ export type LinkedRide = { id: string; reference: string; status: BookingStatus;
  * ride page. While open, the payouts it funds wait; if lost, the fleet's and
  * driver's part is taken back.
  */
+/** A problem a rider or driver reported on a ride, as the reporter sees it. The note shows once it's resolved. */
+export type SafetyReport = {
+  id: string;
+  bookingId: string | null;
+  category: string;
+  categoryLabel: string;
+  description: string;
+  urgent: boolean;
+  status: "OPEN" | "INVESTIGATING" | "RESOLVED";
+  resolutionNote: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+};
+
+/** A problem report as admins see it: who sent it, and the ride. */
+export type AdminSafetyReport = SafetyReport & {
+  updatedAt: string;
+  reporter: { id: string; name: string; email: string; phone: string | null; role: ApiRole; as: "rider" | "driver" };
+  booking: {
+    id: string; reference: string; status: BookingStatus; scheduledAt: string; pickupAddress: string; dropoffAddress: string;
+    customer: { id: string; name: string };
+    driver: { id: string; user: { name: string } } | null;
+    provider: { id: string; displayName: string } | null;
+  } | null;
+};
+
 export type AdminDispute = {
   id: string;
   amountCents: number;
@@ -621,6 +647,8 @@ export type AdminStats = {
   urgentWindowMinutes?: number;
   /** Chargebacks still open, and lost ones whose payouts couldn't all be taken back yet. Older API: missing. */
   disputes?: { open: number; recoveryFailed: number };
+  /** Problem reports not resolved yet; urgent: happening now or someone was hurt. Older API: missing. */
+  safety?: { open: number; urgent: number };
 };
 
 /** Emails a person can turn off. */

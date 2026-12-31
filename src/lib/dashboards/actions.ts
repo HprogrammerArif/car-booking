@@ -29,6 +29,7 @@ const opSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("user.status"), id, status: z.enum(["ACTIVE", "SUSPENDED"]) }),
   z.object({ kind: z.literal("vehicle.clearPhotos"), id }),
   z.object({ kind: z.literal("booking.cancel"), id }),
+  z.object({ kind: z.literal("safety.status"), id, status: z.enum(["OPEN", "INVESTIGATING", "RESOLVED"]) }),
 ]);
 
 /** Which role may run each kind of change. The API checks again; this just fails fast. */
@@ -43,6 +44,7 @@ const OWNER: Record<Op["kind"], Role> = {
   "user.status": "admin",
   "vehicle.clearPhotos": "admin",
   "booking.cancel": "admin",
+  "safety.status": "admin",
 };
 
 const path = (s: string) => encodeURIComponent(s);
@@ -122,6 +124,9 @@ export async function runOp(raw: Op, input?: string): Promise<Result> {
         return api(`/admin/vehicles/${path(op.id)}/photos`, { method: "DELETE" });
       case "booking.cancel":
         return cancelAndRefund(op.id, reason.data);
+      case "safety.status":
+        if (op.status === "RESOLVED" && !reason.data) throw new ApiError(400, "Say what you found or did");
+        return api(`/admin/safety-reports/${path(op.id)}`, { method: "PATCH", body: { status: op.status, ...(reason.data ? { note: reason.data } : {}) } });
     }
   }, role);
 }

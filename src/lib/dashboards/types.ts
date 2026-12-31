@@ -7,7 +7,7 @@ import type { RevenueRange } from "./revenue";
 
 /** What each dashboard shows, built on the server from the API for the signed-in user. */
 export type IconName =
-  | "car" | "calendar" | "card" | "receipt" | "briefcase" | "list" | "wallet" | "file" | "clock" | "users" | "chart" | "shield" | "scroll" | "overview" | "plus" | "mail" | "building" | "text" | "plane" | "user";
+  | "car" | "calendar" | "card" | "receipt" | "briefcase" | "list" | "wallet" | "file" | "clock" | "users" | "chart" | "shield" | "scroll" | "overview" | "plus" | "mail" | "building" | "text" | "plane" | "user" | "flag";
 
 /** A change the dashboard can ask the server to make. See lib/dashboards/actions.ts. */
 export type Op =
@@ -21,7 +21,9 @@ export type Op =
   | { kind: "verify"; entity: "drivers" | "providers" | "vehicles"; id: string; decision: "APPROVED" | "REJECTED" | "SUSPENDED" }
   | { kind: "user.status"; id: string; status: "ACTIVE" | "SUSPENDED" }
   | { kind: "vehicle.clearPhotos"; id: string }
-  | { kind: "booking.cancel"; id: string };
+  | { kind: "booking.cancel"; id: string }
+  /** A problem report: being looked into, resolved (with a note the reporter is emailed) or reopened. */
+  | { kind: "safety.status"; id: string; status: "OPEN" | "INVESTIGATING" | "RESOLVED" };
 
 export type RowAction = {
   label: string;

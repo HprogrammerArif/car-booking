@@ -19,7 +19,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { VehiclePhoto } from "@/components/dashboard/vehicle-photo";
 import { absoluteMediaUrl } from "@/lib/catalog";
 import { api, ApiError } from "@/lib/api/server";
-import type { Booking, BookingEvent, BookingStatus } from "@/lib/api/types";
+import type { Booking, BookingEvent, BookingStatus, SafetyReport } from "@/lib/api/types";
+import { ReportProblem } from "@/components/booking/report-problem";
 import { requireRole } from "@/lib/auth/session";
 import { BOOKING_STATUS, duration, miles, money, when } from "@/lib/format";
 import { paymentTotals, refundIfCancelled, STRIPE_KEY } from "@/lib/payments";
@@ -106,8 +107,12 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
     if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
     throw error;
   }
-  const tz = await viewerTimeZone();
   const status = booking.status;
+  const [tz, reports] = await Promise.all([
+    viewerTimeZone(),
+    // An unpaid booking isn't a ride yet; an older API has no reports.
+    status === "PENDING" ? Promise.resolve([]) : api<SafetyReport[]>("/safety-reports/mine", { query: { bookingId: booking.id } }).catch(() => [] as SafetyReport[]),
+  ]);
   // Only needed while the rider can still change the seats.
   const seatFeeCents = EDITABLE.includes(status) ? await getChildSeatFee() : 0;
   const cancelled = status === "CANCELLED";
@@ -330,6 +335,8 @@ async function RideContent({ params, searchParams }: PageProps<"/rides/[id]">) {
             <Link href="/dashboard/customer?view=rides" className={buttonVariants({ variant: "outline" })}>All my rides</Link>
             <Link href="/safety" className="inline-flex h-10 items-center gap-1.5 px-2 text-sm text-muted-foreground hover:text-foreground"><ShieldAlert className="size-4" /> Safety</Link>
           </div>
+
+          {status !== "PENDING" && <ReportProblem bookingId={booking.id} as="rider" reports={reports} tz={tz} />}
 
           {events.length > 0 && (
             <div className="rounded-2xl border bg-card p-5 md:p-6">
