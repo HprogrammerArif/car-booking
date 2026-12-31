@@ -173,6 +173,15 @@ export function driverJobActions(b: Booking, tz: string): RowAction[] {
       disabled: early ? `You can set off from ${when(opensAt.toISOString(), tz)}` : undefined,
     });
   }
+  // At the pickup: once the free waiting time is up, the driver may cancel for a rider who never came.
+  if (b.status === "DRIVER_ARRIVED") {
+    const early = !!b.noShowAt && Date.parse(b.noShowAt) > Date.now();
+    actions.push({
+      label: "Rider didn't show", tone: "danger", op: { kind: "job.noShow", id: b.id },
+      disabled: early ? `Free waiting time runs until ${new Date(b.noShowAt!).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz })}. Call the rider first.` : undefined,
+      confirm: "Cancel this ride because the rider didn't show? Make sure you tried calling them. The cancellation fee is kept for you and your fleet, and the rider is refunded the rest.",
+    });
+  }
   if (b.status === "DRIVER_ASSIGNED" || b.status === "CONFIRMED") actions.push({ label: "Release", tone: "danger", op: { kind: "job.release", id: b.id }, confirm: "Give this ride back? It goes back on the job board for other drivers." });
   return actions;
 }

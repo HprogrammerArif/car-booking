@@ -22,6 +22,7 @@ const opSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("job.accept"), id, seatsConfirmed: z.boolean().optional() }),
   z.object({ kind: z.literal("job.status"), id, status: z.enum(["DRIVER_EN_ROUTE", "DRIVER_ARRIVED", "IN_PROGRESS", "COMPLETED"]) }),
   z.object({ kind: z.literal("job.release"), id }),
+  z.object({ kind: z.literal("job.noShow"), id }),
   z.object({ kind: z.literal("vehicle.availability"), id, status: z.enum(["AVAILABLE", "TEMPORARILY_UNAVAILABLE", "MAINTENANCE"]) }),
   z.object({ kind: z.literal("invite.revoke"), id }),
   z.object({ kind: z.literal("assignment.end"), id }),
@@ -37,6 +38,7 @@ const OWNER: Record<Op["kind"], Role> = {
   "job.accept": "driver",
   "job.status": "driver",
   "job.release": "driver",
+  "job.noShow": "driver",
   "vehicle.availability": "provider",
   "invite.revoke": "provider",
   "assignment.end": "provider",
@@ -109,6 +111,8 @@ export async function runOp(raw: Op, input?: string): Promise<Result> {
         return api(`/jobs/${path(op.id)}/status`, { method: "POST", body: { status: op.status } });
       case "job.release":
         return api(`/jobs/${path(op.id)}/release`, { method: "POST" });
+      case "job.noShow":
+        return api(`/jobs/${path(op.id)}/no-show`, { method: "POST" });
       case "vehicle.availability":
         return api(`/providers/me/vehicles/${path(op.id)}/availability`, { method: "POST", body: { status: op.status } });
       case "invite.revoke":
