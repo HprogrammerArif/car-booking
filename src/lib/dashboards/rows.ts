@@ -363,12 +363,13 @@ export function adminRows({ photos, vehicles }: AdminRowContext) {
     pendingDriver: (d: AdminDriver): DashboardRow => ({
       id: d.id, title: d.user.name,
       meta: `${d.user.email} · ${docCount(d.documents, ROLE_DOCS.driver)}${missingDocsNote(d.documents, ROLE_DOCS.driver)}`,
-      status: "Review", actions: decide("drivers", d.id, driverBlocker(d)), image: driverThumb(d), imageShape: "round", href: adminHref.driver(d.id),
+      // Still filling in the application: nothing to decide yet.
+      status: d.submittedAt === null ? "Not submitted" : "Review", actions: d.submittedAt === null ? undefined : decide("drivers", d.id, driverBlocker(d)), image: driverThumb(d), imageShape: "round", href: adminHref.driver(d.id),
     }),
     pendingFleet: (p: AdminProvider): DashboardRow => ({
       id: p.id, title: p.displayName,
       meta: `${p.legalName ?? "No legal name"} · ${docCount(p.documents, fleetDocs(p))}${missingDocsNote(p.documents, fleetDocs(p))}`,
-      status: "Review", actions: decide("providers", p.id, fleetBlocker(p)), image: fleetThumb(fleetCars(p.id)), href: adminHref.fleet(p.id),
+      status: p.submittedAt === null ? "Not submitted" : "Review", actions: p.submittedAt === null ? undefined : decide("providers", p.id, fleetBlocker(p)), image: fleetThumb(fleetCars(p.id)), href: adminHref.fleet(p.id),
     }),
     pendingVehicle: (v: Vehicle): DashboardRow => ({
       id: v.id, image: carPic(v), title: `${v.year} ${v.make} ${v.model}`,
