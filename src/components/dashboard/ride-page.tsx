@@ -420,7 +420,7 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
               ))}
               <div className="flex items-baseline justify-between gap-4 border-t pt-3">
                 <dt className="font-semibold">{cancelled ? "Charged" : "Total"}</dt>
-                <dd className="text-lg font-semibold tabular-nums">{money(cancelled ? Math.max(0, pay.net) : fare + pay.tip)}</dd>
+                <dd className="text-lg font-semibold tabular-nums">{money(cancelled ? Math.max(0, pay.net) : fare + pay.tip - pay.refunded)}</dd>
               </div>
             </dl>
             <p className="mt-3 text-xs text-muted-foreground">{payNote}</p>

@@ -244,13 +244,6 @@ export function Row({ row, index }: { row: DashboardRow; index: number }) {
       <div className="min-w-[12rem] flex-1">
         <p className={cn("truncate text-sm font-medium", row.urgent && "text-destructive")}>{row.title}</p>
         <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{row.meta}</p>
-        {row.links && row.links.length > 0 && (
-          <p className="mt-1 flex flex-wrap gap-x-3 text-xs">
-            {row.links.map((l) => (
-              <a key={l.href} href={l.href} target="_blank" rel="noreferrer" className="relative z-10 font-medium text-brand-ink hover:underline">{l.label}</a>
-            ))}
-          </p>
-        )}
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-3">
         {row.value && <span className="text-sm font-semibold tabular-nums">{row.value}</span>}
@@ -268,6 +261,14 @@ export function Row({ row, index }: { row: DashboardRow; index: number }) {
       {row.href
         ? <Link href={row.href} className="-mx-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg px-2 py-1 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50">{body}</Link>
         : <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">{body}</div>}
+      {/* Outside the row's own link: a link inside a link is invalid HTML (and broke hydration). */}
+      {row.links && row.links.length > 0 && (
+        <p className={cn("mt-1 flex flex-wrap gap-x-3 text-xs", row.image && "pl-16")}>
+          {row.links.map((l) => (
+            <a key={l.href} href={l.href} target="_blank" rel="noreferrer" className="font-medium text-brand-ink hover:underline">{l.label}</a>
+          ))}
+        </p>
+      )}
       {row.buttons && row.buttons.length > 0 && <RowButtons buttons={row.buttons} />}
       {row.actions && row.actions.length > 0 && <div className="mt-2.5"><Actions actions={row.actions} /></div>}
     </motion.li>
