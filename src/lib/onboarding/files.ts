@@ -35,7 +35,7 @@ export const DOCUMENTS: Record<DocumentType, DocumentInfo> = {
 /** Which documents each role may upload. */
 export const ROLE_DOCUMENTS = {
   driver: ["SELFIE", "INSURANCE", "LICENSE_FRONT", "LICENSE_BACK", "VEHICLE_REGISTRATION", "TCP_PERMIT", "COMMERCIAL_INSURANCE"],
-  provider: ["SELFIE", "INSURANCE", "BUSINESS_REGISTRATION", "EIN_LETTER", "OWNER_ID"],
+  provider: ["SELFIE", "INSURANCE", "BUSINESS_REGISTRATION", "EIN_LETTER", "OWNER_ID", "TCP_PERMIT"],
 } as const satisfies Record<string, readonly DocumentType[]>;
 
 export const contentTypesFor = (type: DocumentType) => (DOCUMENTS[type].imageOnly ? IMAGE_TYPES : DOCUMENT_CONTENT_TYPES);

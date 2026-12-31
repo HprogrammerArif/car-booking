@@ -251,6 +251,7 @@ const companySchema = z.object({
   state: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "2-letter state"),
   postalCode: z.string().trim().regex(/^\d{5}(-\d{4})?$/, "US ZIP code"),
   phone: z.string().trim().regex(/^\+[1-9]\d{6,14}$/, "Use +1 then the number, e.g. +12025550123"),
+  tcpPermitNumber: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{3,20}$/, "Enter the TCP permit number, like TCP0012345"),
 }).partial();
 
 /** Updates the company's registration details. Empty fields are left as they are. */
@@ -710,6 +711,13 @@ export async function updateChildSeatFee(feeCents: number): Promise<Result> {
   const result = await run(() => api("/admin/child-seat-settings", { method: "PATCH", body: { feeCents: parsed.data } }), "admin");
   if (result.ok) updateTag(CATALOG_TAG);
   return result;
+}
+
+/** Fleets: whether they must hold a CPUC TCP permit. The API audits it. */
+export async function updateFleetRules(fleetTcpRequired: boolean): Promise<Result> {
+  const denied = await signedIn("admin");
+  if (denied) return denied;
+  return run(() => api("/admin/fleet-rules", { method: "PATCH", body: { fleetTcpRequired: fleetTcpRequired === true } }), "admin");
 }
 
 /** Pickups: free waiting (airport and elsewhere) and where riders meet drivers at each airport. The API audits it. */

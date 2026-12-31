@@ -1,6 +1,6 @@
 import type { Accent } from "@/lib/accent";
 import type { AdminBookingsData } from "./admin-bookings";
-import type { AdminFixedRoute, AssignCandidate, DriverCar, DriverCarOffer, EmailTopic, OwnerOperator, SavedPlace } from "@/lib/api/types";
+import type { AdminFixedRoute, AssignCandidate, DriverCar, DriverCarOffer, EmailTopic, OnboardingDocument, OwnerOperator, SavedPlace } from "@/lib/api/types";
 import type { VehicleCategoryId } from "@/types";
 import type { OwnerOperatorReview } from "@/components/dashboard/admin-owner-operators";
 import type { RevenueRange } from "./revenue";
@@ -139,6 +139,8 @@ export type PanelForm =
   | { type: "license"; licenseNumber: string; licenseState: string; licenseExpiresAt: string }
   | { type: "papers"; vehicles: PapersVehicle[] }
   | { type: "company"; values: CompanyValues; status: "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED" }
+  /** The fleet's TCP permit. `required`: Rezerve requires one, so its cars take no rides without it. */
+  | { type: "fleet-permit"; required: boolean; number: string; document: OnboardingDocument | null; status: string }
   /** Connect the fleet's Stripe account. `off`: the platform has no Stripe keys; `platform`: our own fleet, never paid out. */
   | { type: "stripe-connect"; role: PayoutRole; state: StripeConnectState; owedCents: number }
   | { type: "vehicle"; categories: { id: string; name: string; passengers: number }[] }
@@ -155,6 +157,8 @@ export type PanelForm =
   | { type: "hourly"; enabled: boolean; minHours: number; maxHours: number; ratedClasses: number }
   /** Child car seats: what each seat adds to the fare, in cents; 0 is free. */
   | { type: "child-seats"; feeCents: number }
+  /** Whether fleets must hold a TCP permit to be approved and for their cars to take rides. */
+  | { type: "fleet-rules"; fleetTcpRequired: boolean }
   | { type: "pickups"; airportWaitMinutes: number; standardWaitMinutes: number; airportNotes: Record<string, string> }
   | { type: "fixed-routes"; routes: AdminFixedRoute[]; categories: { id: string; name: string }[] }
   | { type: "payments"; settings: PaymentSettings }

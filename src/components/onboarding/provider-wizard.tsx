@@ -35,12 +35,21 @@ const schema = z.object({
   selfie: uploadedFile("Take or upload a selfie"),
   consent: z.boolean().refine((v) => v, "Please confirm to continue"),
 });
-type Values = z.infer<typeof schema>;
+/** Asked only while the platform requires fleets to hold a TCP permit. */
+const permit = z.object({
+  tcpPermitNumber: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{3,20}$/, "Enter the TCP permit number, like TCP0012345"),
+  tcpPermit: uploadedFile("Upload your TCP permit"),
+  tcpPermitExpiry: z.string().min(1, "Expiry date is required").refine((v) => parseISO(v) > new Date(), "This permit has expired"),
+});
+const optionalPermit = schema.extend(permit.partial().shape);
+type Values = z.infer<typeof optionalPermit>;
+// Same values either way; the stricter schema only makes the permit fields required.
+const schemaFor = (tcp: boolean) => (tcp ? (schema.extend(permit.shape) as unknown as typeof optionalPermit) : optionalPermit);
 
 /** API field names, mapped back to this form's fields so server errors land on the right input. */
 const API_FIELDS: Record<string, keyof Values> = {
   displayName: "companyName", legalName: "legalName", ein: "ein", addressLine: "street", city: "city", state: "state",
-  postalCode: "zip", phone: "businessPhone",
+  postalCode: "zip", phone: "businessPhone", tcpPermitNumber: "tcpPermitNumber",
 };
 
 const withFormFields = (res: StepResult): StepResult =>
@@ -49,7 +58,7 @@ const withFormFields = (res: StepResult): StepResult =>
 /** Each document's form field, and its expiry field. */
 const DOC_FIELD: Partial<Record<DocumentType, [keyof Values, (keyof Values)?]>> = {
   BUSINESS_REGISTRATION: ["businessRegistration"], EIN_LETTER: ["einLetter"], INSURANCE: ["insurance", "insuranceExpiry"],
-  OWNER_ID: ["ownerId"], SELFIE: ["selfie"],
+  OWNER_ID: ["ownerId"], SELFIE: ["selfie"], TCP_PERMIT: ["tcpPermit", "tcpPermitExpiry"],
 };
 const docField = (type: DocumentType, apiField: string) => (apiField === "expiresAt" ? DOC_FIELD[type]?.[1] : DOC_FIELD[type]?.[0]) ?? apiField;
 
@@ -61,6 +70,9 @@ const docField = (type: DocumentType, apiField: string) => (apiField === "expire
 export function ProviderWizard({ provider, documents }: { provider: Provider; documents: OnboardingDocument[] }) {
   const docs = useDocumentRecorder("provider", documents);
   const insuranceDoc = docs.byType("INSURANCE");
+  const permitDoc = docs.byType("TCP_PERMIT");
+  const tcp = !!provider.tcpPermitRequired;
+  const schema = schemaFor(tcp);
   const form = useForm<Values>({
     resolver: zodResolver(schema),
     mode: "onTouched",
@@ -70,11 +82,12 @@ export function ProviderWizard({ provider, documents }: { provider: Provider; do
       businessRegistration: onFile(docs.byType("BUSINESS_REGISTRATION")), einLetter: onFile(docs.byType("EIN_LETTER")),
       insurance: onFile(insuranceDoc), insuranceExpiry: day(insuranceDoc?.expiresAt),
       ownerId: onFile(docs.byType("OWNER_ID")), selfie: onFile(docs.byType("SELFIE")),
+      tcpPermitNumber: provider.tcpPermitNumber ?? "", tcpPermit: onFile(permitDoc), tcpPermitExpiry: day(permitDoc?.expiresAt),
     },
   });
   const reg = form.register;
   const e = form.formState.errors;
-  const upload = (name: "businessRegistration" | "einLetter" | "insurance" | "ownerId" | "selfie", type: DocumentType, label: string, hint?: string) => (
+  const upload = (name: "businessRegistration" | "einLetter" | "insurance" | "ownerId" | "selfie" | "tcpPermit", type: DocumentType, label: string, hint?: string) => (
     <FormField id={name} label={label} error={e[name] as never} hint={hint}>
       <Controller name={name} control={form.control} render={({ field }) => (
         <DocumentUpload id={name} type={type} value={field.value} onChange={(file) => { field.onChange(file); field.onBlur(); }} invalid={!!e[name]} selfieHint="We compare it with your ID." />
@@ -104,6 +117,11 @@ export function ProviderWizard({ provider, documents }: { provider: Provider; do
       {upload("insurance", "INSURANCE", "Certificate of insurance")}
       <FormField id="insuranceExpiry" label="Insurance expiration date" error={e.insuranceExpiry}><Controller name="insuranceExpiry" control={form.control} render={({ field }) => <DatePicker id="insuranceExpiry" placeholder="Select expiration date" min={addDays(new Date(), 1)} max={addYears(new Date(), 3)} rangeMessage="This insurance has expired" value={field.value} onChange={field.onChange} onBlur={field.onBlur} ref={field.ref} aria-invalid={!!e.insuranceExpiry} />} /></FormField>
     </>) },
+    ...(tcp ? [{ id: "permit", title: "TCP permit", description: "Your company's charter-party carrier permit from the California Public Utilities Commission (CPUC). Your cars can take rides only while it's in date.", fields: ["tcpPermitNumber", "tcpPermit", "tcpPermitExpiry"], render: () => (<>
+      {text("tcpPermitNumber", "TCP permit number", { placeholder: "TCP0012345", autoCapitalize: "characters" })}
+      {upload("tcpPermit", "TCP_PERMIT", "TCP permit")}
+      <FormField id="tcpPermitExpiry" label="Permit expiration date" error={e.tcpPermitExpiry}><Controller name="tcpPermitExpiry" control={form.control} render={({ field }) => <DatePicker id="tcpPermitExpiry" placeholder="Select expiration date" min={addDays(new Date(), 1)} max={addYears(new Date(), 5)} rangeMessage="This permit has expired" value={field.value} onChange={field.onChange} onBlur={field.onBlur} ref={field.ref} aria-invalid={!!e.tcpPermitExpiry} />} /></FormField>
+    </>) } satisfies WizardStep<Values>] : []),
     { id: "owner", title: "Verify it's you", description: "The person registering the company. Only our verification team sees these.", fields: ["ownerId", "selfie"], render: () => (<>
       {upload("ownerId", "OWNER_ID", "Your government ID", "Driver's license or passport, front side")}
       {upload("selfie", "SELFIE", "Selfie")}
@@ -112,6 +130,7 @@ export function ProviderWizard({ provider, documents }: { provider: Provider; do
       <ReviewList rows={[["Company", v.companyName], ["Legal name", v.legalName], ["EIN", v.ein], ["Address", `${v.street}, ${v.city}, ${v.state?.toUpperCase()} ${v.zip}`], ["Business phone", v.businessPhone],
         ["Documents", v.businessRegistration && v.einLetter ? "Registration and EIN letter uploaded" : undefined],
         ["Insurance", v.insurance ? `Uploaded · expires ${formatDateLabel(v.insuranceExpiry)}` : undefined],
+        ...(tcp ? [["TCP permit", v.tcpPermit && v.tcpPermitExpiry ? `${v.tcpPermitNumber} · expires ${formatDateLabel(v.tcpPermitExpiry)}` : undefined] as [string, string | undefined]] : []),
         ["Owner", v.ownerId && v.selfie ? "ID and selfie uploaded" : undefined]]} />
       <div className="space-y-1">
         <div className="flex items-start gap-2"><Checkbox id="consent" checked={f.watch("consent")} onCheckedChange={(c) => f.setValue("consent", c === true, { shouldValidate: true })} /><Label htmlFor="consent" className="text-sm font-normal leading-snug">I am authorized to register this business and confirm the information is accurate.</Label></div>
@@ -134,6 +153,11 @@ export function ProviderWizard({ provider, documents }: { provider: Provider; do
     }
     if (id === "business") return docs.record([["BUSINESS_REGISTRATION", v.businessRegistration], ["EIN_LETTER", v.einLetter]], docField);
     if (id === "insurance") return docs.record([["INSURANCE", v.insurance, v.insuranceExpiry]], docField);
+    if (id === "permit") {
+      const saved = withFormFields(await saveOnboardingStep({ profile: { path: "/providers/me", body: { tcpPermitNumber: v.tcpPermitNumber } } }));
+      if (!saved.ok) return saved;
+      return docs.record([["TCP_PERMIT", v.tcpPermit, v.tcpPermitExpiry]], docField);
+    }
     if (id === "owner") return docs.record([["OWNER_ID", v.ownerId], ["SELFIE", v.selfie]], docField);
     return { ok: true };
   }
