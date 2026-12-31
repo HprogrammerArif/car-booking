@@ -20,6 +20,7 @@ import { ICONS } from "./icons";
 import { PanelView } from "./panel-view";
 import { WorkspaceView } from "./workspace-view";
 import { AdminBookings } from "./admin-bookings";
+import { ConfirmEmail } from "./confirm-email";
 
 
 const railItem = "relative flex h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50";
@@ -116,6 +117,7 @@ export function DashboardShell({ user, config }: { user: SessionUser; config: Da
 
   return (
     <DashboardFrame user={user} nav={config.nav} view={view} onSelect={select}>
+      {config.confirmEmail && <ConfirmEmail email={config.confirmEmail} />}
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={view} className="flex min-h-0 flex-1 flex-col"
