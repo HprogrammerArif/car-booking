@@ -162,7 +162,33 @@ export type QuoteResponse = {
 /** The other half of a trip booked with a ride back. */
 export type LinkedRide = { id: string; reference: string; status: BookingStatus; scheduledAt: string; pickupAddress: string; dropoffAddress: string; pickupLat: number; pickupLng: number };
 
+/**
+ * A chargeback (or an inquiry before one) on a ride's payment, on the admin's
+ * ride page. While open, the payouts it funds wait; if lost, the fleet's and
+ * driver's part is taken back.
+ */
+export type AdminDispute = {
+  id: string;
+  amountCents: number;
+  reason: string;
+  /** The reason in plain words. */
+  reasonText: string;
+  status: string;
+  evidenceDueBy: string | null;
+  recoveredCents: number;
+  recoveryError: string | null;
+  closedAt: string | null;
+  createdAt: string;
+  payment: { kind: "ADVANCE" | "BALANCE" | "TIP" };
+  open: boolean;
+  outcome: "won" | "lost" | null;
+  /** Answering it, in Stripe's dashboard. */
+  stripeUrl: string;
+};
+
 export type Booking = {
+  /** Admins only: chargebacks on this ride's payments. */
+  disputes?: AdminDispute[];
   id: string;
   /** A ride back: the ride it goes back from. Older API: missing. */
   returnOf?: LinkedRide | null;
@@ -513,7 +539,7 @@ export type PayoutSummary = {
   byPayee: { payee: { type: "PROVIDER" | "DRIVER"; id: string; name: string }; amountCents: number; count: number }[];
   latest: {
     id: string; payee: { type: "PROVIDER" | "DRIVER"; id: string; name: string }; amountCents: number;
-    status: "PENDING" | "IN_TRANSIT" | "PAID" | "FAILED"; reference: string | null; failureReason: string | null; createdAt: string; paidAt: string | null;
+    status: PayoutStatus; reference: string | null; failureReason: string | null; createdAt: string; paidAt: string | null;
   }[];
 };
 
@@ -521,6 +547,9 @@ export type PayoutSummary = {
 export type PayoutTotals = { heldCents: number; paidCents: number; held?: PayoutSummary; paid?: PayoutSummary };
 
 /** Stripe Connect payouts, for a fleet (GET /providers/me/payouts) or a driver (GET /drivers/me/payouts). */
+/** CANCELLED: never sent, because the rider won a chargeback on the payment that funded it. */
+export type PayoutStatus = "PENDING" | "IN_TRANSIT" | "PAID" | "FAILED" | "CANCELLED";
+
 export type Payouts = {
   connected: boolean;
   platformFleet: boolean;
@@ -534,8 +563,10 @@ export type Payouts = {
     kind: "ride" | "tip";
     /** In a fleet's list: the driver paid, or null for the fleet's own payout. */
     driverName: string | null;
-    status: "PENDING" | "IN_TRANSIT" | "PAID" | "FAILED";
+    status: PayoutStatus;
     failureReason: string | null; paidAt: string | null; createdAt: string;
+    /** Taken back after the rider won a chargeback. Older API: missing. */
+    reversedCents?: number;
   }[];
 };
 
@@ -584,6 +615,8 @@ export type AdminStats = {
   /** Rides starting soon (within `urgentWindowMinutes`) that still have no driver. Older API: missing. */
   urgent?: number;
   urgentWindowMinutes?: number;
+  /** Chargebacks still open, and lost ones whose payouts couldn't all be taken back yet. Older API: missing. */
+  disputes?: { open: number; recoveryFailed: number };
 };
 
 /** Emails a person can turn off. */

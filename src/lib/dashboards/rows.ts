@@ -162,8 +162,10 @@ export const fleetBlocker = (p: AdminProvider) => p.isPlatform ? undefined : app
 // ── Rows shared by the first load and "Show more" ──
 
 export const PAYOUT_STATUS: Record<Payouts["items"][number]["status"], string> = {
-  PENDING: "Waiting for Stripe", IN_TRANSIT: "On its way", PAID: "Paid", FAILED: "Retrying",
+  PENDING: "Waiting for Stripe", IN_TRANSIT: "On its way", PAID: "Paid", FAILED: "Retrying", CANCELLED: "Cancelled",
 };
+/** The API's reason for a payout that waits while the rider disputes the charge. */
+const ON_HOLD = /^On hold/;
 
 /** The booking form filled in with a past ride, or with its way back. */
 /** The booking form filled in from a past ride: the same trip, or (`back`) the way back. */
@@ -280,12 +282,16 @@ export function payoutRow(i: Payouts["items"][number] & Partial<Pick<PayoutItem,
   const title = role === "admin"
     ? `${i.payeeName ?? "Payee"} (${i.payeeType === "DRIVER" ? "driver" : "fleet"}): ${i.kind === "tip" ? "tip" : "pay"} for ${ride}`
     : i.kind === "tip" ? `Tip for ${ride}` : i.driverName ? `${i.driverName}'s pay for ${ride}` : role === "provider" ? `Your share of ${ride}` : `Pay for ${ride}`;
+  const held = (i.status === "PENDING" || i.status === "FAILED") && !!i.failureReason && ON_HOLD.test(i.failureReason);
+  const takenBack = i.reversedCents ? ` · ${money(i.reversedCents)} taken back after a chargeback` : "";
   return {
     id: i.id,
     title: title[0].toUpperCase() + title.slice(1),
-    meta: i.status === "PAID" && i.paidAt ? `Sent ${day(i.paidAt)}` : i.status === "FAILED" ? `Stripe couldn't send it yet${i.failureReason ? ` (${i.failureReason})` : ""}. We'll try again.` : i.driverName ? `Waiting for ${i.driverName} to connect Stripe` : `Completed ${day(i.createdAt)}`,
+    meta: held ? "The rider disputed this charge with their bank. It goes out once the dispute is over."
+      : i.status === "CANCELLED" ? "Not paid: the rider won a chargeback on this ride."
+      : i.status === "PAID" && i.paidAt ? `Sent ${day(i.paidAt)}${takenBack}` : i.status === "FAILED" ? `Stripe couldn't send it yet${i.failureReason ? ` (${i.failureReason})` : ""}. We'll try again.` : i.driverName ? `Waiting for ${i.driverName} to connect Stripe` : `Completed ${day(i.createdAt)}`,
     value: money(i.amountCents),
-    status: PAYOUT_STATUS[i.status],
+    status: held ? "On hold" : PAYOUT_STATUS[i.status],
   };
 }
 

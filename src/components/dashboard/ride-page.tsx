@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { ArrowLeft, ArrowLeftRight, Baby, CarFront, ExternalLink, Phone, Plane, XCircle } from "lucide-react";
 import { api, ApiError } from "@/lib/api/server";
-import type { AssignCandidate, Booking, BookingEvent, EmailLogEntry } from "@/lib/api/types";
+import type { AdminDispute, AssignCandidate, Booking, BookingEvent, EmailLogEntry } from "@/lib/api/types";
 import { requireRole } from "@/lib/auth/session";
 import { getFleet } from "@/lib/catalog";
 import { ACCOUNT_NAV, ADMIN_NAV, DRIVER_NAV, driverHeading, driverJobActions, driverJobButtons, PROVIDER_NAV } from "@/lib/dashboards/load";
@@ -60,6 +60,8 @@ const EMAIL_LABEL: Record<string, string> = {
   "no-driver-rider": "Still finding a driver (to the rider)",
   "new-job-driver": "New job (to a driver)",
   "new-booking-admin": "New booking (to admins)",
+  "dispute-opened-admin": "Chargeback opened (to admins)",
+  "dispute-closed-admin": "Chargeback decided (to admins)",
   "new-job-fleet": "New ride (to a fleet)",
   "job-assigned-driver": "Ride given (to the driver)",
   "job-removed-driver": "Ride moved off (to the driver)",
@@ -393,6 +395,14 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
             <p className="mt-3 text-xs text-muted-foreground">{payNote}</p>
           </Card>
 
+          {role === "admin" && !!b.disputes?.length && (
+            <Card title="Chargeback">
+              <div className="space-y-4">
+                {b.disputes.map((d) => <DisputeFacts key={d.id} d={d} />)}
+              </div>
+            </Card>
+          )}
+
           <Card title="Timeline">
             {events.length ? (
               <ol className="space-y-0">
@@ -425,6 +435,31 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
         />
       )}
     </DashboardSubpage>
+  );
+}
+
+/** One chargeback: what the rider's bank says, the deadline, and what happened to the payouts. */
+function DisputeFacts({ d }: { d: AdminDispute }) {
+  const what = d.payment.kind === "TIP" ? "the tip" : d.payment.kind === "BALANCE" ? "the balance" : "the fare";
+  const due = d.evidenceDueBy ? new Date(d.evidenceDueBy).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/Los_Angeles" }) : null;
+  const text = d.open
+    ? `The rider disputed ${money(d.amountCents)} of ${what} with their bank: ${d.reasonText}. Stripe holds that amount from the platform until the bank decides, and this payment's payouts wait.${due ? ` Send evidence by ${due}, or the rider wins.` : ""}`
+    : d.outcome === "won"
+      ? `The bank decided in your favour. The ${money(d.amountCents)} is back and the held payouts went out.`
+      : `The rider won ${money(d.amountCents)}. ${money(d.recoveredCents)} was taken back from the fleet and driver${d.recoveryError ? `; the rest couldn't be yet (${d.recoveryError}). It's retried every hour.` : "."}`;
+  return (
+    <div className="space-y-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", d.open || d.recoveryError ? "bg-destructive/10 text-destructive" : d.outcome === "won" ? "bg-primary/15 text-brand-ink" : "bg-muted text-muted-foreground")}>
+          {d.open ? "Open" : d.outcome === "won" ? "Won" : "Lost"}
+        </span>
+        <span className="font-medium tabular-nums">{money(d.amountCents)}</span>
+      </div>
+      <p className="text-muted-foreground">{text}</p>
+      <a href={d.stripeUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-medium text-brand-ink underline-offset-4 hover:underline">
+        <ExternalLink aria-hidden className="size-3.5" />{d.open ? "Answer it in Stripe" : "See it in Stripe"}
+      </a>
+    </div>
   );
 }
 
