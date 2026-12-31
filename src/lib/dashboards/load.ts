@@ -1014,7 +1014,16 @@ async function admin(tz: string): Promise<DashboardConfig> {
             { id: "searching", title: "Rides without a driver", meta: "Still looking for a driver", value: String(count(["SEARCHING"])), status: count(["SEARCHING"]) ? "Review" : undefined, href: "/dashboard/admin?view=queue&tab=needs-driver" },
             ...(bookingCounts?.overdue !== undefined ? [{ id: "overdue", title: "Rides that never started", meta: "Pickup passed over 30 minutes ago and the driver hasn't started the trip. Check with them, then complete or cancel the ride.", value: String(bookingCounts.overdue), status: bookingCounts.overdue ? "Review" : undefined, href: "/dashboard/admin?view=queue&tab=overdue" }] : []),
             { id: "verify", title: "Verification queue", meta: `${plural(pending.drivers, "driver")}, ${plural(pending.providers, "fleet")}, ${plural(pending.vehicles, "vehicle")}${pending.ownerOperators ? ` and ${plural(pending.ownerOperators, "owner-operator")}` : ""}`, value: String(pendingCount), status: pendingCount ? "Review" : undefined, href: "/dashboard/admin?view=verification" },
-            ...(stats ? [{ id: "disputed", title: "Disputed rides", meta: "Riders disputed the charge", value: String(count(["DISPUTED"])), status: count(["DISPUTED"]) ? "Review" : undefined, href: "/dashboard/admin?view=queue&tab=all&payment=disputed" }] : []),
+            ...(stats ? [{
+              id: "disputed", title: "Disputed rides",
+              meta: stats.disputes
+                ? `${stats.disputes.open ? `${plural(stats.disputes.open, "chargeback")} to answer in Stripe before the deadline. Their payouts are on hold.` : "No open chargebacks."}${stats.disputes.recoveryFailed ? ` ${plural(stats.disputes.recoveryFailed, "lost chargeback")} still to take back from fleets (retried hourly).` : ""}`
+                : "Riders disputed the charge",
+              value: String(stats.disputes ? stats.disputes.open : count(["DISPUTED"])),
+              status: (stats.disputes ? stats.disputes.open + stats.disputes.recoveryFailed : count(["DISPUTED"])) ? "Review" : undefined,
+              urgent: !!stats.disputes?.open,
+              href: "/dashboard/admin?view=queue&tab=all&payment=disputed",
+            }] : []),
           ],
         }, {
           title: "Fleet payouts",
