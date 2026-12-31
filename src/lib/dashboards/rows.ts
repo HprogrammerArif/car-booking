@@ -1,7 +1,8 @@
 import "server-only";
 import type {
-  AdminCustomer, AdminDriver, AdminProvider, AuditEntry, Booking, BookingStatus, OnboardingDocument, PayoutItem, Payouts, Vehicle,
+  AdminCustomer, AdminDriver, AdminProvider, AdminSafetyReport, AuditEntry, Booking, BookingStatus, OnboardingDocument, PayoutItem, Payouts, Vehicle,
 } from "@/lib/api/types";
+import { SAFETY_STATUS } from "@/lib/safety/categories";
 import { DOCUMENTS, type DocumentType } from "@/lib/onboarding/files";
 import { BOOKING_STATUS, day, money, shortPlace, VEHICLE_STATUS, VERIFICATION, when } from "@/lib/format";
 import type { VehicleCategory, VehicleCategoryId } from "@/types";
@@ -379,6 +380,25 @@ export function adminRows({ photos, vehicles }: AdminRowContext) {
 
 /** Who a vehicle belongs to: its fleet, or the owner-operator who drives it. */
 const ownerOf = (v: Vehicle) => (v.provider?.soloDriverId ? `Owner-operator ${v.provider.displayName}` : v.provider?.displayName ?? "");
+
+/** A problem report in the admin's Safety list, with the buttons for where it stands. */
+export function safetyRow(r: AdminSafetyReport, tz: string): DashboardRow {
+  const open = r.status !== "RESOLVED";
+  const resolve: RowAction = { label: "Resolve", tone: "primary", ask: "What did you find or do? The reporter is emailed this.", op: { kind: "safety.status", id: r.id, status: "RESOLVED" } };
+  return {
+    id: r.id,
+    title: `${r.urgent ? "Urgent: " : ""}${r.categoryLabel}${r.booking ? ` · ${r.booking.reference}` : ""}`,
+    meta: `${r.description.length > 220 ? `${r.description.slice(0, 217)}...` : r.description} · From ${r.reporter.name}, the ${r.reporter.as} · ${when(r.createdAt, tz)}${r.resolutionNote ? ` · Note: ${r.resolutionNote}` : ""}`,
+    status: SAFETY_STATUS[r.status],
+    urgent: open && r.urgent,
+    href: r.booking ? rideHref("admin", r.booking.id) : undefined,
+    links: r.reporter.email ? [{ label: `Email ${r.reporter.name}`, href: `mailto:${r.reporter.email}?subject=${encodeURIComponent(`Your report${r.booking ? ` about ride ${r.booking.reference}` : ""}`)}` }] : undefined,
+    actions: r.status === "OPEN"
+      ? [{ label: "Looking into it", op: { kind: "safety.status", id: r.id, status: "INVESTIGATING" } }, resolve]
+      : r.status === "INVESTIGATING" ? [resolve]
+        : [{ label: "Reopen", op: { kind: "safety.status", id: r.id, status: "OPEN" } }],
+  };
+}
 
 /** Approve and Reject. `blocked`: why Approve is greyed out (the API would refuse it anyway). */
 export const decisionActions = (entity: "drivers" | "providers" | "vehicles", id: string, blocked?: string): RowAction[] => [

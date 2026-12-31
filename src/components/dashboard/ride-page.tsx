@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { ArrowLeft, ArrowLeftRight, Baby, CarFront, ExternalLink, Phone, Plane, XCircle } from "lucide-react";
 import { api, ApiError } from "@/lib/api/server";
-import type { AdminDispute, AssignCandidate, Booking, BookingEvent, EmailLogEntry } from "@/lib/api/types";
+import type { AdminDispute, AdminSafetyReport, AssignCandidate, Booking, BookingEvent, EmailLogEntry, SafetyReport } from "@/lib/api/types";
+import { ReportProblem } from "@/components/booking/report-problem";
+import { SAFETY_STATUS } from "@/lib/safety/categories";
 import { requireRole } from "@/lib/auth/session";
 import { getFleet } from "@/lib/catalog";
 import { ACCOUNT_NAV, ADMIN_NAV, DRIVER_NAV, driverHeading, driverJobActions, driverJobButtons, PROVIDER_NAV } from "@/lib/dashboards/load";
@@ -62,6 +64,8 @@ const EMAIL_LABEL: Record<string, string> = {
   "new-booking-admin": "New booking (to admins)",
   "dispute-opened-admin": "Chargeback opened (to admins)",
   "dispute-closed-admin": "Chargeback decided (to admins)",
+  "safety-report-admin": "Problem reported (to admins)",
+  "safety-resolved-reporter": "Report resolved (to the reporter)",
   "new-job-fleet": "New ride (to a fleet)",
   "job-assigned-driver": "Ride given (to the driver)",
   "job-removed-driver": "Ride moved off (to the driver)",
@@ -95,9 +99,12 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
   const waiting = role === "admin" && b.status === "SEARCHING" && !b.driver;
   const changeable = (role === "admin" || role === "provider") && !!b.driver && REASSIGNABLE.includes(b.status);
   const candidatesUrl = role === "admin" ? `/admin/bookings/${key}/candidates` : `/providers/me/bookings/${key}/candidates`;
-  const [candidates, emails] = await Promise.all([
+  const [candidates, emails, adminReports, myReports] = await Promise.all([
     waiting || changeable ? api<AssignCandidate[]>(candidatesUrl).catch(() => null) : Promise.resolve(null),
     role === "admin" ? api<EmailLogEntry[]>(`/admin/bookings/${key}/emails`).catch(() => null) : Promise.resolve(null),
+    // Problem reports on this ride (an older API has none).
+    role === "admin" ? api<{ items: AdminSafetyReport[] }>("/admin/safety-reports", { query: { bookingId: b.id, limit: 50 } }).then((p) => p.items).catch(() => [] as AdminSafetyReport[]) : Promise.resolve([] as AdminSafetyReport[]),
+    role === "driver" ? api<SafetyReport[]>("/safety-reports/mine", { query: { bookingId: b.id } }).catch(() => [] as SafetyReport[]) : Promise.resolve([] as SafetyReport[]),
   ]);
   const zone = pickupZone(b.pickupLat, b.pickupLng);
   const clock = clockAt(zone, new Date(b.scheduledAt));
@@ -310,6 +317,27 @@ export async function RidePage({ role, params }: { role: RideRole; params: Promi
               </div>
             )}
           </Card>
+
+          {role === "driver" && <ReportProblem bookingId={b.id} as="driver" reports={myReports} tz={tz} />}
+
+          {role === "admin" && adminReports.length > 0 && (
+            <Card title={`Problem reports (${adminReports.length})`}>
+              <ul className="divide-y divide-foreground/[0.06]">
+                {adminReports.map((r) => (
+                  <li key={r.id} className="space-y-1 py-3 first:pt-0 last:pb-0">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                      <p className="text-sm font-medium">{r.urgent && <span className="text-destructive">Urgent · </span>}{r.categoryLabel}</p>
+                      <span className="text-xs text-muted-foreground">{SAFETY_STATUS[r.status]}</span>
+                    </div>
+                    <p className="whitespace-pre-line text-sm">{r.description}</p>
+                    <p className="text-xs text-muted-foreground">From {r.reporter.name}, the {r.reporter.as} · {when(r.createdAt, tz)}</p>
+                    {r.resolutionNote && <p className="text-xs">Note: {r.resolutionNote}</p>}
+                  </li>
+                ))}
+              </ul>
+              <Link href="/dashboard/admin?view=safety" className="mt-3 inline-block text-sm font-medium text-brand-ink hover:underline">Handle them under Safety</Link>
+            </Card>
+          )}
 
           {role === "admin" && (
             <Card title="Emails">
