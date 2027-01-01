@@ -374,8 +374,8 @@ async function driver(tz: string): Promise<DashboardConfig> {
           // The checklist above already says what's left and links to it.
           ? { title: "You can't see jobs yet", text: "Rides you can take show up here once the steps above are done." }
           : {
-              title: "You can't see jobs yet",
-              text: blockers.length ? blockers.map((b) => `• ${b}`).join("\n") : notice ?? "You need an approved profile and an approved vehicle.",
+              title: "You can't take jobs right now",
+              text: blockers.length > 1 ? blockers.map((b) => `• ${b}`).join("\n") : blockers[0] ?? notice ?? "You need an approved profile and an approved vehicle.",
               href: "/dashboard/driver?view=profile", cta: "See your profile",
             },
     },
