@@ -142,6 +142,16 @@ function BarChart({ chart: initial, onStat }: { chart: DashboardChart; onStat?: 
   );
 }
 
+/** What each button did, for its confirmation; ride steps and the rest say "Done". */
+const DONE: Record<string, string> = {
+  Approve: "Approved", Reject: "Rejected", Suspend: "Suspended", Reinstate: "Reinstated",
+  "Suspend account": "Account suspended", "Restore account": "Account restored",
+  Resolve: "Resolved", Reopen: "Reopened", "Looking into it": "Marked as being looked into",
+  "Cancel and refund": "Ride cancelled and refunded", End: "Assignment ended",
+  Accept: "Job accepted", Release: "Ride released", Revoke: "Invitation revoked",
+  "Make available": "Marked available", "Mark unavailable": "Marked unavailable", "Rider didn't show": "Ride closed as a no-show",
+};
+
 /** A row's buttons. `onDone` runs after one succeeds (e.g. to close the details panel). */
 export function Actions({ actions, onDone }: { actions: RowAction[]; onDone?: () => void }) {
   const router = useRouter();
@@ -158,7 +168,7 @@ export function Actions({ actions, onDone }: { actions: RowAction[]; onDone?: ()
       if (!res.ok) return void toast.error(res.error);
       setAsking(null);
       setNote("");
-      toast.success("Done");
+      toast.success(DONE[action.label] ?? "Done");
       onDone?.();
       router.refresh();
     });
