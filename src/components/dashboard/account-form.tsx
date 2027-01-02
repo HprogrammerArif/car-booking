@@ -71,7 +71,7 @@ function DetailsCard({ account }: { account: AccountSettings }) {
   return (
     <section className={card}>
       <h2 className="text-[15px] font-semibold tracking-tight">Your details</h2>
-      <p className="mt-1 text-sm text-muted-foreground">{account.role === "customer" ? "Drivers see your name and phone number when you book." : "How we reach you about your account."}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{account.role === "customer" ? "Drivers see your name and phone number when you book." : account.role === "driver" ? "Riders see your name, and can call or text this number during their ride with you." : "How we reach you about your account."}</p>
       <form
         className="mt-4 space-y-3"
         onSubmit={(e) => {

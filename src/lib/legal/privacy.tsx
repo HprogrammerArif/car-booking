@@ -2,7 +2,7 @@ import Link from "next/link";
 import { B, P, TODO, UL, type LegalSection } from "@/components/legal/legal-page";
 import { BRAND } from "@/lib/config";
 
-export const PRIVACY_UPDATED = "December 11, 2026";
+export const PRIVACY_UPDATED = "January 2, 2027";
 
 /** Draft privacy policy in plain language, matching what the product collects today. */
 export const PRIVACY: LegalSection[] = [
@@ -50,11 +50,12 @@ export const PRIVACY: LegalSection[] = [
   {
     id: "drivers",
     title: "What riders and drivers see",
-    summary: "Drivers see the trip, not your contact details. You see your driver's name, car and plate.",
+    summary: "Your driver sees your trip, name and phone number. You see your driver's name, car and plate, and can call them during the ride.",
     body: (
       <>
         <P>When a driver is offered or accepts your ride, they see the trip details they need: pickup, drop-off, time, number of passengers and bags, and the vehicle class.</P>
-        <P>Once a driver accepts, you see their name, their vehicle and its plate on your ride page so you can find the right car.</P>
+        <P>Once a driver accepts, they also see your name and phone number, and those of anyone you booked the ride for, so they can reach you about the ride.</P>
+        <P>You see your driver&apos;s name, their vehicle and its plate so you can find the right car. In our app you can also call or text them on their phone number, from when they accept until the ride ends.</P>
       </>
     ),
   },
